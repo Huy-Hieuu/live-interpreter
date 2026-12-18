@@ -13,6 +13,7 @@ from live_interpreter import __version__
 from live_interpreter.config import AdapterSpec, Profile
 from live_interpreter.protocol import EngineInfo
 
+from .pipeline.vad import Silero, silero_path
 from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
@@ -38,6 +39,7 @@ class ModelHost:
         self._asr_module = _adapter_module(ASR_ADAPTERS, profile.asr, "recognition")
         self._mt_module = profile.mt and _adapter_module(MT_ADAPTERS, profile.mt, "translation")
         self.asr_model: TranscriberModel | None = None
+        self.vad_model: Silero | None = None
         self.translator: Translator | None = None
         # One worker: the accelerator is never oversubscribed, calls are served in order.
         self._asr_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr")
@@ -47,6 +49,8 @@ class ModelHost:
         self.asr_model = await asyncio.to_thread(
             self._asr_module.load_transcriber, self.profile.asr.options
         )
+        if self.profile.asr.adapter != "fake":
+            self.vad_model = await asyncio.to_thread(Silero, silero_path())
         if self._mt_module and self.profile.mt:
             self.translator = await asyncio.to_thread(
                 self._mt_module.load_translator, self.profile.mt.options
