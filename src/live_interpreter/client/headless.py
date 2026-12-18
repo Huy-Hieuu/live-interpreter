@@ -14,11 +14,7 @@ from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, 
 from .audio import AudioError
 from .audio.file import FileSource
 from .session import SessionController, SessionError
-
-
-def clock(ms: int) -> str:
-    seconds = ms // 1000
-    return f"{seconds // 3600:02}:{seconds % 3600 // 60:02}:{seconds % 60:02}"
+from .transcript.model import clock
 
 
 class ConsolePrinter:
