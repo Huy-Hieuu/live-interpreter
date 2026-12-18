@@ -1,0 +1,59 @@
+# Privacy first: session audio, transcripts and model files never belong in this repository.
+
+# Audio and video
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.aiff
+*.caf
+*.pcm
+*.raw
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# Session data and evaluation caches
+/sessions/
+/data/
+/recordings/
+/transcripts/
+/.cache/
+/eval/cache/
+/eval/reports/
+
+# Model files
+*.safetensors
+*.gguf
+*.onnx
+*.mlmodelc/
+*.pt
+*.bin
+
+# Secrets and local configuration
+.env
+.env.*
+config.local.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+dist/
+build/
+*.egg-info/
+
+# Swift helper build output
+/native/**/.build/
+
+# Editors and operating system
+.DS_Store
+.idea/
+.vscode/
