@@ -4,9 +4,7 @@ import asyncio
 import itertools
 from pathlib import Path
 
-import numpy as np
-import soundfile
-from support import RATE, running_engine, silence, tone
+from support import running_engine, silence, tone, write_wav
 
 from live_interpreter.client.audio.file import FileSource
 from live_interpreter.client.link import EngineLink
@@ -16,17 +14,12 @@ from live_interpreter.protocol import Final, Message, Ready, Translation
 SENTENCES = (tone(3.2, amplitude=0.52) + silence(0.8)) * 3
 
 
-def write_file(path: Path, pcm: bytes) -> Path:
-    soundfile.write(str(path), np.frombuffer(pcm, dtype="<i2"), RATE, subtype="PCM_16")
-    return path
-
-
 def expected_sentence(first_word: int) -> str:
     return " ".join(f"n{i}" for i in range(first_word, first_word + 8)) + "."
 
 
 def test_file_through_link_to_fake_engine(tmp_path: Path) -> None:
-    path = write_file(tmp_path / "speech.wav", SENTENCES)
+    path = write_wav(tmp_path / "speech.wav", SENTENCES)
 
     async def session(url: str) -> list[Message]:
         link = EngineLink(url, None, itertools.count(1).__next__, fast=True)

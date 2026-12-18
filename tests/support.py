@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import wave
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -50,6 +51,16 @@ def tone(seconds: float, amplitude: float = 0.5, freq: float = 440.0) -> bytes:
 
 def silence(seconds: float) -> bytes:
     return bytes(2 * round(seconds * RATE))
+
+
+def write_wav(path: Path, pcm: bytes) -> Path:
+    """Write 16 kHz mono PCM as a WAV file (standard library only)."""
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(pcm)
+    return path
 
 
 def chunks(pcm: bytes, chunk_ms: int) -> Iterator[bytes]:

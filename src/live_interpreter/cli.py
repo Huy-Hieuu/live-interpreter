@@ -9,6 +9,10 @@ from live_interpreter import __version__
 from live_interpreter.config import ConfigError, load_config, render_toml
 
 
+class UsageError(Exception):
+    """A command was asked for something it cannot do; exits with code 2."""
+
+
 def cmd_config_show(args: argparse.Namespace) -> int:
     print(render_toml(load_config(args.config)), end="")
     return 0
@@ -22,6 +26,16 @@ def cmd_engine(args: argparse.Namespace) -> int:
     }
     config = load_config(args.config, overrides)
     return run_engine(config, args.profile, config.engine.host, config.engine.port, args.managed)
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    if not args.no_ui:
+        raise UsageError("the caption window is not available yet; use --no-ui")
+    if args.file is None:
+        raise UsageError("live capture is not available yet; use --file <path>")
+    from live_interpreter.client.headless import run_headless
+
+    return run_headless(load_config(args.config), args.config, args.file, args.fast)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--managed", action="store_true", help="stop when standard input closes (used by li)"
     )
     engine.set_defaults(func=cmd_engine)
+
+    start = commands.add_parser("start", help="run one session in the foreground")
+    start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")
+    start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
+    start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
+    start.set_defaults(func=cmd_start)
     return parser
 
 
@@ -60,4 +80,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return args.func(args)
     except ConfigError as exc:
         print(f"li: configuration error: {exc}", file=sys.stderr)
+        return 2
+    except UsageError as exc:
+        print(f"li: {exc}", file=sys.stderr)
         return 2

@@ -77,6 +77,7 @@ class EngineLink:
         self.queue: asyncio.Queue[Message | None] = asyncio.Queue()
         self.seg_ids: dict[int, int] = {}
         self.engine: EngineInfo | None = None
+        self.offset_ms = 0  # session timeline position where the current stream starts
 
     # Input -----------------------------------------------------------------------------------
 
@@ -155,6 +156,7 @@ class EngineLink:
     async def _stream(self, offset_ms: int) -> bool:
         """One stream; True when all input was sent, False when the timeline broke."""
         self.seg_ids = {}
+        self.offset_ms = offset_ms
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
         async with connect(
             self.url,
