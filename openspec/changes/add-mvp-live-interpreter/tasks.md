@@ -21,7 +21,7 @@ How to read this list:
 ## 2. Protocol and configuration
 
 - [x] 2.1 Implement stream protocol v1 messages in `protocol/` (start, stop, ready, partial, final, translation, stats, gap, error, closed) with encoding, decoding and validation, and generate `docs/protocol.md` from them. Spec: `interpretation-stream`. Accept: unit tests round-trip every message, reject malformed input with a clear error, ignore unknown fields and skip unknown event types; a test fails when `docs/protocol.md` is out of date.
-- [ ] 2.2 Implement the configuration schema and loader in `config.py` (endpoints in order, profiles, capture and caption defaults, secrets from environment variables, command-line overrides), the command `li config show` with secrets masked, and `docs/configuration.md`. Spec: `backend-selection`. Accept: unit tests cover defaults, override order and error messages for invalid files; the example in `docs/configuration.md` is loaded by a test.
+- [x] 2.2 Implement the configuration schema and loader in `config.py` (endpoints in order, profiles, capture and caption defaults, secrets from environment variables, command-line overrides), the command `li config show` with secrets masked, and `docs/configuration.md`. Spec: `backend-selection`. Accept: unit tests cover defaults, override order and error messages for invalid files; the example in `docs/configuration.md` is loaded by a test.
 
 ## 3. Engine with fake models
 
