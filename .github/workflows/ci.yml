@@ -37,3 +37,5 @@ jobs:
         run: uv run pytest
       - name: Repository hygiene
         run: uv run python scripts/check_repo_hygiene.py
+      - name: Import boundaries
+        run: uv run python scripts/check_import_boundaries.py
