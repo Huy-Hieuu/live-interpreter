@@ -14,6 +14,16 @@ def cmd_config_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_engine(args: argparse.Namespace) -> int:
+    from live_interpreter.engine.server import run_engine
+
+    overrides = {
+        k: v for k, v in (("engine.host", args.host), ("engine.port", args.port)) if v is not None
+    }
+    config = load_config(args.config, overrides)
+    return run_engine(config, args.profile, config.engine.host, config.engine.port, args.managed)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="li", description="Live English to Vietnamese interpreter."
@@ -28,6 +38,15 @@ def build_parser() -> argparse.ArgumentParser:
     config_commands = config.add_subparsers(dest="config_command", metavar="COMMAND", required=True)
     show = config_commands.add_parser("show", help="print the effective configuration")
     show.set_defaults(func=cmd_config_show)
+
+    engine = commands.add_parser("engine", help="run an engine")
+    engine.add_argument("--profile", required=True, help="engine profile from the configuration")
+    engine.add_argument("--host", help="listen address (default: engine.host, loopback)")
+    engine.add_argument("--port", type=int, help="listen port; 0 picks a free one")
+    engine.add_argument(
+        "--managed", action="store_true", help="stop when standard input closes (used by li)"
+    )
+    engine.set_defaults(func=cmd_engine)
     return parser
 
 
