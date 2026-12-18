@@ -1,0 +1,47 @@
+[project]
+name = "live-interpreter"
+version = "0.1.0"
+description = "Realtime English to Vietnamese interpreter for any audio playing on a Mac"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Huy-Hieuu" }]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+# Caption window and menu (Qt), microphone capture.
+client = ["pyside6>=6.8", "sounddevice>=0.5"]
+# Speech recognition on Apple Silicon.
+engine-mlx = ["mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# Speech recognition on NVIDIA GPUs.
+engine-cuda = ["faster-whisper>=1.1"]
+# Word error rate and chrF for the evaluation harness.
+eval = ["jiwer>=3.0", "sacrebleu>=2.4"]
+dev = ["pyright>=1.1.390", "pytest>=8.3", "ruff>=0.8"]
+
+[project.urls]
+Repository = "https://github.com/Huy-Hieuu/live-interpreter"
+
+[project.scripts]
+li = "live_interpreter.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
