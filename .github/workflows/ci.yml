@@ -35,3 +35,5 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest
+      - name: Repository hygiene
+        run: uv run python scripts/check_repo_hygiene.py
