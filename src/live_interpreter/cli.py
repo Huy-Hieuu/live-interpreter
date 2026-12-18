@@ -135,6 +135,18 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_fetch(args: argparse.Namespace) -> int:
+    from live_interpreter.eval.datasets import DatasetError, fetch
+
+    try:
+        samples = fetch(args.cache)
+    except (DatasetError, OSError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    print(f"{len(samples)} public samples ready in {args.cache}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="li", description="Live English to Vietnamese interpreter."
@@ -183,6 +195,13 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("title", help="new title")
         if name == "delete":
             command.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    from live_interpreter.eval.datasets import DEFAULT_CACHE
+
+    evaluation = commands.add_parser("eval", help="measure accuracy and latency on public audio")
+    eval_commands = evaluation.add_subparsers(dest="eval_command", metavar="COMMAND", required=True)
+    fetch = eval_commands.add_parser("fetch", help="download and verify the public samples")
+    fetch.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
+    fetch.set_defaults(func=cmd_eval_fetch)
     return parser
 
 
