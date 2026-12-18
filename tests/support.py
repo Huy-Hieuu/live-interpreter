@@ -28,7 +28,9 @@ from live_interpreter.protocol import (
     AudioFormat,
     Closed,
     Message,
+    Ready,
     Start,
+    Stop,
     decode,
     encode,
 )
@@ -147,6 +149,55 @@ def open_stream(url: str, token: str | None = None) -> connect:
     return connect(
         url.rstrip("/") + "/stream", additional_headers=headers, proxy=None, compression=None
     )
+
+
+@dataclass
+class StreamResult:
+    events: list[Message]
+    times: list[float]  # arrival time of each event, time.monotonic()
+    stop_at: float
+
+    def of[T](self, kind: type[T]) -> list[T]:
+        return [e for e in self.events if isinstance(e, kind)]
+
+
+async def run_stream(
+    url: str,
+    pcm: bytes,
+    token: str | None = None,
+    chunk_ms: int = 100,
+    realtime: bool = False,
+    timeout: float = 60,
+    **start: Any,
+) -> StreamResult:
+    """Start a stream, send the audio (as fast as possible unless realtime), stop, read all."""
+    events: list[Message] = []
+    times: list[float] = []
+    async with open_stream(url, token) as ws:
+        await ws.send(start_message(**start))
+        ready = decode(await ws.recv())
+        assert isinstance(ready, Ready), ready
+
+        async def read() -> None:
+            async for frame in ws:
+                msg = decode(frame)
+                if msg is not None:
+                    events.append(msg)
+                    times.append(time.monotonic())
+                    if isinstance(msg, Closed):
+                        return
+
+        reader = asyncio.create_task(read())
+        async with asyncio.timeout(timeout):
+            began = time.monotonic()
+            for i, chunk in enumerate(chunks(pcm, chunk_ms)):
+                if realtime:
+                    await asyncio.sleep(max(0.0, began + i * chunk_ms / 1000 - time.monotonic()))
+                await ws.send(chunk)
+            stop_at = time.monotonic()
+            await ws.send(encode(Stop()))
+            await reader
+    return StreamResult(events, times, stop_at)
 
 
 async def read_until_closed(ws: ClientConnection, timeout: float = 30) -> list[Message]:

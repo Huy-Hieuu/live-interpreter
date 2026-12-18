@@ -1,15 +1,19 @@
-"""Model host: resolves the profile's adapters, loads each model once per engine process."""
+"""Model host: resolves the profile's adapters, loads each model once per engine process,
+and runs recognition calls of all streams one at a time on one worker thread."""
 
 from __future__ import annotations
 
 import asyncio
 import importlib
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from types import ModuleType
-from typing import Any
 
 from live_interpreter import __version__
 from live_interpreter.config import AdapterSpec, Profile
 from live_interpreter.protocol import EngineInfo
+
+from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
 ASR_ADAPTERS = {"fake": "fake"}
@@ -33,8 +37,10 @@ class ModelHost:
         self.profile = profile
         self._asr_module = _adapter_module(ASR_ADAPTERS, profile.asr, "recognition")
         self._mt_module = profile.mt and _adapter_module(MT_ADAPTERS, profile.mt, "translation")
-        self.asr_model: Any = None
-        self.translator: Any = None
+        self.asr_model: TranscriberModel | None = None
+        self.translator: Translator | None = None
+        # One worker: the accelerator is never oversubscribed, calls are served in order.
+        self._asr_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr")
 
     async def load(self) -> None:
         """Load the models; slow, so it runs in a thread while the health check says `loading`."""
@@ -45,6 +51,13 @@ class ModelHost:
             self.translator = await asyncio.to_thread(
                 self._mt_module.load_translator, self.profile.mt.options
             )
+
+    def new_transcriber(self) -> Transcriber:
+        assert self.asr_model is not None, "models are not loaded"
+        return self.asr_model.new_stream()
+
+    async def run_asr[T](self, call: Callable[[], T]) -> T:
+        return await asyncio.get_running_loop().run_in_executor(self._asr_worker, call)
 
     def info(self) -> EngineInfo:
         mt = self.profile.mt

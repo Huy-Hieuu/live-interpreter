@@ -26,3 +26,8 @@ def engine_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
 @pytest.fixture(scope="session")
 def engine_token() -> str | None:
     return os.environ.get("LI_ENGINE_TOKEN") if EXTERNAL_ENGINE_URL else None
+
+
+@pytest.fixture(scope="session")
+def url_token(engine_url: str, engine_token: str | None) -> tuple[str, str | None]:
+    return engine_url, engine_token
