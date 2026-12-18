@@ -13,8 +13,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Caption window and menu (Qt), microphone capture.
-client = ["pyside6>=6.8", "sounddevice>=0.5"]
+# Caption window and menu (Qt), microphone capture, audio file decoding.
+client = [
+    "pyside6>=6.8",
+    "sounddevice>=0.5",
+    "soundfile>=0.12",
+    "soxr>=0.5",
+]
 # Speech recognition on Apple Silicon.
 engine-mlx = ["mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 # Speech recognition on NVIDIA GPUs.

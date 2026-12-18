@@ -26,7 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-      - run: uv sync --locked --extra dev
+      - run: uv sync --locked --extra dev --extra client
       - name: Lint
         run: uv run ruff check .
       - name: Format check
