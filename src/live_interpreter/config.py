@@ -1,0 +1,290 @@
+"""Configuration: one TOML file shared by the client and the engine.
+
+Precedence, lowest first: built-in defaults, the configuration file, command-line overrides.
+Secrets never live in the file; it names the environment variables that hold them.
+"""
+
+from __future__ import annotations
+
+import copy
+import os
+import sys
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+APP_NAME = "live-interpreter"
+CONFIG_ENV = "LI_CONFIG"
+
+
+class ConfigError(ValueError):
+    """The configuration is invalid; the message names the file and the key."""
+
+
+def default_config_path() -> Path:
+    if env := os.environ.get(CONFIG_ENV):
+        return Path(env).expanduser()
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / APP_NAME / "config.toml"
+
+
+def default_data_dir() -> Path:
+    """The per-user application data directory."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
+    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / APP_NAME
+
+
+def defaults() -> dict[str, Any]:
+    return {
+        "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
+        # shortcut: `fake` is the only profile until the real adapters exist; then `mac`.
+        "endpoints": {"local": {"managed": True, "profile": "fake"}},
+        "capture": {"source": "system", "mic": False},
+        "captions": {"lines": 3, "show_original": False},
+        "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
+        "profiles": {"fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}}},
+    }
+
+
+@dataclass(frozen=True)
+class AdapterSpec:
+    """A model adapter chosen by name, with its adapter-specific options."""
+
+    adapter: str
+    options: Mapping[str, Any]
+
+    def describe(self) -> str:
+        model = self.options.get("model")
+        return f"{self.adapter}:{model}" if model else self.adapter
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    asr: AdapterSpec
+    mt: AdapterSpec | None
+
+
+def secret(env_name: str | None) -> str | None:
+    """The value of the environment variable that holds a secret; None when unset or empty."""
+    return os.environ.get(env_name) or None if env_name else None
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    name: str
+    url: str | None
+    managed: bool
+    profile: str | None
+    token_env: str | None
+
+
+@dataclass(frozen=True)
+class EngineConfig:
+    host: str
+    port: int
+    token_env: str | None
+
+
+@dataclass(frozen=True)
+class Config:
+    endpoints: list[Endpoint]  # in order of preference
+    profiles: dict[str, Profile]
+    source: str
+    mic: bool
+    caption_lines: int
+    show_original: bool
+    engine: EngineConfig
+    data_dir: Path
+    raw: dict[str, Any]  # the merged, validated tables, for `li config show`
+
+
+# Allowed keys per section, with their types; `None` marks a table of named tables.
+SCHEMA: dict[str, dict[str, type] | None] = {
+    "client": {"endpoints": list, "data_dir": str},
+    "endpoints": None,
+    "capture": {"source": str, "mic": bool},
+    "captions": {"lines": int, "show_original": bool},
+    "engine": {"host": str, "port": int, "token_env": str},
+    "profiles": None,
+}
+ENDPOINT_KEYS: dict[str, type] = {
+    "url": str,
+    "managed": bool,
+    "profile": str,
+    "token_env": str,
+}
+TYPE_NAMES = {
+    str: "a string",
+    bool: "a boolean",
+    int: "an integer",
+    list: "a list",
+    dict: "a table",
+}
+
+
+def load_config(path: Path | None = None, overrides: Mapping[str, Any] | None = None) -> Config:
+    """Load the configuration from `path` (default location when None) and apply overrides.
+
+    `overrides` maps dotted keys such as `capture.mic` to values from the command line.
+    """
+    explicit = path is not None
+    path = path or default_config_path()
+    data: dict[str, Any] = {}
+    if path.exists():
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
+    elif explicit:
+        raise ConfigError(f"{path}: configuration file not found")
+    raw = merge(defaults(), data, str(path))
+    for key, value in (overrides or {}).items():
+        section, _, name = key.partition(".")
+        if SCHEMA.get(section) is None or not name:
+            raise ConfigError(f"command line: unknown setting {key!r}")
+        raw[section][name] = value
+    return build(raw, str(path))
+
+
+def merge(base: dict[str, Any], data: dict[str, Any], where: str) -> dict[str, Any]:
+    """Merge the file over the defaults; a named endpoint or profile replaces the default one."""
+    merged = copy.deepcopy(base)
+    for section, table in data.items():
+        if section not in SCHEMA:
+            raise ConfigError(f"{where}: unknown section [{section}]")
+        if not isinstance(table, dict):
+            raise ConfigError(f"{where}: [{section}] must be a table")
+        merged[section].update(table)
+    return merged
+
+
+def _check(where: str, value: Any, expected: type) -> Any:
+    # bool is an int in Python, but not in TOML.
+    if not isinstance(value, expected) or (expected is not bool and isinstance(value, bool)):
+        raise ConfigError(f"{where} must be {TYPE_NAMES[expected]}, got {value!r}")
+    return value
+
+
+def _check_keys(where: str, table: dict[str, Any], keys: Mapping[str, Any]) -> None:
+    for key in table:
+        if key not in keys:
+            raise ConfigError(f"{where}: unknown key {key!r}; allowed: {', '.join(keys)}")
+
+
+def _adapter(where: str, value: Any) -> AdapterSpec:
+    table = _check(where, value, dict)
+    adapter = table.get("adapter")
+    if not isinstance(adapter, str) or not adapter:
+        raise ConfigError(f"{where}.adapter must be a non-empty string")
+    return AdapterSpec(adapter, {k: v for k, v in table.items() if k != "adapter"})
+
+
+def build(raw: dict[str, Any], path: str) -> Config:
+    for section, keys in SCHEMA.items():
+        table = raw[section]
+        if keys is None:
+            for name, entry in table.items():
+                _check(f"{path}: [{section}.{name}]", entry, dict)
+            continue
+        _check_keys(f"{path}: [{section}]", table, keys)
+        for key, expected in keys.items():
+            _check(f"{path}: {section}.{key}", table[key], expected)
+
+    profiles: dict[str, Profile] = {}
+    for name, table in raw["profiles"].items():
+        where = f"{path}: profiles.{name}"
+        _check_keys(where, table, {"asr": dict, "mt": dict})
+        if "asr" not in table:
+            raise ConfigError(f"{where}.asr is missing")
+        mt = _adapter(f"{where}.mt", table["mt"]) if "mt" in table else None
+        profiles[name] = Profile(name, _adapter(f"{where}.asr", table["asr"]), mt)
+
+    endpoints_by_name: dict[str, Endpoint] = {}
+    for name, table in raw["endpoints"].items():
+        where = f"{path}: endpoints.{name}"
+        _check_keys(where, table, ENDPOINT_KEYS)
+        for key, expected in ENDPOINT_KEYS.items():
+            if key in table:
+                _check(f"{where}.{key}", table[key], expected)
+        url, managed, profile = table.get("url"), table.get("managed", False), table.get("profile")
+        if managed == bool(url):
+            raise ConfigError(f"{where}: give either url or managed = true")
+        if url and not url.startswith(("ws://", "wss://")):
+            raise ConfigError(f"{where}.url must start with ws:// or wss://, got {url!r}")
+        if managed and profile not in profiles:
+            known = ", ".join(profiles)
+            raise ConfigError(f"{where}.profile must name a profile ({known}), got {profile!r}")
+        endpoints_by_name[name] = Endpoint(name, url, managed, profile, table.get("token_env"))
+
+    order = raw["client"]["endpoints"]
+    if not order:
+        raise ConfigError(f"{path}: client.endpoints must list at least one endpoint")
+    for name in order:
+        if not isinstance(name, str) or name not in endpoints_by_name:
+            known = ", ".join(endpoints_by_name)
+            raise ConfigError(f"{path}: client.endpoints names unknown endpoint {name!r} ({known})")
+
+    source = raw["capture"]["source"]
+    if source != "system" and not (source.startswith("app:") and source[4:]):
+        expected = "'system' or 'app:<name>'"
+        raise ConfigError(f"{path}: capture.source must be {expected}, got {source!r}")
+    lines = raw["captions"]["lines"]
+    if not 1 <= lines <= 10:
+        raise ConfigError(f"{path}: captions.lines must be between 1 and 10, got {lines}")
+    port = raw["engine"]["port"]
+    if not 0 <= port <= 65535:
+        raise ConfigError(f"{path}: engine.port must be between 0 and 65535, got {port}")
+
+    engine = raw["engine"]
+    return Config(
+        endpoints=[endpoints_by_name[name] for name in order],
+        profiles=profiles,
+        source=source,
+        mic=raw["capture"]["mic"],
+        caption_lines=lines,
+        show_original=raw["captions"]["show_original"],
+        engine=EngineConfig(engine["host"], port, engine.get("token_env") or None),
+        data_dir=Path(raw["client"]["data_dir"]).expanduser(),
+        raw=raw,
+    )
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{k} = {_toml_value(v)}" for k, v in value.items()) + " }"
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _toml_table(header: str, table: dict[str, Any]) -> list[str]:
+    lines = [f"[{header}]"]
+    for key, value in table.items():
+        line = f"{key} = {_toml_value(value)}"
+        if key == "token_env":
+            # Secrets are masked: only say whether the variable is set.
+            line += "  # set, value hidden" if secret(value) else "  # not set"
+        lines.append(line)
+    return [*lines, ""]
+
+
+def render_toml(config: Config) -> str:
+    """The effective configuration as TOML, with secrets masked."""
+    lines: list[str] = []
+    for section, keys in SCHEMA.items():
+        table = config.raw[section]
+        if keys is None:
+            for name, entry in table.items():
+                lines += _toml_table(f"{section}.{name}", entry)
+        else:
+            lines += _toml_table(section, table)
+    return "\n".join(lines)

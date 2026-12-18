@@ -1,0 +1,124 @@
+"""Partial, final, translation and stats events of one stream.
+
+Audio is synthetic: a tone is speech, zeros are silence.
+Assertions hold for any engine that honours the contract, not only the fake profile.
+"""
+
+import asyncio
+
+from support import StreamResult, run_stream, silence, tone
+
+from live_interpreter.protocol import Closed, Final, Partial, Stats, Translation
+
+SENTENCES = (tone(3.2) + silence(0.8)) * 3  # 12 s
+
+
+def stream(url: str, token: str | None, pcm: bytes, **kwargs: object) -> StreamResult:
+    return asyncio.run(run_stream(url, pcm, token, **kwargs))  # type: ignore[arg-type]
+
+
+def committed_values(result: StreamResult) -> list[int]:
+    return [e.committed_ms for e in result.events if isinstance(e, Final | Stats)]
+
+
+def test_partials_replace_and_keep_their_stable_prefix(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, SENTENCES)
+    finals = {f.seg: f for f in result.of(Final)}
+    partials = result.of(Partial)
+    assert finals and partials
+    for seg, final in finals.items():
+        of_seg = [p for p in partials if p.seg == seg]
+        assert len(of_seg) >= 2, f"segment {seg} had {len(of_seg)} partials"
+        texts = [p.text for p in of_seg] + [final.text]
+        for i, partial in enumerate(of_seg):
+            prefix = partial.text[: partial.stable]
+            assert all(t.startswith(prefix) for t in texts[i:]), (seg, prefix)
+        # every partial of a segment comes before its final
+        assert result.events.index(of_seg[-1]) < result.events.index(final)
+
+
+def test_one_final_per_segment_consecutive_and_ordered(url_token: tuple[str, str | None]) -> None:
+    finals = stream(*url_token, SENTENCES).of(Final)
+    assert [f.seg for f in finals] == list(range(1, len(finals) + 1))
+    assert len(finals) >= 3
+    for before, after in zip(finals, finals[1:], strict=False):
+        assert after.start_ms >= before.end_ms
+    assert all(f.text for f in finals)
+
+
+def test_translation_follows_its_final_in_order(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, SENTENCES)
+    finals = result.of(Final)
+    translations = result.of(Translation)
+    assert [t.seg for t in translations] == [f.seg for f in finals]
+    for final, translation in zip(finals, translations, strict=True):
+        assert result.events.index(final) < result.events.index(translation)
+        assert translation.text or translation.error
+
+
+def test_no_translation_when_not_asked(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, SENTENCES, translate=False)
+    assert result.of(Final) and not result.of(Translation)
+
+
+def test_timestamps_use_the_offset(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, silence(5) + tone(3.2) + silence(1), offset_ms=600_000)
+    first = result.of(Final)[0]
+    assert abs(first.start_ms - 605_000) <= 300
+    assert abs(first.end_ms - 608_200) <= 300
+
+
+def test_faster_than_real_time_input_keeps_audio_time(url_token: tuple[str, str | None]) -> None:
+    pcm = (tone(3.2) + silence(0.8)) * 15  # 60 s, sent in a fraction of that
+    result = stream(*url_token, pcm, chunk_ms=500)
+    finals = result.of(Final)
+    assert result.stop_at - result.times[0] < 30
+    assert finals[0].start_ms <= 300
+    assert abs(finals[-1].end_ms - 59_200) <= 300
+    final_stats = result.of(Stats)[-1]
+    assert final_stats.received_ms == 60_000
+
+
+def test_committed_position_never_decreases_and_follows_finals(
+    url_token: tuple[str, str | None],
+) -> None:
+    result = stream(*url_token, SENTENCES + silence(30))
+    committed = committed_values(result)
+    assert committed == sorted(committed)
+    for final in result.of(Final):
+        assert final.committed_ms >= final.end_ms
+    # after 30 s of silence everything is committed
+    assert result.of(Stats)[-1].committed_ms >= 12_000 + 29_000
+
+
+def test_stats_every_5_seconds_during_silence(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, silence(11), realtime=True)
+    stats_times = [t for e, t in zip(result.events, result.times, strict=True) if type(e) is Stats]
+    assert len(stats_times) >= 2
+    intervals = [b - a for a, b in zip(stats_times, stats_times[1:], strict=False)]
+    assert stats_times[0] - (result.stop_at - 11) <= 5.5
+    assert all(i <= 5.5 for i in intervals)
+    # the committed position advances through the silence while the stream is live
+    live = result.of(Stats)[:-1]
+    assert live[-1].committed_ms > live[0].committed_ms > 0
+
+
+def test_stop_in_the_middle_of_a_sentence(url_token: tuple[str, str | None]) -> None:
+    result = stream(*url_token, tone(2.0))  # five words, no sentence end
+    final = result.of(Final)[-1]
+    translation = result.of(Translation)[-1]
+    closed = result.events[-1]
+    assert isinstance(closed, Closed) and closed.reason == "stopped"
+    assert final.seg == translation.seg
+    assert result.events.index(final) < result.events.index(translation) < len(result.events) - 1
+    assert result.times[-1] - result.stop_at < 10
+
+
+def test_equal_finals_for_20_ms_and_500_ms_chunks(url_token: tuple[str, str | None]) -> None:
+    pcm = SENTENCES + tone(1.5)
+    small = [(f.start_ms, f.end_ms, f.text) for f in stream(*url_token, pcm, chunk_ms=20).of(Final)]
+    large = [
+        (f.start_ms, f.end_ms, f.text) for f in stream(*url_token, pcm, chunk_ms=500).of(Final)
+    ]
+    assert small == large
+    assert len(small) >= 4

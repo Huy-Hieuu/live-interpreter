@@ -1,0 +1,116 @@
+# Configuration
+
+The client (`li`) and the engine (`li engine`) read one TOML file.
+Its location is, in this order: the `--config` option, the `LI_CONFIG` environment variable, or `~/.config/live-interpreter/config.toml` (`$XDG_CONFIG_HOME` is respected).
+The file is optional: without it the built-in defaults apply.
+
+Settings are applied in this order, each one overriding the previous:
+
+1. Built-in defaults.
+2. The configuration file.
+3. Command-line options of the command you run, for example `li start --mic`.
+
+A named endpoint or profile in the file replaces the built-in one of the same name; other sections are merged key by key.
+Unknown sections and keys are errors, so a typo never goes unnoticed.
+
+Run `li config show` to print the effective configuration.
+Secrets are masked: for each `token_env` it says only whether the variable is set.
+
+## Example
+
+```toml
+[client]
+endpoints = ["gpu", "local"]                   # order of preference
+data_dir = "~/Documents/live-interpreter"      # where sessions are saved
+
+[endpoints.gpu]
+url = "ws://127.0.0.1:9443"                    # SSH tunnel to the GPU server
+token_env = "LI_ENGINE_TOKEN"                  # environment variable that holds the token
+
+[endpoints.local]
+managed = true                                 # the client starts and stops this engine
+profile = "mac"
+
+[capture]
+source = "system"
+mic = false
+
+[captions]
+lines = 3
+show_original = false
+
+[engine]
+host = "127.0.0.1"
+port = 8765
+token_env = "LI_ENGINE_TOKEN"
+
+[profiles.mac]
+asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "example-4b", timeout_ms = 3000 }
+
+[profiles.gpu]
+asr = { adapter = "faster-whisper", model = "large-v3", device = "cuda", step_ms = 500 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:8000/v1", model = "example-26b", timeout_ms = 1500 }
+```
+
+The model names in this example are placeholders; the evaluation runs choose the defaults.
+
+## Sections
+
+### `[client]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `endpoints` | list of strings | `["local"]` | Engine endpoints in order of preference; each names an `[endpoints.<name>]` table. |
+| `data_dir` | string | per-user application data directory | Where sessions are saved, one directory per session under `sessions/`. On macOS the default is `~/Library/Application Support/live-interpreter`, elsewhere `~/.local/share/live-interpreter`. |
+
+### `[endpoints.<name>]`
+
+An endpoint is either a running engine at a URL or a local engine that the client manages.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `url` | string | WebSocket address of a running engine, `ws://host:port`. |
+| `managed` | boolean | `true` when the client starts and stops the engine itself. |
+| `profile` | string | Engine profile of a managed endpoint. |
+| `token_env` | string | Environment variable that holds the engine's token. |
+
+Give either `url` or `managed = true`.
+The built-in endpoint `local` is managed and uses the `fake` profile until the real models are implemented.
+
+### `[capture]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `source` | string | `"system"` | Playback source: `"system"` for all system audio, or `"app:<name>"` for one application. |
+| `mic` | boolean | `false` | Whether to capture the microphone as a second source. |
+
+### `[captions]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `lines` | integer | `3` | Number of caption lines, 1 to 10. |
+| `show_original` | boolean | `false` | Whether to show the English original under the translation. |
+
+### `[engine]`
+
+Read by `li engine`; command-line options such as `--port` override it.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `host` | string | `"127.0.0.1"` | Listen address. Any address other than loopback requires a token. |
+| `port` | integer | `8765` | Listen port. |
+| `token_env` | string | `"LI_ENGINE_TOKEN"` | Environment variable that holds the token clients must present. |
+
+### `[profiles.<name>]`
+
+A profile names the models of an engine.
+`asr` (speech recognition) is required and `mt` (translation) is optional.
+Each is a table with an `adapter` name; the other keys are options of that adapter.
+
+The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
+
+## Secrets
+
+Secrets never go in the file.
+The file names the environment variable that holds each secret, with `token_env`, and the value is read from the environment when it is needed.
