@@ -91,6 +91,14 @@ def test_committed_position_never_decreases_and_follows_finals(
     assert result.of(Stats)[-1].committed_ms >= 12_000 + 29_000
 
 
+def test_a_final_does_not_commit_audio_from_a_later_final(
+    url_token: tuple[str, str | None],
+) -> None:
+    finals = stream(*url_token, SENTENCES, chunk_ms=1500).of(Final)
+    assert len(finals) >= 2
+    assert all(a.committed_ms <= b.start_ms for a, b in zip(finals, finals[1:], strict=False))
+
+
 def test_stats_every_5_seconds_during_silence(url_token: tuple[str, str | None]) -> None:
     result = stream(*url_token, silence(11), realtime=True)
     stats_times = [t for e, t in zip(result.events, result.times, strict=True) if type(e) is Stats]

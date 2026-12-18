@@ -6,7 +6,9 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 from support import (
+    StreamResult,
     open_stream,
     own_engine_only,
     run_stream,
@@ -15,8 +17,23 @@ from support import (
     start_message,
     tone,
 )
+from websockets.asyncio.server import serve
 
-from live_interpreter.protocol import Closed, Final, Gap, Ready, Stats, Stop, decode, encode
+from live_interpreter.config import AdapterSpec, Profile
+from live_interpreter.engine import stream
+from live_interpreter.engine.models import ModelHost
+from live_interpreter.engine.server import Engine
+from live_interpreter.protocol import (
+    Closed,
+    Final,
+    Gap,
+    Partial,
+    Ready,
+    Stats,
+    Stop,
+    decode,
+    encode,
+)
 
 SENTENCES = (tone(3.2) + silence(0.8)) * 3
 
@@ -43,6 +60,30 @@ def test_concurrent_streams_are_isolated(url_token: tuple[str, str | None]) -> N
     assert [f.seg for f in finals_b] == list(range(1, len(finals_b) + 1))
     # neither stream's text appears in the other's
     assert not words_of(finals_a) & words_of(finals_b)
+
+
+@own_engine_only
+def test_lag_reduces_partials_without_losing_finals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stream, "STATS_INTERVAL_S", 0.2)
+
+    async def replay(delay_ms: int) -> StreamResult:
+        profile = Profile("fake", AdapterSpec("fake", {"delay_ms": delay_ms}), None)
+        engine = Engine(ModelHost(profile), token=None)
+        await engine.host.load()
+        engine.state = "ready"
+        async with serve(engine.handle, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            return await run_stream(f"ws://127.0.0.1:{port}", tone(6.4), realtime=True)
+
+    async def compare() -> tuple[StreamResult, StreamResult]:
+        return await asyncio.gather(replay(0), replay(120))
+
+    fast, slow = asyncio.run(compare())
+    assert len(slow.of(Partial)) < len(fast.of(Partial))
+    assert slow.of(Final) == fast.of(Final) and len(slow.of(Final)) == 2
+    lag = [stats.lag_ms for stats in slow.of(Stats)]
+    assert max(lag) > lag[0] + 500
+    assert lag[-1] == 0
 
 
 @own_engine_only
