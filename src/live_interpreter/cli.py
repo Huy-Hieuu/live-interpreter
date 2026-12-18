@@ -36,7 +36,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         raise UsageError("live capture is not available yet; use --file <path>")
     from live_interpreter.client.headless import run_headless
 
-    return run_headless(load_config(args.config), args.config, args.file, args.fast)
+    return run_headless(load_config(args.config), args.config, args.file, args.fast, args.title)
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -76,6 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
+    start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
 
     export = commands.add_parser("export", help="regenerate a session's Markdown and JSON files")

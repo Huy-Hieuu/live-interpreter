@@ -23,6 +23,7 @@ from .model import (
 
 JOURNAL = "journal.jsonl"
 SESSION = "session.json"
+BUILDING_SUFFIX = ".new"  # hidden directory of a session being created; never holds records
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -124,9 +125,13 @@ class SessionWriter:
             if not isinstance(record, SegmentRecord):
                 self.pending.append(record)
                 return
-            self.directory.mkdir(parents=True)
-            write_json(self.directory / SESSION, self.info.to_json())
-            self.journal = Journal(self.directory / JOURNAL)
+            # Built under a hidden name and renamed once its journal is locked, so a
+            # session directory is never seen without its details and its lock.
+            building = self.directory.with_name(f".{self.info.id}{BUILDING_SUFFIX}")
+            building.mkdir(parents=True)
+            write_json(building / SESSION, self.info.to_json())
+            self.journal = Journal(building / JOURNAL)
+            building.rename(self.directory)
             for held in self.pending:
                 self.journal.append(held)
             self.pending.clear()

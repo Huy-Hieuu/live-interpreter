@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
@@ -13,8 +14,10 @@ from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, 
 
 from .audio import AudioError
 from .audio.file import FileSource
-from .session import SessionController, SessionError
-from .transcript.model import clock
+from .session import SessionController, SessionError, TranscriptRecorder
+from .transcript import history
+from .transcript.journal import SessionWriter
+from .transcript.model import SessionInfo, clock, default_title, new_session_id
 
 
 class ConsolePrinter:
@@ -47,13 +50,29 @@ class ConsolePrinter:
         print(f"li: {text}", file=self.err, flush=True)
 
 
-def run_headless(config: Config, config_path: Path | None, file: Path, fast: bool) -> int:
+def run_headless(
+    config: Config, config_path: Path | None, file: Path, fast: bool, title: str | None
+) -> int:
     try:
         source = FileSource(file, fast=fast)
     except AudioError as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 2
-    controller = SessionController(config, config_path, [source], [ConsolePrinter()], fast=fast)
+    printer = ConsolePrinter()
+    sessions = history.sessions_dir(config.data_dir)
+    for session_id in history.recover_all(sessions):
+        printer.on_status(f"recovered unfinished session {session_id}")
+
+    started_at = datetime.now().astimezone()
+    info = SessionInfo(
+        id=new_session_id(started_at),
+        title=title or default_title(started_at),
+        started_at=started_at,
+        sources=[{"source": source.name}],
+    )
+    writer = SessionWriter(sessions, info)
+    sinks = [printer, TranscriptRecorder(writer)]
+    controller = SessionController(config, config_path, [source], sinks, fast=fast)
 
     async def main() -> None:
         loop = asyncio.get_running_loop()
@@ -61,9 +80,17 @@ def run_headless(config: Config, config_path: Path | None, file: Path, fast: boo
             loop.add_signal_handler(sig, controller.stop)  # stop in order, keep the transcript
         await controller.run()
 
+    status = 0
     try:
         asyncio.run(main())
     except SessionError as exc:
-        print(f"li: {exc}", file=sys.stderr)
-        return 1
-    return 0
+        printer.on_status(str(exc))
+        status = 1
+    # Whatever happened, keep what was received.
+    directory = writer.finish(datetime.now().astimezone())
+    if directory is None:
+        printer.on_status("no speech was recognised; nothing was saved")
+    else:
+        markdown, _ = history.write_exports(directory)
+        printer.on_status(f"transcript saved: {markdown}")
+    return status

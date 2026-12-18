@@ -4,15 +4,30 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
+import time
+from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from .export_json import export_json
 from .export_md import export_markdown
-from .journal import JOURNAL, read_journal, read_session
-from .model import Transcript, TranscriptError, assemble
+from .journal import (
+    BUILDING_SUFFIX,
+    JOURNAL,
+    SESSION,
+    lock,
+    read_journal,
+    read_session,
+    repair_journal,
+    write_json,
+)
+from .model import EngineRecord, SegmentRecord, Transcript, TranscriptError, assemble
 
 TRANSCRIPT_JSON = "transcript.json"
 TRANSCRIPT_MD = "transcript.md"
+SESSION_ID = re.compile(r"\d{8}-\d{6}-[a-z0-9]{4}")
 
 
 class SessionNotFound(TranscriptError):
@@ -47,3 +62,49 @@ def write_exports(directory: Path) -> tuple[Path, Path]:
     _write_text(md, export_markdown(transcript))
     _write_text(js, json.dumps(export_json(transcript), ensure_ascii=False, indent=2) + "\n")
     return md, js
+
+
+def _session_dirs(root: Path) -> list[Path]:
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.iterdir() if p.is_dir() and SESSION_ID.fullmatch(p.name))
+
+
+def recover(directory: Path) -> bool:
+    """Finalise a session that was never stopped; True if it was recovered.
+
+    Live sessions hold a lock on their journal and are left alone. A session that was
+    stopped but whose exports were not written gets them now.
+    """
+    journal = directory / JOURNAL
+    with journal.open("rb") as file:
+        if not lock(file):
+            return False  # live in another process
+        info = read_session(directory)
+        if info.ended_at is not None:
+            if not all((directory / name).is_file() for name in (TRANSCRIPT_MD, TRANSCRIPT_JSON)):
+                write_exports(directory)
+            return False
+        repair_journal(journal)
+        records = read_journal(journal)
+        if not any(isinstance(r, SegmentRecord) for r in records):
+            shutil.rmtree(directory)
+            return False
+        info.ended_at = datetime.fromtimestamp(journal.stat().st_mtime).astimezone()
+        info.recovered = True
+        info.engines = [asdict(r) for r in records if isinstance(r, EngineRecord)]
+        write_json(directory / SESSION, info.to_json())
+        write_exports(directory)
+        return True
+
+
+def recover_all(root: Path) -> list[str]:
+    """Recover every unfinished session; their identifiers."""
+    if root.is_dir():
+        # Left over from a crash while a session was being created: no records inside.
+        # Recent ones may belong to a client that is creating its session right now.
+        stale = time.time() - 60
+        for building in root.glob(f".*{BUILDING_SUFFIX}"):
+            if building.stat().st_mtime < stale:
+                shutil.rmtree(building)
+    return [d.name for d in _session_dirs(root) if recover(d)]
