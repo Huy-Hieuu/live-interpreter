@@ -39,12 +39,99 @@ def cmd_start(args: argparse.Namespace) -> int:
     return run_headless(load_config(args.config), args.config, args.file, args.fast, args.title)
 
 
+def _sessions_root(args: argparse.Namespace) -> Path:
+    """The sessions directory, after finishing any session a crashed client left open."""
+    from live_interpreter.client.transcript import history
+
+    root = history.sessions_dir(load_config(args.config).data_dir)
+    for session_id in history.recover_all(root):
+        print(f"li: recovered unfinished session {session_id}", file=sys.stderr)
+    return root
+
+
+def _session(args: argparse.Namespace) -> Path:
+    from live_interpreter.client.transcript import history
+
+    return history.find_session(_sessions_root(args), args.id)
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     from live_interpreter.client.transcript import history
 
-    sessions = history.sessions_dir(load_config(args.config).data_dir)
-    for path in history.write_exports(history.find_session(sessions, args.id)):
+    for path in history.write_exports(_session(args)):
         print(path)
+    return 0
+
+
+def cmd_sessions(args: argparse.Namespace) -> int:
+    from live_interpreter.client.transcript import history
+    from live_interpreter.client.transcript.model import duration
+
+    summaries = history.list_sessions(_sessions_root(args))
+    if not summaries:
+        print("No sessions yet.")
+        return 0
+    for s in summaries:
+        info = s.info
+        marker = " (recovered)" if info.recovered else ""
+        print(
+            f"{info.id}  {info.started_at:%Y-%m-%d %H:%M}  "
+            f"{duration(info.started_at, info.ended_at):>7}  {s.segments:>4} segments  "
+            f"{info.title}{marker}"
+        )
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    from live_interpreter.client.transcript import history
+    from live_interpreter.client.transcript.export_md import export_markdown
+
+    print(export_markdown(history.load_transcript(_session(args))), end="")
+    return 0
+
+
+def cmd_open(args: argparse.Namespace) -> int:
+    import subprocess
+
+    from live_interpreter.client.transcript import history
+
+    directory = _session(args)
+    markdown = directory / history.TRANSCRIPT_MD
+    if not markdown.is_file():
+        history.write_exports(directory)
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        subprocess.run([opener, str(markdown)], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"li: cannot open {markdown}: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_rename(args: argparse.Namespace) -> int:
+    from live_interpreter.client.transcript import history
+
+    history.rename(_session(args), args.title)
+    print(f"Renamed {args.id} to {args.title!r}.")
+    return 0
+
+
+def cmd_delete(args: argparse.Namespace) -> int:
+    from live_interpreter.client.transcript import history
+    from live_interpreter.client.transcript.journal import read_session
+
+    directory = _session(args)
+    if not args.yes:
+        title = read_session(directory).title
+        try:
+            answer = input(f"Delete session {args.id} ({title}) and all its files? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Not deleted.")
+            return 0
+    history.delete(directory)
+    print(f"Deleted {args.id}.")
     return 0
 
 
@@ -79,9 +166,23 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
 
-    export = commands.add_parser("export", help="regenerate a session's Markdown and JSON files")
-    export.add_argument("id", help="session identifier")
-    export.set_defaults(func=cmd_export)
+    sessions = commands.add_parser("sessions", help="list saved sessions, newest first")
+    sessions.set_defaults(func=cmd_sessions)
+
+    for name, func, text in [
+        ("show", cmd_show, "print a session's transcript"),
+        ("open", cmd_open, "open a session's Markdown transcript in the default application"),
+        ("rename", cmd_rename, "change a session's title"),
+        ("delete", cmd_delete, "delete a session and all its files"),
+        ("export", cmd_export, "regenerate a session's Markdown and JSON files"),
+    ]:
+        command = commands.add_parser(name, help=text)
+        command.add_argument("id", help="session identifier")
+        command.set_defaults(func=func)
+        if name == "rename":
+            command.add_argument("title", help="new title")
+        if name == "delete":
+            command.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     return parser
 
 

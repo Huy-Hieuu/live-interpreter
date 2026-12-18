@@ -2,15 +2,7 @@
 
 from __future__ import annotations
 
-from .model import SOURCE_LABELS, GapRecord, Segment, Transcript, clock
-
-
-def _duration(transcript: Transcript) -> str:
-    session = transcript.session
-    if session.ended_at is None:
-        return "in progress"
-    seconds = int((session.ended_at - session.started_at).total_seconds())
-    return f"{seconds // 60} min" if seconds >= 60 else f"{seconds} s"
+from .model import SOURCE_LABELS, GapRecord, Segment, Transcript, clock, duration
 
 
 def _source_name(entry: dict[str, str]) -> str:
@@ -29,7 +21,7 @@ def export_markdown(transcript: Transcript) -> str:
         f"# {session.title}",
         "",
         f"- Date: {started:%Y-%m-%d %H:%M} ({offset[:3]}:{offset[3:]})",
-        f"- Duration: {_duration(transcript)}",
+        f"- Duration: {duration(session.started_at, session.ended_at)}",
         f"- Languages: {session.source_lang} -> {session.target_lang}",
         f"- Sources: {', '.join(_source_name(s) for s in session.sources)}",
     ]

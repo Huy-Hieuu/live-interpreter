@@ -7,8 +7,8 @@ import os
 import re
 import shutil
 import time
-from dataclasses import asdict
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .export_json import export_json
@@ -23,7 +23,14 @@ from .journal import (
     repair_journal,
     write_json,
 )
-from .model import EngineRecord, SegmentRecord, Transcript, TranscriptError, assemble
+from .model import (
+    EngineRecord,
+    SegmentRecord,
+    SessionInfo,
+    Transcript,
+    TranscriptError,
+    assemble,
+)
 
 TRANSCRIPT_JSON = "transcript.json"
 TRANSCRIPT_MD = "transcript.md"
@@ -90,12 +97,62 @@ def recover(directory: Path) -> bool:
         if not any(isinstance(r, SegmentRecord) for r in records):
             shutil.rmtree(directory)
             return False
-        info.ended_at = datetime.fromtimestamp(journal.stat().st_mtime).astimezone()
+        # The last write is the best estimate of the end; the audio timeline bounds it below.
+        last_write = datetime.fromtimestamp(journal.stat().st_mtime).astimezone()
+        last_audio = info.started_at + timedelta(
+            milliseconds=max(r.end_ms for r in records if isinstance(r, SegmentRecord))
+        )
+        info.ended_at = max(last_write, last_audio)
         info.recovered = True
         info.engines = [asdict(r) for r in records if isinstance(r, EngineRecord)]
         write_json(directory / SESSION, info.to_json())
         write_exports(directory)
         return True
+
+
+def is_live(directory: Path) -> bool:
+    """True while a client is writing the session."""
+    with (directory / JOURNAL).open("rb") as file:
+        return not lock(file)
+
+
+@dataclass(frozen=True)
+class SessionSummary:
+    info: SessionInfo
+    segments: int
+
+
+def list_sessions(root: Path) -> list[SessionSummary]:
+    """All saved sessions, newest first."""
+    summaries = [
+        SessionSummary(
+            read_session(d),
+            sum(isinstance(r, SegmentRecord) for r in read_journal(d / JOURNAL)),
+        )
+        for d in _session_dirs(root)
+    ]
+    summaries.sort(key=lambda s: (s.info.started_at, s.info.id), reverse=True)
+    return summaries
+
+
+def _not_live(directory: Path) -> None:
+    if is_live(directory):
+        raise TranscriptError(f"session {directory.name} is still running; stop it first")
+
+
+def rename(directory: Path, title: str) -> None:
+    """Change the title and regenerate the exports with it."""
+    _not_live(directory)
+    info = read_session(directory)
+    info.title = title
+    write_json(directory / SESSION, info.to_json())
+    write_exports(directory)
+
+
+def delete(directory: Path) -> None:
+    """Remove every file of the session."""
+    _not_live(directory)
+    shutil.rmtree(directory)
 
 
 def recover_all(root: Path) -> list[str]:

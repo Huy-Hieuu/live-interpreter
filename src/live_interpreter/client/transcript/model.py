@@ -30,6 +30,13 @@ def default_title(started_at: datetime) -> str:
     return f"Session {started_at:%Y-%m-%d %H:%M}"
 
 
+def duration(started_at: datetime, ended_at: datetime | None) -> str:
+    if ended_at is None:
+        return "live"
+    seconds = int((ended_at - started_at).total_seconds())
+    return f"{seconds // 60} min" if seconds >= 60 else f"{seconds} s"
+
+
 def clock(ms: int) -> str:
     """Time since the start of the session as HH:MM:SS."""
     seconds = ms // 1000
