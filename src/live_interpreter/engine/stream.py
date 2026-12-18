@@ -7,6 +7,7 @@ milliseconds with the start offset, so the wall clock never affects timestamps.
 from __future__ import annotations
 
 import asyncio
+import statistics
 import time
 from collections import deque
 from typing import NoReturn
@@ -45,6 +46,8 @@ LANGUAGE_PAIRS = {("en", "vi")}
 SAMPLES_PER_MS = SAMPLE_RATE // 1000
 STATS_INTERVAL_S = 5.0
 STOP_BUDGET_S = 8.0  # the spec allows 10 s from stop to closed
+MAX_INPUT_SAMPLES = 120 * SAMPLE_RATE  # beyond this the oldest input is dropped, with a gap
+SUMMARY_SAMPLES = 4096  # recent call times kept for the summary percentiles
 
 
 class StreamClosed(Exception):
@@ -57,6 +60,13 @@ def _mean_ms(times: list[float]) -> int | None:
     return mean
 
 
+def _percentiles_ms(times: deque[float]) -> dict[str, int]:
+    if len(times) < 2:
+        return {}
+    cuts = statistics.quantiles(times, n=10)
+    return {"p50_ms": round(cuts[4] * 1000), "p90_ms": round(cuts[8] * 1000)}
+
+
 class Stream:
     def __init__(self, conn: ServerConnection, host: ModelHost, stream_id: str) -> None:
         self.conn = conn
@@ -65,6 +75,7 @@ class Stream:
         self._send_lock = asyncio.Lock()
         # Input buffer: (position in samples, PCM) waiting to be processed.
         self.input: deque[tuple[int, bytes]] = deque()
+        self.queued = 0  # samples in the input buffer
         self.input_ready = asyncio.Event()
         self.input_done = False  # stop received or connection lost
         self.stop_deadline: float | None = None
@@ -77,8 +88,13 @@ class Stream:
         self.seg = 0  # number of the last final segment
         self.last_partial: tuple[int, str] | None = None
         self.segmenter = Segmenter()
-        self.asr_times: list[float] = []
+        self.asr_times: list[float] = []  # since the last stats event
         self.mt_times: list[float] = []
+        self.asr_recent: deque[float] = deque(maxlen=SUMMARY_SAMPLES)  # for the summary
+        self.asr_total = 0.0
+        self.speech_ms = 0
+        self.gaps = 0
+        self.translations: TranslationQueue | None = None
 
     def ms(self, samples: int) -> int:
         return self.offset_ms + samples // SAMPLES_PER_MS
@@ -146,14 +162,35 @@ class Stream:
         log("stream_open", stream=self.id)
         receiver = asyncio.create_task(self._receive())
         ticker = asyncio.create_task(self._tick())
+        reason = "disconnected"
         try:
             if await self._process():
                 await self._finish()
+                reason = "stopped"
         finally:
             receiver.cancel()
             ticker.cancel()
             if self.translations:
                 self.translations.cancel()
+            self._log_summary(reason)
+
+    def _log_summary(self, reason: str) -> None:
+        """One line per stream with counts and timings, never text."""
+        audio_s = self.received / SAMPLE_RATE
+        mt = self.translations
+        log(
+            "stream_closed",
+            stream=self.id,
+            reason=reason,
+            audio_s=round(audio_s, 1),
+            speech_s=round(self.speech_ms / 1000, 1),
+            segments=self.seg,
+            rtf=round(self.asr_total / audio_s, 3) if audio_s else None,
+            asr=_percentiles_ms(self.asr_recent),
+            mt=_percentiles_ms(mt.recent) if mt else {},
+            failed_translations=mt.failures if mt else 0,
+            gaps=self.gaps,
+        )
 
     # Receiving -----------------------------------------------------------------------------
 
@@ -164,6 +201,10 @@ class Stream:
         if whole:
             self.input.append((self.received, data[:whole]))
             self.received += whole // 2
+            self.queued += whole // 2
+            # Shed the oldest audio; the processor reports the jump as a gap when it gets there.
+            while self.queued > MAX_INPUT_SAMPLES:
+                self.queued -= len(self.input.popleft()[1]) // 2
             self.input_ready.set()
 
     async def _receive(self) -> None:
@@ -201,14 +242,32 @@ class Stream:
                 await self.input_ready.wait()
                 continue
             position, pcm = self.input.popleft()
+            self.queued -= len(pcm) // 2
+            if position != self.processed:
+                await self._gap(position, "overload")
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
             started = time.perf_counter()
             hypothesis = await self.host.run_asr(lambda a=audio: self._push_poll(a))
-            self.asr_times.append(time.perf_counter() - started)
+            elapsed = time.perf_counter() - started
+            self.asr_times.append(elapsed)
+            self.asr_recent.append(elapsed)
+            self.asr_total += elapsed
             self.processed = position + len(audio)
             await self._apply(hypothesis)
             if self.stop_deadline and time.monotonic() > self.stop_deadline:
                 return True
+
+    async def _gap(self, resume_at: int, reason: str) -> None:
+        """Audio from the processed position up to `resume_at` was dropped: end the utterance
+        before it, report the gap and continue after it."""
+        await self._end_utterance()
+        self.gaps += 1
+        log("stream_gap", stream=self.id, reason=reason)
+        await self.send(
+            Gap(start_ms=self.ms(self.processed), end_ms=self.ms(resume_at), reason=reason)
+        )
+        self.processed = self.utterance_start = resume_at
+        self.committed_ms = max(self.committed_ms, self.ms(resume_at))
 
     def _push_poll(self, audio: np.ndarray) -> Hypothesis:
         self.transcriber.push(audio)
@@ -230,6 +289,7 @@ class Stream:
         )
         for segment in closed:
             self.seg += 1
+            self.speech_ms += segment.end_ms - segment.start_ms
             await self.send(
                 Final(
                     seg=self.seg,
@@ -265,17 +325,11 @@ class Stream:
 
     async def _finish(self) -> None:
         """Orderly stop: finalise the open segment, deliver translations, then close."""
-        await self._end_utterance()
         if self.input:  # the stop budget ran out before all audio was processed
             self.input.clear()
-            await self.send(
-                Gap(
-                    start_ms=self.ms(self.processed),
-                    end_ms=self.ms(self.received),
-                    reason="stop_timeout",
-                )
-            )
-            self.committed_ms = max(self.committed_ms, self.ms(self.received))
+            await self._gap(self.received, "stop_timeout")
+        else:
+            await self._end_utterance()
         if self.translations:
             assert self.stop_deadline is not None
             await self.translations.finish(self.stop_deadline - time.monotonic())

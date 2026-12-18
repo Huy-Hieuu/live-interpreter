@@ -11,6 +11,7 @@ from live_interpreter.engine.ports import SegmentPair, Translator
 from live_interpreter.protocol import Translation
 
 CONTEXT_PAIRS = 2
+SUMMARY_SAMPLES = 4096  # recent request times kept for the stream summary
 
 
 class TranslationQueue:
@@ -23,6 +24,7 @@ class TranslationQueue:
         self.translator = translator
         self.send = send
         self.times = times  # seconds per request, read by the stats event
+        self.recent: deque[float] = deque(maxlen=SUMMARY_SAMPLES)
         self.failures = 0
         self.queue: asyncio.Queue[tuple[int, str] | None] = asyncio.Queue()
         self.pending: deque[int] = deque()  # segments without a translation event yet
@@ -51,7 +53,9 @@ class TranslationQueue:
             except Exception as exc:  # any adapter failure becomes a failed translation
                 await self._deliver(Translation(seg=seg, error=f"failed: {type(exc).__name__}"))
                 continue
-            self.times.append(time.perf_counter() - started)
+            elapsed = time.perf_counter() - started
+            self.times.append(elapsed)
+            self.recent.append(elapsed)
             self.context.append(SegmentPair(text, result))
             await self._deliver(Translation(seg=seg, text=result))
 
