@@ -1,0 +1,36 @@
+schema: spec-driven
+skillsScope: project
+
+# Project context: constraints an agent cannot infer by reading the code.
+# Everything here is injected into every artifact, apply and archive run, so keep it short.
+context: |
+  Product: live-interpreter shows live Vietnamese captions for English speech from any audio playing on a Mac
+  (meetings, videos, livestreams) plus an optional microphone, and saves a bilingual transcript per session.
+  A session (one run from start to stop) is the unit for transcripts and history; meetings are one use case.
+  Stack: Python 3.12 for client and engine (uv, ruff, pyright, pytest) and one small Swift helper for macOS audio capture.
+  The engine must run unchanged on Apple Silicon and on an NVIDIA GPU server; the backend is chosen by configuration.
+  Privacy: session audio and text stay on machines the user controls; audio is never written to disk; no third-party APIs.
+  Public repository: never put recordings, transcripts of real sessions, names of people or organisations,
+  or credentials into any artifact, test or fixture. Use synthetic or public data only.
+  Prefer the simplest design that still scales; list heavier options as "later, if needed" instead of building them.
+  Markdown style: one sentence per line; use a plain dash "-" and never an em dash.
+
+rules:
+  proposal:
+    - State what is out of scope.
+  specs:
+    - Describe observable behaviour only; no library, model or framework names.
+    - Give numeric limits wherever a requirement is about speed, accuracy or size.
+  design:
+    - For each decision give the alternatives considered and the reason for the choice.
+    - Keep heavier options in a "Later, if needed" list with the trigger that would justify them.
+  tasks:
+    - Each task is one pull-request-sized slice and states its acceptance check.
+    - Tests and documentation land in the same group as the work they cover.
+
+operations:
+  apply:
+    guidance:
+      - Implement tasks in order, one pull request per task.
+      - Run lint, type check and tests before marking a task complete.
+      - Never commit audio files or session data; test audio comes from the public sample fetcher.
