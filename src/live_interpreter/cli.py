@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from live_interpreter import __version__
+from live_interpreter.client.transcript.model import TranscriptError
 from live_interpreter.config import ConfigError, load_config, render_toml
 
 
@@ -38,6 +39,15 @@ def cmd_start(args: argparse.Namespace) -> int:
     return run_headless(load_config(args.config), args.config, args.file, args.fast)
 
 
+def cmd_export(args: argparse.Namespace) -> int:
+    from live_interpreter.client.transcript import history
+
+    sessions = history.sessions_dir(load_config(args.config).data_dir)
+    for path in history.write_exports(history.find_session(sessions, args.id)):
+        print(path)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="li", description="Live English to Vietnamese interpreter."
@@ -67,6 +77,10 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
     start.set_defaults(func=cmd_start)
+
+    export = commands.add_parser("export", help="regenerate a session's Markdown and JSON files")
+    export.add_argument("id", help="session identifier")
+    export.set_defaults(func=cmd_export)
     return parser
 
 
@@ -84,3 +98,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except UsageError as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 2
+    except TranscriptError as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "session": {
+    "id": "20261219-140502-k3fq",
+    "title": "Weekly planning",
+    "started_at": "2026-12-19T14:05:02+07:00",
+    "ended_at": "2026-12-19T14:20:32+07:00",
+    "source_lang": "en",
+    "target_lang": "vi",
+    "sources": [
+      {
+        "source": "system"
+      },
+      {
+        "source": "mic"
+      }
+    ],
+    "engines": [
+      {
+        "from_ms": 0,
+        "endpoint": "gpu",
+        "profile": "gpu",
+        "asr": "whisper-a",
+        "mt": "llm-b"
+      },
+      {
+        "from_ms": 615000,
+        "endpoint": "local",
+        "profile": "mac",
+        "asr": "whisper-c",
+        "mt": null
+      }
+    ],
+    "recovered": false
+  },
+  "segments": [
+    {
+      "id": 1,
+      "source": "system",
+      "start_ms": 4210,
+      "end_ms": 7830,
+      "text": "Good morning, can everyone hear me?",
+      "translation": "Chào buổi sáng, mọi người có nghe rõ tôi không?"
+    },
+    {
+      "id": 2,
+      "source": "mic",
+      "start_ms": 8400,
+      "end_ms": 9650,
+      "text": "Yes, loud and clear.",
+      "translation": null,
+      "translation_error": "timeout"
+    },
+    {
+      "id": 4,
+      "source": "system",
+      "start_ms": 615200,
+      "end_ms": 618000,
+      "text": "Let us look at the numbers.",
+      "translation": null,
+      "translation_error": "missing"
+    },
+    {
+      "id": 3,
+      "source": "mic",
+      "start_ms": 616500,
+      "end_ms": 617400,
+      "text": "Sorry, go on.",
+      "translation": "Xin lỗi, nói tiếp đi."
+    }
+  ],
+  "gaps": [
+    {
+      "source": "system",
+      "start_ms": 600000,
+      "end_ms": 615000,
+      "reason": "engine_unavailable"
+    }
+  ]
+}
