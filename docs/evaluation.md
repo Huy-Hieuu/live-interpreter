@@ -69,6 +69,7 @@ LI_ENGINE_URL=ws://127.0.0.1:18765 LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run 
 
 With `LI_CONTRACT_SAMPLES` set, the suite speaks distinct public sentences instead of tones and waits for the engine to process its backlog before each stop.
 Tests marked `real_model` are deselected by default; run them with `uv run pytest -m real_model`.
+Tests marked `real_capture` play a public sample out loud and capture it with `audiotap`; run them on the Mac with `uv run pytest -m real_capture`.
 
 Evaluation caches are not session storage.
 Never put private audio, transcripts or model files in the evaluation cache or commit them to the repository.

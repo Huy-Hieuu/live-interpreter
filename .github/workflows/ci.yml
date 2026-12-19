@@ -33,6 +33,9 @@ jobs:
         run: uv run ruff format --check .
       - name: Type check
         run: uv run pyright
+      - name: Build the capture helper
+        if: runner.os == 'macOS'
+        run: native/audiotap/build.sh
       - name: Tests
         run: uv run pytest
       - uses: actions/cache@v5

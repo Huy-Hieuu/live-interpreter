@@ -56,5 +56,8 @@ extraPaths = ["tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers -m 'not real_model'"
-markers = ["real_model: requires models downloaded explicitly and runs outside CI"]
+addopts = "--strict-markers -m 'not real_model and not real_capture'"
+markers = [
+  "real_model: requires models downloaded explicitly and runs outside CI",
+  "real_capture: plays audio out loud and captures it on a Mac; runs outside CI",
+]
