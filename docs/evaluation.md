@@ -88,5 +88,19 @@ With `LI_CONTRACT_SAMPLES` set, the suite speaks distinct public sentences inste
 Tests marked `real_model` are deselected by default; run them with `uv run pytest -m real_model`.
 Tests marked `real_capture` play a public sample out loud and capture it with `audiotap`; run them on the Mac with `uv run pytest -m real_capture`.
 
+## Soak test
+
+`scripts/soak.py` plays a long synthetic stream through a session at real time: the public samples joined with random pauses of 0.5 to 3 seconds and a 10 second music-only stretch after every ten clips.
+
+```sh
+uv run python scripts/soak.py --minutes 180 --out eval/reports/soak-mac.json
+```
+
+It passes when the final latency of the first and of the last 10 minutes are both within the limits of the profile, client and engine memory grow by less than 5 percent over the last 2 hours, and the journal exports without error.
+Shorter runs scale the windows down: a third of the run for latency, the last two thirds for memory.
+The script samples the memory of a managed engine itself; for an engine at a URL, run the script on the engine's machine and pass `--engine-pid` (for example `--engine-pid "$(cat ~/.local/state/live-interpreter/engine.pid)"` after `scripts/gpu_up.sh`).
+`--tones` plays tones instead of speech, for a quick run against the `fake` profile.
+The session goes to a temporary data directory, which is deleted at the end.
+
 Evaluation caches are not session storage.
 Never put private audio, transcripts or model files in the evaluation cache or commit them to the repository.
