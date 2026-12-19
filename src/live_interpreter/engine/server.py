@@ -16,7 +16,7 @@ from websockets.http11 import Request, Response
 from live_interpreter.config import Config, secret
 from live_interpreter.protocol import HEALTH_PATH, STREAM_PATH, Health, encode_health
 
-from .log import log
+from .log import log, log_text_on
 from .models import EngineError, ModelHost
 from .stream import Stream
 
@@ -114,6 +114,8 @@ def run_engine(config: Config, profile_name: str, host: str, port: int, managed:
             file=sys.stderr,
         )
         return 2
+    if config.log_text:
+        log_text_on()
     try:
         model_host = ModelHost(profile)
     except EngineError as exc:

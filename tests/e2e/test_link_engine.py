@@ -7,8 +7,8 @@ from pathlib import Path
 from support import running_engine, silence, tone, write_wav
 
 from live_interpreter.client.audio.file import FileSource
-from live_interpreter.client.link import EngineLink
-from live_interpreter.protocol import Final, Message, Ready, Translation
+from live_interpreter.client.link import Connected, EngineLink, FixedEndpoint
+from live_interpreter.protocol import Final, Message, Translation
 
 # Three sentences: the fake engine hears eight words in each 3.2 s of tone.
 SENTENCES = (tone(3.2, amplitude=0.52) + silence(0.8)) * 3
@@ -21,8 +21,8 @@ def expected_sentence(first_word: int) -> str:
 def test_file_through_link_to_fake_engine(tmp_path: Path) -> None:
     path = write_wav(tmp_path / "speech.wav", SENTENCES)
 
-    async def session(url: str) -> list[Message]:
-        link = EngineLink(url, None, itertools.count(1).__next__, fast=True)
+    async def session(url: str) -> list[Message | Connected]:
+        link = EngineLink(FixedEndpoint(url), itertools.count(1).__next__, fast=True)
         task = asyncio.create_task(link.run())
 
         async def pump() -> None:
@@ -38,7 +38,7 @@ def test_file_through_link_to_fake_engine(tmp_path: Path) -> None:
     with running_engine(tmp_path) as engine:
         events = asyncio.run(asyncio.wait_for(session(engine.url), 30))
 
-    assert isinstance(events[0], Ready) and events[0].engine.profile == "fake"
+    assert isinstance(events[0], Connected) and events[0].engine.profile == "fake"
     finals = [e for e in events if isinstance(e, Final)]
     translations = [e for e in events if isinstance(e, Translation)]
     texts = [expected_sentence(1), expected_sentence(9), expected_sentence(17)]

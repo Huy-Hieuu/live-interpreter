@@ -1,15 +1,19 @@
 import asyncio
 import json
+import signal
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from support import LLMStub, running_engine
+import soundfile as sf
+from support import LLMStub, running_engine, write_config
 
 from live_interpreter.cli import main
+from live_interpreter.config import load_config
 from live_interpreter.engine.ports import SegmentPair
+from live_interpreter.eval.client import replay_through_client
 from live_interpreter.eval.metrics import Received, Sent, Utterance, chrf, score, word_error_rate
 from live_interpreter.eval.replay import NONSPEECH_S, PAUSE_S, layout, replay
 from live_interpreter.eval.report import check
@@ -84,6 +88,23 @@ def test_score_joins_translations_per_utterance_and_times_them() -> None:
     assert score(UTTERANCES, received, None)["translation_ms"] is None
 
 
+def test_score_times_captions_from_the_end_of_speech() -> None:
+    sent = [Sent(end_ms, end_ms / 1000) for end_ms in range(100, 20_001, 100)]
+    received = [
+        Received(final(1, 1200, 2600, "One bomb"), 3.5),
+        Received(final(2, 2600, 4000, "exploded."), 5.0),
+        Received(final(3, 6000, 9000, "Go home now."), 10.0),
+    ]
+    # the first utterance is complete once its second caption shows, 2 s after its end
+    result = score(UTTERANCES, received, sent, shown={1: 4.5, 2: 6.0, 3: 12.5})
+    assert result["caption_ms"] == {"p50": 2750, "p95": 3425}
+    assert score(UTTERANCES, received, sent, shown={1: 4.5, 3: 12.5})["caption_ms"] == {
+        "p50": 3500,
+        "p95": 3500,
+    }
+    assert score(UTTERANCES, received, sent)["caption_ms"] is None
+
+
 def report(**fields: Any) -> dict[str, Any]:
     base = {
         "engine": {"profile": "mac"},
@@ -119,6 +140,17 @@ def test_check_reports_each_exceeded_limit() -> None:
         "final p50 ms",
         "final p95 ms",
     ]
+
+
+def test_check_caption_latency_of_client_replays() -> None:
+    through_client = report(path="client", caption_ms={"p50": 3400, "p95": 6900})
+    assert failures(through_client) == []
+    slow = report(path="client", caption_ms={"p50": 3600, "p95": 7100})
+    assert failures(slow) == ["caption p50 ms", "caption p95 ms"]
+    gpu = report(engine={"profile": "gpu"}, wer=0.05, path="client", final_ms=None)
+    assert "caption p50 ms" in failures(gpu | {"caption_ms": {"p50": 1600, "p95": 3000}})
+    skipped = [c for c in check(report(), None) if c.name == "caption latency"]
+    assert [c.ok for c in skipped] == [None]
 
 
 def test_check_reports_regression_over_one_point() -> None:
@@ -250,3 +282,22 @@ def test_replay_against_the_fake_engine(tmp_path: Path, realtime: bool) -> None:
     assert metrics["details"][0]["hypothesis"]
     assert (metrics["final_ms"] is not None) == realtime
     assert metrics["chrf"] is not None  # the fake profile translates
+
+
+def test_replay_through_the_client_times_the_captions(tmp_path: Path) -> None:
+    tone = 0.5 * np.sin(np.arange(int(1.6 * SAMPLE_RATE)) * 0.1).astype(np.float32)
+    built = layout([(tone, "m1 m2 m3 m4.", ".4m 3m 2m 1m")])
+    wav = tmp_path / "stream.wav"
+    sf.write(wav, np.frombuffer(built.pcm[: 4 * SAMPLE_RATE * 2], "<i2"), SAMPLE_RATE)
+    config = write_config(tmp_path)
+    handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        result = replay_through_client(load_config(config), config, wav)
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+    metrics = score(built.utterances, result.received, result.sent, result.shown)
+    assert result.engine.profile == "fake"
+    assert metrics["details"][0]["hypothesis"] == "m1 m2 m3 m4"  # closed by the pause
+    assert metrics["caption_ms"] is not None and 0 < metrics["caption_ms"]["p50"] < 1500
+    assert not (tmp_path / "data" / "sessions").exists()  # not one of the user's sessions

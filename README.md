@@ -8,11 +8,27 @@ It shows live Vietnamese captions for the English being spoken and saves a trans
 Speech recognition and translation run on your own machines: on the Mac itself (Apple Silicon) or on your own GPU server.
 The same client works with both, and falls back to the local engine when the server is not reachable.
 
+## Quick start
+
+On a Mac with Apple Silicon, macOS 14.2 or newer and [uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/Huy-Hieuu/live-interpreter.git
+cd live-interpreter
+uv sync --extra client --extra engine-mlx
+native/audiotap/build.sh
+brew install ollama && ollama serve        # in its own terminal
+uv run li setup --profile mac              # downloads the models once
+uv run li app                              # the menu bar item: choose a source, Start session
+```
+
+The [user guide](docs/user-guide.md) walks through a first session on a video and a session on a meeting, and shows where transcripts are stored.
+To run the models on your own GPU server, see [setup-gpu.md](docs/setup-gpu.md).
+
 ## Status
 
-Specification done, implementation starting.
-There is no application code yet.
-The MVP is described as one OpenSpec change; implementation follows its task list, one pull request per task.
+The MVP is implemented as one OpenSpec change, following its task list.
+What still needs checking by hand on a Mac and on a GPU server is listed in [docs/acceptance.md](docs/acceptance.md).
 
 ## What the MVP does
 
@@ -44,6 +60,7 @@ The full design, with alternatives, trade-offs, data model, latency budget, fail
 - Audio is never written to disk.
 - This repository must never contain recordings, transcripts of real sessions or names from them.
   Tests use synthetic data and public data sets only.
+- `scripts/check_privacy.py` checks the first two points on a running system: the network destinations of a session and any audio file it created.
 
 ## How the specs are organised
 

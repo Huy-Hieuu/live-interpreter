@@ -39,9 +39,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
         raise UsageError(f"unknown profile {args.profile!r}; choose from {known}")
     try:
         setup_profile(profile)
-    except ImportError:
+    except ImportError as exc:
+        extra = "engine-cuda" if profile.asr.adapter == "faster-whisper" else "engine-mlx"
         print(
-            "li: install the mac engine dependencies with uv sync --extra engine-mlx",
+            f"li: {exc.name or 'a dependency'} is not installed; "
+            f"install the engine dependencies with uv sync --extra {extra}",
             file=sys.stderr,
         )
         return 1
@@ -61,18 +63,34 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return report(endpoint_findings(config) + capture_findings(config))
 
 
-def cmd_start(args: argparse.Namespace) -> int:
-    if not args.no_ui:
-        raise UsageError("the caption window is not available yet; use --no-ui")
-    from live_interpreter.client.headless import run_headless
+CLIENT_HINT = "install the client dependencies with uv sync --extra client"
 
+
+def cmd_start(args: argparse.Namespace) -> int:
     overrides: dict[str, object] = {}
     if args.source:
         overrides["capture.source"] = args.source
     if args.mic:
         overrides["capture.mic"] = True
     config = load_config(args.config, overrides)
-    return run_headless(config, args.config, args.file, args.fast, args.title)
+    if args.no_ui:
+        from live_interpreter.client.headless import run_headless
+
+        return run_headless(config, args.config, args.file, args.fast, args.title)
+    try:
+        from live_interpreter.client.ui.captions_window import run_window_session
+    except ImportError as exc:
+        raise UsageError(f"the caption window needs Qt: {CLIENT_HINT}, or use --no-ui") from exc
+    return run_window_session(config, args.config, args.file, args.fast, args.title)
+
+
+def cmd_app(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    try:
+        from live_interpreter.client.ui.menu import run_app
+    except ImportError as exc:
+        raise UsageError(f"the menu bar app needs Qt: {CLIENT_HINT}") from exc
+    return run_app(config, args.config)
 
 
 def cmd_apps(args: argparse.Namespace) -> int:
@@ -141,19 +159,13 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_open(args: argparse.Namespace) -> int:
-    import subprocess
-
     from live_interpreter.client.transcript import history
 
     directory = _session(args)
-    markdown = directory / history.TRANSCRIPT_MD
-    if not markdown.is_file():
-        history.write_exports(directory)
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
     try:
-        subprocess.run([opener, str(markdown)], check=True)
-    except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"li: cannot open {markdown}: {exc}", file=sys.stderr)
+        history.open_markdown(directory)
+    except OSError as exc:
+        print(f"li: cannot open the transcript of {args.id}: {exc}", file=sys.stderr)
         return 1
     return 0
 
@@ -204,13 +216,15 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
 
     import soundfile as sf
 
-    from live_interpreter.client.endpoints import EndpointError, open_endpoint
+    from live_interpreter.client.endpoints import EndpointError, EnginePool
     from live_interpreter.config import secret
     from live_interpreter.eval.datasets import DatasetError, load_samples
     from live_interpreter.eval.metrics import score
     from live_interpreter.eval.replay import Replay, ReplayError, layout, replay
     from live_interpreter.eval.report import build
 
+    if args.client and (args.url or args.fast):
+        raise UsageError("--client plays at real time to the configured endpoints")
     try:
         samples = load_samples(args.cache)
     except DatasetError as exc:
@@ -226,16 +240,30 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             token = secret(args.token_env) if args.token_env else None
             return await replay(args.url, token, built.pcm, realtime)
         config = load_config(args.config)
-        async with open_endpoint(config, args.config) as connection:
+        async with EnginePool(config, args.config) as pool:
+            connection = await pool.start()
             return await replay(connection.url, connection.token, built.pcm, realtime)
 
+    shown = None
     try:
-        result = asyncio.run(run())
+        if args.client:
+            import numpy as np
+
+            from live_interpreter.eval.client import replay_through_client
+            from live_interpreter.protocol import SAMPLE_RATE
+
+            wav = args.cache / "stream.wav"  # public samples only, like the rest of the cache
+            sf.write(wav, np.frombuffer(built.pcm, "<i2"), SAMPLE_RATE, subtype="PCM_16")
+            result = replay_through_client(load_config(args.config), args.config, wav)
+            shown = result.shown
+        else:
+            result = asyncio.run(run())
     except (EndpointError, ReplayError, OSError) as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 1
-    metrics = score(built.utterances, result.received, result.sent)
-    report = build(result.engine, "realtime" if realtime else "fast", metrics)
+    metrics = score(built.utterances, result.received, result.sent, shown)
+    pace = "realtime" if realtime else "fast"
+    report = build(result.engine, pace, metrics, "client" if args.client else "engine")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -250,6 +278,8 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             f"chrF {report['chrf']}, translation {report['translation_ms']}, "
             f"failed translations {report['failed_translations']}"
         )
+    if args.client:
+        print(f"caption {report['caption_ms']}")
     print(f"report saved: {out}")
     return 0
 
@@ -351,9 +381,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start.add_argument("--mic", action="store_true", help="also capture the microphone")
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
-    start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
+    start.add_argument(
+        "--no-ui", action="store_true", help="print captions in the terminal, no caption window"
+    )
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
+
+    app = commands.add_parser("app", help="run in the menu bar, with the caption window")
+    app.set_defaults(func=cmd_app)
 
     sessions = commands.add_parser("sessions", help="list saved sessions, newest first")
     sessions.set_defaults(func=cmd_sessions)
@@ -384,6 +419,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--token-env", help="environment variable that holds the engine token")
     run.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
     run.add_argument("--fast", action="store_true", help="send as fast as possible (no latency)")
+    run.add_argument(
+        "--client",
+        action="store_true",
+        help="play through the complete client with an offscreen caption window, "
+        "and measure caption latency",
+    )
     run.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
     run.set_defaults(func=cmd_eval_run)
     check = eval_commands.add_parser("check", help="compare a report with limits and a baseline")

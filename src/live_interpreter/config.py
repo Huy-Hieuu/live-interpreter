@@ -43,8 +43,9 @@ def defaults() -> dict[str, Any]:
         "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
         "endpoints": {"local": {"managed": True, "profile": "mac"}},
         "capture": {"source": "system", "mic": False},
-        "captions": {"lines": 3, "show_original": False},
+        "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
+        "debug": {"log_text": False},
         "profiles": {
             "fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}},
             "mac": {
@@ -58,6 +59,21 @@ def defaults() -> dict[str, Any]:
                     "base_url": "http://127.0.0.1:11434/v1",
                     "model": "gemma4:e4b",
                     "timeout_ms": 3000,
+                },
+            },
+            "gpu": {
+                "asr": {
+                    "adapter": "faster-whisper",
+                    "model": "large-v3",
+                    "device": "cuda",
+                    "compute_type": "float16",
+                    "step_ms": 500,
+                },
+                "mt": {
+                    "adapter": "openai",
+                    "base_url": "http://127.0.0.1:8000/v1",
+                    "model": "google/gemma-4-26B-A4B-it",
+                    "timeout_ms": 1500,
                 },
             },
         },
@@ -112,8 +128,10 @@ class Config:
     mic: bool
     caption_lines: int
     show_original: bool
+    show_mic: bool
     engine: EngineConfig
     data_dir: Path
+    log_text: bool  # debug only: session text in the engine log
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
 
 
@@ -122,8 +140,9 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "client": {"endpoints": list, "data_dir": str},
     "endpoints": None,
     "capture": {"source": str, "mic": bool},
-    "captions": {"lines": int, "show_original": bool},
+    "captions": {"lines": int, "show_original": bool, "show_mic": bool},
     "engine": {"host": str, "port": int, "token_env": str},
+    "debug": {"log_text": bool},
     "profiles": None,
 }
 ENDPOINT_KEYS: dict[str, type] = {
@@ -262,8 +281,10 @@ def build(raw: dict[str, Any], path: str) -> Config:
         mic=raw["capture"]["mic"],
         caption_lines=lines,
         show_original=raw["captions"]["show_original"],
+        show_mic=raw["captions"]["show_mic"],
         engine=EngineConfig(engine["host"], port, engine.get("token_env") or None),
         data_dir=Path(raw["client"]["data_dir"]).expanduser(),
+        log_text=raw["debug"]["log_text"],
         raw=raw,
     )
 

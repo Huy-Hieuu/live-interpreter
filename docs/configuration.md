@@ -38,11 +38,15 @@ mic = false
 [captions]
 lines = 3
 show_original = false
+show_mic = false
 
 [engine]
 host = "127.0.0.1"
 port = 8765
 token_env = "LI_ENGINE_TOKEN"
+
+[debug]
+log_text = false
 
 [profiles.mac]
 asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
@@ -79,6 +83,18 @@ An endpoint is either a running engine at a URL or a local engine that the clien
 Give either `url` or `managed = true`.
 The built-in endpoint `local` is managed and uses the `mac` profile.
 
+#### Endpoint choice and failover
+
+At the start of a session the client asks each endpoint in `client.endpoints` order whether it is ready, waiting at most 3 seconds for each, and uses the first ready one.
+A managed endpoint is started on demand, so a list with only `local` never connects to another machine.
+The status shows the endpoint in use, with `(fallback)` when it is not the first in the list, and each transcript records the engines it used.
+
+When the engine in use closes the connection or sends nothing for 10 seconds, the client moves to the next endpoint in the list, wrapping round to the start, and sends again all audio after the last committed position, up to 60 seconds.
+Translations that the failed engine still owed are marked as failed.
+The session stays on the new endpoint until it fails too; the next session starts again from the first endpoint.
+A managed engine that crashes is restarted at most three times per session.
+While no endpoint is ready, the status says captions are interrupted and the client keeps trying; audio older than 60 seconds is then dropped and recorded as a gap.
+
 ### `[capture]`
 
 | Key | Type | Default | Meaning |
@@ -95,7 +111,11 @@ The capture helper is found through the `LI_AUDIOTAP` environment variable, then
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `lines` | integer | `3` | Number of caption lines, 1 to 10. |
-| `show_original` | boolean | `false` | Whether to show the English original under the translation. |
+| `show_original` | boolean | `false` | Whether to show the English original and the live partial text with the translation. |
+| `show_mic` | boolean | `false` | Whether to show captions of the microphone as well; the transcript always keeps them. |
+
+The caption window's text size, background opacity, place, size and "Show original" choice are changed from its right-click menu, by dragging it and from its bottom-right corner.
+They are kept in `captions.json` in the data directory and win over `show_original` once set.
 
 ### `[engine]`
 
@@ -106,6 +126,16 @@ Read by `li engine`; command-line options such as `--port` override it.
 | `host` | string | `"127.0.0.1"` | Listen address. Any address other than loopback requires a token. |
 | `port` | integer | `8765` | Listen port. |
 | `token_env` | string | `"LI_ENGINE_TOKEN"` | Environment variable that holds the token clients must present. |
+
+### `[debug]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `log_text` | boolean | `false` | Write the text of every final and translation to the engine log, for debugging only. |
+
+Logs and `metrics.json` never contain session text unless `log_text` is on.
+When it is on, the engine and the client print a warning at start-up.
+The log of an engine the client starts itself is `logs/engine.log` in the data directory.
 
 ### `[profiles.<name>]`
 
@@ -121,6 +151,10 @@ The engine reads those models from the user cache and the local LLM server, and 
 If the LLM server does not answer, the engine still starts, reports translation as unavailable and uses it again as soon as the server answers.
 `uv run li doctor` checks each endpoint, the models and the LLM server, and prints a fix for each problem.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
+
+The built-in profile `gpu` is for an NVIDIA GPU server; follow [setup-gpu.md](setup-gpu.md).
+Its recognition adapter, `faster-whisper`, takes `model` (default `large-v3`), `device` (default `cuda`), `compute_type` (default `float16`), `beam_size` (default 5) and `step_ms` (500 in this profile).
+Its translation model is served by vLLM at `http://127.0.0.1:8000/v1` with a time limit of 1500 ms.
 
 ## Secrets
 

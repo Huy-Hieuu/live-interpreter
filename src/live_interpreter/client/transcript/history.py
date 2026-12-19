@@ -6,6 +6,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -69,6 +71,19 @@ def write_exports(directory: Path) -> tuple[Path, Path]:
     _write_text(md, export_markdown(transcript))
     _write_text(js, json.dumps(export_json(transcript), ensure_ascii=False, indent=2) + "\n")
     return md, js
+
+
+def open_markdown(directory: Path) -> None:
+    """Open the Markdown transcript in the default application, writing it first if a
+    crash left it out. Raises OSError when it cannot be opened."""
+    markdown = directory / TRANSCRIPT_MD
+    if not markdown.is_file():
+        write_exports(directory)
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        subprocess.run([opener, str(markdown)], check=True)
+    except subprocess.CalledProcessError as exc:
+        raise OSError(f"cannot open {markdown}: {exc}") from exc
 
 
 def _session_dirs(root: Path) -> list[Path]:

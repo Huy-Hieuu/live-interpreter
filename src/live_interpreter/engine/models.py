@@ -20,7 +20,11 @@ from .pipeline.vad import Silero, install_silero, silero_path
 from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
-ASR_ADAPTERS = {"fake": "fake", "mlx-whisper": "asr_mlx_whisper"}
+ASR_ADAPTERS = {
+    "fake": "fake",
+    "mlx-whisper": "asr_mlx_whisper",
+    "faster-whisper": "asr_faster_whisper",
+}
 MT_ADAPTERS = {"fake": "fake", "openai": "mt_openai"}
 
 
