@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from live_interpreter.client.metrics import SessionMetrics
-from live_interpreter.client.session import Status
+from live_interpreter.client.status import Status
 from live_interpreter.protocol import EngineInfo, Final, Gap, Partial, Translation
 
 

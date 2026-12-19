@@ -1,12 +1,13 @@
 """`li start --file <path> --no-ui` with a managed fake engine."""
 
+import json
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from support import silence, tone, write_config, write_wav
+from support import free_port, silence, tone, write_config, write_wav
 
 SENTENCES = (tone(3.2, amplitude=0.52) + silence(0.8)) * 3
 
@@ -72,3 +73,19 @@ def test_unsupported_start_options_are_explained(tmp_path: Path) -> None:
     assert no_helper.returncode == 2 and expected in no_helper.stderr
     missing = li(config, "start", "--no-ui", "--file", str(tmp_path / "missing.wav"))
     assert missing.returncode == 2 and "missing.wav" in missing.stderr
+
+
+def test_dead_first_endpoint_falls_back_to_the_second(tmp_path: Path) -> None:
+    dead = f"ws://127.0.0.1:{free_port()}"
+    config = write_config(
+        tmp_path, f'[endpoints.gpu]\nurl = "{dead}"\n', 'endpoints = ["gpu", "local"]\n'
+    )
+    audio = write_wav(tmp_path / "speech.wav", SENTENCES)
+    result = li(config, "start", "--file", str(audio), "--no-ui", "--fast")
+    assert result.returncode == 0, result.stderr
+    assert "li: live on local (fallback)\n" in result.stderr
+    (folder,) = (tmp_path / "data" / "sessions").iterdir()
+    markdown = (folder / "transcript.md").read_text()
+    assert "- Engines: local (profile fake, asr fake, mt fake) from 00:00:00" in markdown
+    engines = json.loads((folder / "transcript.json").read_text())["session"]["engines"]
+    assert [(e["endpoint"], e["profile"], e["from_ms"]) for e in engines] == [("local", "fake", 0)]

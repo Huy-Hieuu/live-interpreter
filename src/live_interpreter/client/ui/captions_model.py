@@ -15,7 +15,7 @@ from typing import Any
 
 from live_interpreter.protocol import EngineInfo, Final, Message, Partial, Translation
 
-from ..session import Status
+from ..status import Status
 
 MIC = "mic"
 SETTINGS_FILE = "captions.json"  # in the data directory

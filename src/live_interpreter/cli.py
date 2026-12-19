@@ -216,7 +216,7 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
 
     import soundfile as sf
 
-    from live_interpreter.client.endpoints import EndpointError, open_endpoint
+    from live_interpreter.client.endpoints import EndpointError, EnginePool
     from live_interpreter.config import secret
     from live_interpreter.eval.datasets import DatasetError, load_samples
     from live_interpreter.eval.metrics import score
@@ -238,7 +238,8 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             token = secret(args.token_env) if args.token_env else None
             return await replay(args.url, token, built.pcm, realtime)
         config = load_config(args.config)
-        async with open_endpoint(config, args.config) as connection:
+        async with EnginePool(config, args.config) as pool:
+            connection = await pool.start()
             return await replay(connection.url, connection.token, built.pcm, realtime)
 
     try:

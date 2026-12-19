@@ -38,7 +38,13 @@ def test_session_started_and_stopped_from_the_menu_is_listed_and_opens(
     app = controller(tmp_path, audio, opened)
     captioned, left = threading.Event(), threading.Event()
     saved: list[Path | None] = []
-    app.model.on_shown = lambda seg: captioned.set()
+
+    # a session hooks the model's on_shown for its metrics, so watch the view instead
+    def on_change() -> None:
+        if app.model.view():
+            captioned.set()
+
+    app.model.on_change = on_change
     app.on_saved = lambda markdown, error: saved.append(markdown)
     app.on_quit = left.set
 

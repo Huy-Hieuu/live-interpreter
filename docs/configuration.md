@@ -83,6 +83,18 @@ An endpoint is either a running engine at a URL or a local engine that the clien
 Give either `url` or `managed = true`.
 The built-in endpoint `local` is managed and uses the `mac` profile.
 
+#### Endpoint choice and failover
+
+At the start of a session the client asks each endpoint in `client.endpoints` order whether it is ready, waiting at most 3 seconds for each, and uses the first ready one.
+A managed endpoint is started on demand, so a list with only `local` never connects to another machine.
+The status shows the endpoint in use, with `(fallback)` when it is not the first in the list, and each transcript records the engines it used.
+
+When the engine in use closes the connection or sends nothing for 10 seconds, the client moves to the next endpoint in the list, wrapping round to the start, and sends again all audio after the last committed position, up to 60 seconds.
+Translations that the failed engine still owed are marked as failed.
+The session stays on the new endpoint until it fails too; the next session starts again from the first endpoint.
+A managed engine that crashes is restarted at most three times per session.
+While no endpoint is ready, the status says captions are interrupted and the client keeps trying; audio older than 60 seconds is then dropped and recorded as a gap.
+
 ### `[capture]`
 
 | Key | Type | Default | Meaning |

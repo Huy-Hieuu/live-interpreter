@@ -1,6 +1,7 @@
 """The caption view model: every live-captions scenario that needs no pixels."""
 
-from live_interpreter.client.session import SessionSink, Status, TranscriptRecorder
+from live_interpreter.client.session import SessionSink, TranscriptRecorder
+from live_interpreter.client.status import Status
 from live_interpreter.client.ui.captions_model import CaptionLine, CaptionsModel
 from live_interpreter.protocol import Final, Partial, Translation
 

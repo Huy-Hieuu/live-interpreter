@@ -12,7 +12,8 @@ from live_interpreter.config import Config
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
 from .audio import AudioError
-from .session import Session, SessionError, Status, recover_sessions, session_sources
+from .session import Session, SessionError, recover_sessions, session_sources
+from .status import Status
 from .transcript.model import clock
 
 

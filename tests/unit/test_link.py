@@ -8,7 +8,7 @@ import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
 from live_interpreter.client.audio import Frame
-from live_interpreter.client.link import EngineLink, LinkError
+from live_interpreter.client.link import Connected, EngineLink, FixedEndpoint, LinkError
 from live_interpreter.protocol import (
     Closed,
     EngineInfo,
@@ -74,10 +74,10 @@ async def with_server(script: Script, body: Callable[[str, Recorder], Awaitable[
 
 
 async def drain(
-    link: EngineLink, on_event: Callable[[Message], None] | None = None
-) -> list[Message]:
+    link: EngineLink, on_event: Callable[[Message | Connected], None] | None = None
+) -> list[Message | Connected]:
     task = asyncio.create_task(link.run())
-    events: list[Message] = []
+    events: list[Message | Connected] = []
     async for event in link.events():
         events.append(event)
         if on_event:
@@ -97,12 +97,12 @@ def test_buffer_is_trimmed_by_the_committed_position() -> None:
         await until_stop(ws, rec, on_audio)
 
     async def body(url: str, rec: Recorder) -> None:
-        link = EngineLink(url, None, itertools.count(1).__next__)
+        link = EngineLink(FixedEndpoint(url), itertools.count(1).__next__)
         for frame in frames(0, 10):
             await link.put(frame)
         seen: list[tuple[int, int]] = []
 
-        def on_event(event: Message) -> None:
+        def on_event(event: Message | Connected) -> None:
             if isinstance(event, Stats):
                 # frames that end at or before 450 ms are gone; the frame across it stays
                 seen.append((link.buffer[0].position_ms, link.buffered_ms))
@@ -119,10 +119,10 @@ def test_buffer_bound_drops_oldest_unsent_audio_with_a_gap() -> None:
         await ws.send(encode(READY))
         await until_stop(ws, rec)
 
-    events: list[Message] = []
+    events: list[Message | Connected] = []
 
     async def body(url: str, rec: Recorder) -> None:
-        link = EngineLink(url, None, itertools.count(1).__next__)
+        link = EngineLink(FixedEndpoint(url), itertools.count(1).__next__)
         for frame in frames(0, 700):  # 70 s while no stream is open
             await link.put(frame)
         assert link.buffered_ms == 60_000
@@ -131,7 +131,7 @@ def test_buffer_bound_drops_oldest_unsent_audio_with_a_gap() -> None:
 
     rec = asyncio.run(with_server(script, body))
     assert events[0] == Gap(start_ms=0, end_ms=10_000, reason="replay_overflow")
-    assert isinstance(events[1], Ready)
+    assert isinstance(events[1], Connected) and events[1].offset_ms == 10_000
     # the stream starts after the gap, so engine timestamps stay on the session timeline
     assert rec.starts[0].offset_ms == 10_000
     assert len(rec.audio) == 600 * 3200
@@ -142,10 +142,10 @@ def test_lost_input_is_a_gap_and_a_new_stream() -> None:
         await ws.send(encode(READY))
         await until_stop(ws, rec)
 
-    events: list[Message] = []
+    events: list[Message | Connected] = []
 
     async def body(url: str, rec: Recorder) -> None:
-        link = EngineLink(url, None, itertools.count(1).__next__)
+        link = EngineLink(FixedEndpoint(url), itertools.count(1).__next__)
         for frame in frames(0, 5) + frames(1300, 5):  # the capture helper restarted
             await link.put(frame)
         link.finish()
@@ -159,7 +159,7 @@ def test_lost_input_is_a_gap_and_a_new_stream() -> None:
 
 def test_fast_mode_waits_for_space_instead_of_dropping() -> None:
     async def scenario() -> EngineLink:
-        link = EngineLink("ws://127.0.0.1:9", None, itertools.count(1).__next__, fast=True)
+        link = EngineLink(FixedEndpoint("ws://127.0.0.1:9"), itertools.count(1).__next__, fast=True)
         for frame in frames(0, 600):
             await link.put(frame)
         with pytest.raises(TimeoutError):
@@ -190,7 +190,7 @@ def test_engine_segments_map_to_session_identifiers() -> None:
 
     async def body(url: str, rec: Recorder) -> None:
         for _ in range(2):  # a second link of the same session continues the numbering
-            link = EngineLink(url, None, ids.__next__)
+            link = EngineLink(FixedEndpoint(url), ids.__next__)
             await link.put(frames(0, 1)[0])
             link.finish()
             events = await drain(link)
@@ -210,7 +210,7 @@ def test_fatal_errors_end_the_link_with_the_reason(after_ready: bool) -> None:
         await ws.send(encode(Closed(reason="error")))
 
     async def body(url: str, rec: Recorder) -> None:
-        link = EngineLink(url, None, itertools.count(1).__next__)
+        link = EngineLink(FixedEndpoint(url), itertools.count(1).__next__)
         await link.put(frames(0, 1)[0])
         with pytest.raises(LinkError, match=r"No\. \(unsupported_language\)"):
             await drain(link)
@@ -220,7 +220,7 @@ def test_fatal_errors_end_the_link_with_the_reason(after_ready: bool) -> None:
 
 def test_unreachable_engine_is_a_link_error() -> None:
     async def scenario() -> None:
-        link = EngineLink("ws://127.0.0.1:9", None, itertools.count(1).__next__)
+        link = EngineLink(FixedEndpoint("ws://127.0.0.1:9"), itertools.count(1).__next__)
         await link.put(frames(0, 1)[0])
         with pytest.raises(LinkError, match="connection to the engine failed"):
             await drain(link)

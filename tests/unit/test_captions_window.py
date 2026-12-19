@@ -9,7 +9,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from live_interpreter.client.session import Status  # noqa: E402
+from live_interpreter.client.status import Status  # noqa: E402
 from live_interpreter.client.ui.captions_model import (  # noqa: E402
     CaptionLine,
     CaptionSettings,

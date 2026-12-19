@@ -217,10 +217,12 @@ class LLMStub:
         self.server.server_close()
 
 
-def write_config(tmp_path: Path, text: str = "") -> Path:
+def write_config(tmp_path: Path, text: str = "", client: str = "") -> Path:
+    """A config with the data under tmp_path and a managed fake engine named local;
+    `client` adds keys to the client table, `text` adds tables."""
     path = tmp_path / "config.toml"
     path.write_text(
-        f'[client]\ndata_dir = "{tmp_path / "data"}"\n'
+        f'[client]\ndata_dir = "{tmp_path / "data"}"\n{client}'
         f'[endpoints.local]\nmanaged = true\nprofile = "fake"\n{text}'
     )
     return path

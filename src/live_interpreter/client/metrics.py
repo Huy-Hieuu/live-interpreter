@@ -12,12 +12,11 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
-if TYPE_CHECKING:
-    from .session import Status
+from .status import Status
 
 METRICS_JSON = "metrics.json"
 
