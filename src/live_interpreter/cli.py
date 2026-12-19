@@ -63,11 +63,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def cmd_start(args: argparse.Namespace) -> int:
     if not args.no_ui:
         raise UsageError("the caption window is not available yet; use --no-ui")
-    if args.file is None:
-        raise UsageError("live capture is not available yet; use --file <path>")
     from live_interpreter.client.headless import run_headless
 
-    return run_headless(load_config(args.config), args.config, args.file, args.fast, args.title)
+    config = load_config(args.config)
+    return run_headless(config, args.config, args.file, args.fast, args.title)
 
 
 def _sessions_root(args: argparse.Namespace) -> Path:

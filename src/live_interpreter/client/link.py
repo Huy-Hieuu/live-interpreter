@@ -78,10 +78,16 @@ class EngineLink:
         self.seg_ids: dict[int, int] = {}
         self.engine: EngineInfo | None = None
         self.offset_ms = 0  # session timeline position where the current stream starts
+        self.input_end_ms: int | None = None
 
     # Input -----------------------------------------------------------------------------------
 
     async def put(self, frame: Frame) -> None:
+        if self.input_end_ms is not None and frame.position_ms > self.input_end_ms:
+            # The source lost audio, for example while its capture helper restarted.
+            gap = Gap(start_ms=self.input_end_ms, end_ms=frame.position_ms, reason="capture")
+            self._emit(gap)
+        self.input_end_ms = frame.end_ms
         length = frame.end_ms - frame.position_ms
         while self.buffer and self.buffered_ms + length > self.replay_ms:
             if self.fast:

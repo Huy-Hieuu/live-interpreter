@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.error
@@ -343,3 +344,48 @@ async def read_until_closed(ws: ClientConnection, timeout: float = 30) -> list[M
                 if isinstance(msg, Closed):
                     break
     return events
+
+
+APPS = (
+    "com.google.Chrome\\tGoogle Chrome\\n"
+    "us.zoom.xos\\tzoom.us\\n"
+    "com.google.Chrome.beta\\tGoogle Chrome Beta\\n"
+)
+
+
+def fake_helper(
+    tmp_path: Path, body: str = "", system: str = "granted", mic: str = "granted"
+) -> Path:
+    """A capture helper: `body` runs for a capture; `run` counts the starts from 0."""
+    script = tmp_path / "audiotap"
+    state = tmp_path / "runs"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        + textwrap.dedent(
+            f"""\
+            import pathlib, sys, time
+            state = pathlib.Path({str(state)!r})
+            run = int(state.read_text()) if state.exists() else 0
+            args = sys.argv[1:]
+            if args == ["--list-apps"]:
+                sys.stdout.write("{APPS}")
+                sys.exit(0)
+            if args == ["--check"]:
+                print("system-audio {system}")
+                print("microphone {mic}")
+                sys.exit(0)
+            state.write_text(str(run + 1))
+            pathlib.Path({str(tmp_path / "args")!r}).write_text(" ".join(args))
+
+            def play(seconds, sample=b"\\x10\\x00"):
+                for _ in range(round(seconds * 10)):
+                    sys.stdout.buffer.write(sample * 1600)
+                    sys.stdout.buffer.flush()
+                    time.sleep(0.1)
+
+            """
+        )
+        + textwrap.dedent(body)
+    )
+    script.chmod(0o755)
+    return script

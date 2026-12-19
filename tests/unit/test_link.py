@@ -137,6 +137,26 @@ def test_buffer_bound_drops_oldest_unsent_audio_with_a_gap() -> None:
     assert len(rec.audio) == 600 * 3200
 
 
+def test_lost_input_is_a_gap_and_a_new_stream() -> None:
+    async def script(ws: ServerConnection, rec: Recorder) -> None:
+        await ws.send(encode(READY))
+        await until_stop(ws, rec)
+
+    events: list[Message] = []
+
+    async def body(url: str, rec: Recorder) -> None:
+        link = EngineLink(url, None, itertools.count(1).__next__)
+        for frame in frames(0, 5) + frames(1300, 5):  # the capture helper restarted
+            await link.put(frame)
+        link.finish()
+        events.extend(await drain(link))
+
+    rec = asyncio.run(with_server(script, body))
+    assert events[0] == Gap(start_ms=500, end_ms=1300, reason="capture")
+    assert [start.offset_ms for start in rec.starts] == [0, 1300]
+    assert len(rec.audio) == 10 * 3200
+
+
 def test_fast_mode_waits_for_space_instead_of_dropping() -> None:
     async def scenario() -> EngineLink:
         link = EngineLink("ws://127.0.0.1:9", None, itertools.count(1).__next__, fast=True)
