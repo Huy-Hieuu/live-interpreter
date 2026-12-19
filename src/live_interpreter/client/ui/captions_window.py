@@ -185,8 +185,12 @@ class CaptionsWindow(QWidget):
         self._save_timer.timeout.connect(self.save_settings)
         if settings.geometry:
             self.setGeometry(*settings.geometry)
-        else:
+        else:  # centred near the bottom of the main screen, where subtitles are
             self.resize(*DEFAULT_SIZE)
+            if screen := QApplication.primaryScreen():
+                area = screen.availableGeometry()
+                x = area.center().x() - DEFAULT_SIZE[0] // 2
+                self.move(x, area.bottom() - DEFAULT_SIZE[1] - 60)
         model.show_original = settings.show_original
         model.on_change = self.refresh
         self.refresh()
