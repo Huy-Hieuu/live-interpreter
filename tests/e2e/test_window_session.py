@@ -55,7 +55,7 @@ def test_menu_bar_app_starts_and_quits_on_interrupt(tmp_path: Path) -> None:
         [sys.executable, "-m", "live_interpreter", "--config", str(config), "app"],
         stderr=subprocess.PIPE,
         text=True,
-        env=os.environ | {"QT_QPA_PLATFORM": "offscreen"},
+        env=os.environ | {"QT_QPA_PLATFORM": "offscreen", "PYTHONFAULTHANDLER": "1"},
     )
     try:
         assert proc.stderr is not None
@@ -63,6 +63,11 @@ def test_menu_bar_app_starts_and_quits_on_interrupt(tmp_path: Path) -> None:
             if "running in the menu bar" in line:
                 break
         proc.send_signal(signal.SIGINT)
-        assert proc.wait(timeout=10) == 0
+        try:
+            _, rest = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.send_signal(signal.SIGABRT)  # the fault handler prints where it hangs
+            _, rest = proc.communicate(timeout=10)
+        assert proc.returncode == 0, rest
     finally:
         proc.kill()
