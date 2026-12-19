@@ -1,6 +1,13 @@
 """Live capture sources with a fake capture helper and a fake input device."""
 
 import asyncio
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -8,6 +15,7 @@ from support import fake_helper
 
 from live_interpreter.cli import main
 from live_interpreter.client.audio import AudioError, Frame
+from live_interpreter.client.audio.mic import Deliver, MicSource
 from live_interpreter.client.audio.source import SessionClock
 from live_interpreter.client.audio.tap import TapSource, resolve_app
 
@@ -24,7 +32,7 @@ sys.exit(2)
 """
 
 
-async def collect(source: TapSource, count: int) -> list[Frame]:
+async def collect(source: TapSource | MicSource, count: int) -> list[Frame]:
     frames: list[Frame] = []
     async for frame in source.frames():
         frames.append(frame)
@@ -118,3 +126,60 @@ def test_li_apps_lists_running_applications(
         "Google Chrome Beta\tcom.google.Chrome.beta",
         "zoom.us\tus.zoom.xos",
     ]
+
+
+@contextmanager
+def fake_device(deliver: Deliver) -> Generator[None]:
+    """An input device that delivers 100 ms blocks in real time."""
+    running = threading.Event()
+    running.set()
+
+    def produce() -> None:
+        while running.is_set():
+            deliver(b"\x20\x00" * 1600)
+            time.sleep(0.1)
+
+    thread = threading.Thread(target=produce, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        running.clear()
+        thread.join()
+
+
+def test_system_and_microphone_share_the_session_timeline(tmp_path: Path) -> None:
+    timeline = SessionClock()
+    tap = TapSource(fake_helper(tmp_path, "play(5)\n"), timeline, print)
+    mic = MicSource(timeline, open_input=fake_device)
+
+    async def scenario() -> tuple[list[Frame], list[Frame]]:
+        system = asyncio.create_task(collect(tap, 20))
+        await asyncio.sleep(1)  # the user starts speaking one second later
+        spoken = asyncio.create_task(collect(mic, 5))
+        return await system, await spoken
+
+    system, spoken = asyncio.run(asyncio.wait_for(scenario(), 10))
+    assert system[0].position_ms == 0
+    assert abs(spoken[0].position_ms - 1000) <= 200
+    assert [f.position_ms - spoken[0].position_ms for f in spoken] == [0, 100, 200, 300, 400]
+    assert {f.source for f in spoken} == {"mic"}
+
+
+def test_audio_library_is_not_loaded_when_the_microphone_is_off(tmp_path: Path) -> None:
+    helper = fake_helper(tmp_path)
+    code = textwrap.dedent(
+        f"""\
+        import os, sys
+        os.environ["LI_AUDIOTAP"] = {str(helper)!r}
+        from live_interpreter.client.headless import live_sources
+        from live_interpreter.config import load_config
+        if sys.platform == "darwin":
+            live_sources(load_config(None), print)
+        assert "sounddevice" not in sys.modules, "sounddevice was imported"
+        """
+    )
+    config = tmp_path / "config.toml"
+    config.write_text(f'[client]\ndata_dir = "{tmp_path}"\n')
+    env = {"LI_CONFIG": str(config), "PATH": "/usr/bin:/bin"}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env, timeout=30)

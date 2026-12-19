@@ -68,6 +68,8 @@ def cmd_start(args: argparse.Namespace) -> int:
     overrides: dict[str, object] = {}
     if args.source:
         overrides["capture.source"] = args.source
+    if args.mic:
+        overrides["capture.mic"] = True
     config = load_config(args.config, overrides)
     return run_headless(config, args.config, args.file, args.fast, args.title)
 
@@ -346,6 +348,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--source",
         help="system, or app:<name> to capture one application (default: capture.source)",
     )
+    start.add_argument("--mic", action="store_true", help="also capture the microphone")
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
     start.add_argument("--title", help="session title (default: built from the start time)")

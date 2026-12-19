@@ -15,6 +15,7 @@ from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, 
 
 from .audio import AudioError, AudioSource
 from .audio.file import FileSource
+from .audio.mic import MicSource
 from .audio.source import SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
 from .session import SessionController, SessionError, TranscriptRecorder
@@ -54,8 +55,8 @@ class ConsolePrinter:
 
 
 def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSource]:
-    """The capture source of the configuration: system or one application.
-    Raises AudioError when capture cannot start."""
+    """The capture sources of the configuration: system or one application, and the
+    microphone when it is on. Raises AudioError when capture cannot start."""
     if sys.platform != "darwin":
         raise AudioError("live capture needs macOS 14.2 or newer; use --file <path>")
     helper = helper_path()
@@ -64,7 +65,11 @@ def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSou
         if config.source != "system"
         else None
     )
-    return [TapSource(helper, SessionClock(), status, app)]
+    timeline = SessionClock()
+    sources: list[AudioSource] = [TapSource(helper, timeline, status, app)]
+    if config.mic:
+        sources.append(MicSource(timeline))
+    return sources
 
 
 def describe(source: AudioSource) -> dict[str, str]:
