@@ -1,0 +1,155 @@
+"""The menu bar item and `li app`: every action calls the AppController."""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QAction, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+from live_interpreter.config import Config
+
+from .app import AppController
+from .captions_model import CaptionsModel
+from .captions_window import (
+    CaptionsWindow,
+    Poster,
+    captions_window,
+    keep_above_everything,
+    quit_on_interrupt,
+    run_as_accessory,
+)
+
+
+def _icon() -> QIcon:
+    """A small "Li" drawn as a mask, so macOS tints it for light and dark menu bars."""
+    pixmap = QPixmap(44, 44)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    font = QFont()
+    font.setBold(True)
+    font.setPixelSize(30)
+    painter.setFont(font)
+    painter.drawText(QRectF(pixmap.rect()), Qt.AlignmentFlag.AlignCenter, "Li")
+    painter.end()
+    icon = QIcon(pixmap)
+    icon.setIsMask(True)
+    return icon
+
+
+class AppMenu:
+    """The menu bar item. The menu is rebuilt from the controller whenever it opens or the
+    controller changes; the caption window shows while a session runs."""
+
+    def __init__(self, controller: AppController, window: CaptionsWindow | None) -> None:
+        self.controller = controller
+        self.window = window
+        self.menu = QMenu()
+        self.menu.aboutToShow.connect(self.rebuild)
+        self.sources = QMenu("Source")
+        self.sources.aboutToShow.connect(self._fill_sources)
+        self.recent = QMenu("Recent sessions")
+        self.tray = QSystemTrayIcon(_icon())
+        self.tray.setToolTip("live-interpreter")
+        self.tray.setContextMenu(self.menu)
+        self.tray.messageClicked.connect(self._open_last)
+        controller.on_change = self.changed
+        controller.on_saved = self.saved
+        self.rebuild()
+
+    def changed(self) -> None:
+        if self.window is not None:
+            if self.controller.running and not self.window.isVisible():
+                self.window.show()
+                keep_above_everything(self.window)  # showing again resets the level
+            elif not self.controller.running and self.window.isVisible():
+                self.window.hide()
+        self.tray.setToolTip(f"live-interpreter: {self.controller.status()}")
+        self.rebuild()
+
+    def saved(self, markdown: Path | None, error: str | None) -> None:
+        """Stopping offers the transcript: a notification that opens it, and the menu."""
+        if markdown is not None:
+            self.tray.showMessage("Transcript saved", str(markdown))
+        elif error:
+            self.tray.showMessage("Session stopped", error, QSystemTrayIcon.MessageIcon.Warning)
+
+    def _open_last(self) -> None:
+        if self.controller.last_transcript is not None:
+            self.controller.open_transcript(self.controller.last_transcript.parent)
+
+    def _check(self, menu: QMenu, text: str, checked: bool, slot: Callable[..., object]) -> QAction:
+        action = menu.addAction(text)
+        action.setCheckable(True)
+        action.setChecked(checked)
+        action.triggered.connect(slot)
+        return action
+
+    def rebuild(self) -> None:
+        c = self.controller
+        menu = self.menu
+        menu.clear()
+        menu.addAction(f"Status: {c.status()}").setEnabled(False)
+        if c.running:
+            menu.addAction("Stop session", c.stop)
+        else:
+            menu.addAction("Start session", c.start)
+        menu.addSeparator()
+
+        menu.addMenu(self.sources)
+        self._fill_sources(with_apps=False)
+        self._check(menu, "Microphone", c.mic, c.set_mic)
+        self._check(menu, "Show original", c.show_original, c.set_show_original)
+        menu.addSeparator()
+
+        if c.last_transcript is not None:
+            menu.addAction("Open last transcript", self._open_last)
+        self.recent.clear()
+        for session in c.recent():
+            label = f"{session.started_at:%d %b %H:%M}  {session.title}"
+            self.recent.addAction(label, lambda *_, d=session.directory: c.open_transcript(d))
+        self.recent.setEnabled(not self.recent.isEmpty())
+        menu.addMenu(self.recent)
+        menu.addSeparator()
+        menu.addAction("Quit", c.quit)
+
+    def _fill_sources(self, with_apps: bool = True) -> None:
+        """System audio, then the running applications (asked when the submenu opens)."""
+        c = self.controller
+        menu = self.sources
+        menu.clear()
+        self._check(menu, "System audio", c.source == "system", lambda *_: c.set_source("system"))
+        apps = c.running_apps() if with_apps else []
+        if c.source != "system" and not any(f"app:{b}" == c.source for b, _ in apps):
+            self._check(menu, c.source.removeprefix("app:"), True, lambda *_: None)
+        if apps:
+            menu.addSeparator()
+        for bundle, name in apps:
+            source = f"app:{bundle}"
+            self._check(menu, name, c.source == source, lambda *_, s=source: c.set_source(s))
+
+
+def run_app(config: Config, config_path: Path | None) -> int:
+    """`li app`: the menu bar item; the caption window shows while a session runs."""
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    app.setQuitOnLastWindowClosed(False)
+    run_as_accessory()
+    poster = Poster()
+    model = CaptionsModel(config.caption_lines, config.show_original, config.show_mic)
+    window = captions_window(config, model)
+    window.hide()
+    controller = AppController(config, config_path, model, poster.post)
+    controller.show_original = window.settings.show_original
+    controller.on_show_original = window.set_show_original
+    menu = AppMenu(controller, window)
+    controller.on_quit = app.quit
+    menu.tray.show()
+    quit_on_interrupt(app, controller.quit)
+    print("li: running in the menu bar; quit from its menu or with Ctrl+C", file=sys.stderr)
+    app.exec()
+    window.close()
+    return 0

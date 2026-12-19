@@ -1,16 +1,32 @@
-"""Running a session behind a window: its own event loop on its own thread, and sinks that
-hand events to the user interface thread. No Qt here."""
+"""Running sessions behind a window: each on its own thread with its own event loop, sinks
+that hand events to the user interface thread, and the controller the menu bar item drives.
+No Qt here."""
 
 from __future__ import annotations
 
 import asyncio
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 
+from live_interpreter.config import Config
 from live_interpreter.protocol import EngineInfo, Message
 
-from ..session import Session, SessionError, SessionSink, Status
+from ..audio import AudioError, AudioSource
+from ..audio.tap import helper_path, running_apps
+from ..session import (
+    Session,
+    SessionError,
+    SessionSink,
+    Status,
+    live_sources,
+    recover_sessions,
+)
+from ..transcript import history
+from ..transcript.model import TranscriptError
+from .captions_model import CaptionsModel
 
 type Post = Callable[[Callable[[], None]], None]
 """Runs a function on the user interface thread; callable from any thread."""
@@ -80,3 +96,140 @@ class SessionThread:
         except OSError as exc:  # the window must still learn that the session ended
             markdown, error = None, f"the transcript could not be saved: {exc}"
         self.on_done(markdown, error)
+
+
+@dataclass(frozen=True)
+class RecentSession:
+    title: str
+    started_at: datetime
+    directory: Path
+
+
+class AppController:
+    """What the menu bar item does, without Qt: one session at a time with the chosen
+    playback source and microphone, recent sessions, and quitting in order.
+
+    Calls come from the user interface thread, and so do the callbacks: `on_change` after
+    any change, `on_saved(markdown, error)` when a session ends, `on_quit` when it is time
+    to leave and `on_show_original(on)` for the caption window.
+    """
+
+    def __init__(
+        self,
+        config: Config,
+        config_path: Path | None,
+        model: CaptionsModel,
+        post: Post,
+        sources: Callable[[Config, Callable[[str], None]], list[AudioSource]] = live_sources,
+        opener: Callable[[Path], None] = history.open_markdown,
+    ) -> None:
+        self.config = config
+        self.config_path = config_path
+        self.model = model
+        self.post = post
+        self.sources = sources
+        self.opener = opener
+        self.source = config.source
+        self.mic = config.mic
+        self.show_original = model.show_original
+        self.last_transcript: Path | None = None
+        self.error: str | None = None
+        self.thread: SessionThread | None = None
+        self.quitting = False
+        self.on_change: Callable[[], None] = lambda: None
+        self.on_saved: Callable[[Path | None, str | None], None] = lambda markdown, error: None
+        self.on_quit: Callable[[], None] = lambda: None
+        self.on_show_original: Callable[[bool], None] = model.set_show_original
+
+    @property
+    def running(self) -> bool:
+        return self.thread is not None
+
+    def status(self) -> str:
+        if self.running:
+            return self.model.status.describe()
+        return f"stopped: {self.error}" if self.error else "not running"
+
+    def start(self) -> None:
+        if self.running:
+            return
+        config = replace(self.config, source=self.source, mic=self.mic)
+        notice = self.model.on_status
+
+        def status(text: str) -> None:  # capture warnings come from the session thread
+            self.post(lambda: notice(text))
+
+        try:
+            sources = self.sources(config, status)
+        except AudioError as exc:
+            self.error = str(exc)
+            self.on_change()
+            return
+        recover_sessions(config, notice)
+        self.error = None
+        self.model.clear()
+        session = Session(config, self.config_path, sources, [PostingSink(self.model, self.post)])
+        self.thread = SessionThread(session, lambda md, err: self.post(lambda: self._done(md, err)))
+        self.thread.start()
+        self.on_change()
+
+    def stop(self) -> None:
+        if self.thread:
+            self.thread.stop()
+
+    def _done(self, markdown: Path | None, error: str | None) -> None:
+        self.thread = None  # it returns right after handing over the result
+        self.error = error
+        if markdown:
+            self.last_transcript = markdown
+        self.on_saved(markdown, error)
+        self.on_change()
+        if self.quitting:
+            self.on_quit()
+
+    def set_source(self, source: str) -> None:
+        """`system`, or `app:<bundle identifier>`; used by the next session."""
+        self.source = source
+        self.on_change()
+
+    def set_mic(self, on: bool) -> None:
+        """Used by the next session."""
+        self.mic = on
+        self.on_change()
+
+    def set_show_original(self, on: bool) -> None:
+        self.show_original = on
+        self.on_show_original(on)
+        self.on_change()
+
+    def running_apps(self) -> list[tuple[str, str]]:
+        """Running applications as (bundle identifier, name), by name; none without the
+        capture helper."""
+        try:
+            apps = running_apps(helper_path())
+        except AudioError:
+            return []
+        return sorted(apps, key=lambda app: app[1].casefold())
+
+    def recent(self, limit: int = 8) -> list[RecentSession]:
+        root = history.sessions_dir(self.config.data_dir)
+        return [
+            RecentSession(s.info.title, s.info.started_at, root / s.info.id)
+            for s in history.list_sessions(root)[:limit]
+            if not history.is_live(root / s.info.id)
+        ]
+
+    def open_transcript(self, directory: Path) -> None:
+        try:
+            self.opener(directory)
+        except (OSError, TranscriptError) as exc:
+            self.error = str(exc)
+            self.on_change()
+
+    def quit(self) -> None:
+        """Stop the session in order, keep its transcript, then leave."""
+        if self.running:
+            self.quitting = True
+            self.stop()
+        else:
+            self.on_quit()

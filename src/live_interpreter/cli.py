@@ -82,6 +82,15 @@ def cmd_start(args: argparse.Namespace) -> int:
     return run_window_session(config, args.config, args.file, args.fast, args.title)
 
 
+def cmd_app(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    try:
+        from live_interpreter.client.ui.menu import run_app
+    except ImportError as exc:
+        raise UsageError(f"the menu bar app needs Qt: {CLIENT_HINT}") from exc
+    return run_app(config, args.config)
+
+
 def cmd_apps(args: argparse.Namespace) -> int:
     from live_interpreter.client.audio import AudioError
     from live_interpreter.client.audio.tap import helper_path, running_apps
@@ -148,19 +157,13 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_open(args: argparse.Namespace) -> int:
-    import subprocess
-
     from live_interpreter.client.transcript import history
 
     directory = _session(args)
-    markdown = directory / history.TRANSCRIPT_MD
-    if not markdown.is_file():
-        history.write_exports(directory)
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
     try:
-        subprocess.run([opener, str(markdown)], check=True)
-    except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"li: cannot open {markdown}: {exc}", file=sys.stderr)
+        history.open_markdown(directory)
+    except OSError as exc:
+        print(f"li: cannot open the transcript of {args.id}: {exc}", file=sys.stderr)
         return 1
     return 0
 
@@ -363,6 +366,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
+
+    app = commands.add_parser("app", help="run in the menu bar, with the caption window")
+    app.set_defaults(func=cmd_app)
 
     sessions = commands.add_parser("sessions", help="list saved sessions, newest first")
     sessions.set_defaults(func=cmd_sessions)

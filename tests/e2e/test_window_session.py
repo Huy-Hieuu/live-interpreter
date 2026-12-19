@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -32,3 +33,22 @@ def test_window_session_saves_the_transcript_and_the_window_settings(tmp_path: P
     assert data["session"]["title"] == "Window" and len(data["segments"]) == 2
     settings = json.loads((tmp_path / "data" / "captions.json").read_text(encoding="utf-8"))
     assert settings["font_size"] == 24 and len(settings["geometry"]) == 4
+
+
+def test_menu_bar_app_starts_and_quits_on_interrupt(tmp_path: Path) -> None:
+    config = write_config(tmp_path)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "live_interpreter", "--config", str(config), "app"],
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ | {"QT_QPA_PLATFORM": "offscreen"},
+    )
+    try:
+        assert proc.stderr is not None
+        for line in proc.stderr:  # after any notices from Qt
+            if "running in the menu bar" in line:
+                break
+        proc.send_signal(signal.SIGINT)
+        assert proc.wait(timeout=10) == 0
+    finally:
+        proc.kill()
