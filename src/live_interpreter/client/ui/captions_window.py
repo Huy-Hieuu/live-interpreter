@@ -311,6 +311,7 @@ def run_window_session(
     window = captions_window(config, model)
     sinks = [printer, PostingSink(model, poster.post)]
     session = Session(config, config_path, sources, sinks, title, fast)
+    model.on_shown = session.metrics.shown
     result = {"status": 0}
 
     def done(markdown: Path | None, error: str | None) -> None:

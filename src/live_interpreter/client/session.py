@@ -22,6 +22,7 @@ from .audio.source import SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
 from .endpoints import EndpointError, open_endpoint
 from .link import EngineLink, LinkError
+from .metrics import SessionMetrics
 from .transcript import history
 from .transcript.journal import SessionWriter
 from .transcript.model import (
@@ -33,6 +34,8 @@ from .transcript.model import (
     default_title,
     new_session_id,
 )
+
+LOG_TEXT_WARNING = "warning: debug.log_text is on; session text is written to the engine log"
 
 
 class SessionError(Exception):
@@ -117,11 +120,17 @@ class SessionController:
         self.sinks = sinks
         self.fast = fast
         self._engine: tuple[str, EngineInfo] | None = None
+        # called after each frame is handed to its link, with the source and frame end
+        self.on_audio: Callable[[str, int], None] = lambda source, end_ms: None
 
     def stop(self) -> None:
         """End the session in order: sources stop, links deliver what is pending, then close."""
         for source in self.sources:
             source.stop()
+
+    def _status(self, text: str) -> None:
+        for sink in self.sinks:
+            sink.on_status(text)
 
     def _state(self, status: Status) -> None:
         for sink in self.sinks:
@@ -130,6 +139,8 @@ class SessionController:
     async def run(self) -> None:
         next_id = itertools.count(1).__next__  # segment identifiers across all sources
         self._state(Status("starting"))
+        if self.config.log_text:
+            self._status(LOG_TEXT_WARNING)
         try:
             async with open_endpoint(self.config, self.config_path) as connection:
                 name = connection.endpoint.name
@@ -150,6 +161,7 @@ class SessionController:
         try:
             async for frame in source.frames():
                 await link.put(frame)
+                self.on_audio(source.name, frame.end_ms)
         finally:
             link.finish()
 
@@ -223,9 +235,11 @@ class Session:
         )
         self.writer = SessionWriter(history.sessions_dir(config.data_dir), info)
         recorder = TranscriptRecorder(self.writer)
+        self.metrics = SessionMetrics()
         self.controller = SessionController(
-            config, config_path, sources, [*sinks, recorder], fast=fast
+            config, config_path, sources, [*sinks, recorder, self.metrics], fast=fast
         )
+        self.controller.on_audio = self.metrics.audio
 
     async def run(self) -> None:
         """Run until the sources end or `stop` is called; raises SessionError."""
@@ -240,5 +254,6 @@ class Session:
         directory = self.writer.finish(datetime.now().astimezone())
         if directory is None:
             return None
+        self.metrics.write(directory)
         markdown, _ = history.write_exports(directory)
         return markdown

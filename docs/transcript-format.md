@@ -10,12 +10,14 @@ sessions/
     ├── session.json        session details; rewritten on stop and on rename
     ├── journal.jsonl       append-only source of truth; one record per line
     ├── transcript.json     export, generated from the journal
-    └── transcript.md       export, generated from the journal
+    ├── transcript.md       export, generated from the journal
+    └── metrics.json        latency and reliability numbers of the session; no text
 ```
 
 The session identifier is the local start time followed by four random characters, so directories sort by time and never collide.
 A session that ends without any segment is not kept.
 Both exports are generated from `session.json` and `journal.jsonl` only, so `li export <id>` can regenerate them at any time.
+`metrics.json` is written once when the session stops; a session recovered after a crash has none.
 
 ## session.json
 
@@ -106,3 +108,34 @@ The same segments and gaps in the same order, for reading without any tool.
 The header gives the title, date, duration, languages, sources and engines.
 Each segment shows the time since the start of the session, the audio source (`Mic (me)` for the user's own speech), the English original and the Vietnamese translation, or `(not translated)`.
 Gaps appear at their position, for example `_[00:10:00] Gap of 15 s on system: engine unavailable._`.
+
+## metrics.json
+
+```json
+{
+  "latency_ms": {
+    "first_partial": {"p50": 640, "p95": 910, "count": 42},
+    "final": {"p50": 820, "p95": 1300, "count": 42},
+    "translation": {"p50": 450, "p95": 900, "count": 41},
+    "caption_shown": {"p50": 1290, "p95": 2100, "count": 41}
+  },
+  "translations": {"done": 41, "failed": 1},
+  "failovers": 0,
+  "reconnects": 0,
+  "gaps": {"count": 1, "ms_by_reason": {"capture": 1200}},
+  "dropped_audio_ms": 0,
+  "engines": [{"endpoint": "local", "profile": "mac", "asr": "mlx-community/whisper-large-v3-turbo", "mt": "gemma4:e4b"}]
+}
+```
+
+Latencies are percentiles over the segments of the session, in milliseconds:
+
+- `first_partial`: from the start of a segment's speech to its first text.
+- `final`: from the end of a segment's speech to its final text.
+- `translation`: from a final to its translation.
+- `caption_shown`: from the end of a segment's speech to its Vietnamese caption in the caption window; `null` in the terminal.
+
+A latency is `null` when the session had no such event.
+The time a moment of speech happened is taken from when its audio reached the client, so with `li start --file --fast` the latencies are not meaningful.
+`failovers` counts changes of the engine endpoint in use and `reconnects` the times the client lost its engine.
+`dropped_audio_ms` is audio that never reached an engine because the client's 60-second replay buffer overflowed.

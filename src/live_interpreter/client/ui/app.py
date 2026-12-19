@@ -169,6 +169,7 @@ class AppController:
         self.error = None
         self.model.clear()
         session = Session(config, self.config_path, sources, [PostingSink(self.model, self.post)])
+        self.model.on_shown = session.metrics.shown
         self.thread = SessionThread(session, lambda md, err: self.post(lambda: self._done(md, err)))
         self.thread.start()
         self.on_change()

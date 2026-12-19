@@ -31,6 +31,20 @@ def test_window_session_saves_the_transcript_and_the_window_settings(tmp_path: P
     [directory] = (tmp_path / "data" / "sessions").iterdir()
     data = json.loads((directory / "transcript.json").read_text(encoding="utf-8"))
     assert data["session"]["title"] == "Window" and len(data["segments"]) == 2
+    metrics = json.loads((directory / "metrics.json").read_text(encoding="utf-8"))
+    assert set(metrics) == {
+        "latency_ms",
+        "translations",
+        "failovers",
+        "reconnects",
+        "gaps",
+        "dropped_audio_ms",
+        "engines",
+    }
+    assert set(metrics["latency_ms"]) == {"first_partial", "final", "translation", "caption_shown"}
+    assert metrics["latency_ms"]["caption_shown"]["count"] == 2
+    assert metrics["translations"] == {"done": 2, "failed": 0}
+    assert metrics["engines"][0]["endpoint"] == "local"
     settings = json.loads((tmp_path / "data" / "captions.json").read_text(encoding="utf-8"))
     assert settings["font_size"] == 24 and len(settings["geometry"]) == 4
 

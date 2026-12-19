@@ -45,6 +45,9 @@ host = "127.0.0.1"
 port = 8765
 token_env = "LI_ENGINE_TOKEN"
 
+[debug]
+log_text = false
+
 [profiles.mac]
 asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
 mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e4b", timeout_ms = 3000 }
@@ -111,6 +114,16 @@ Read by `li engine`; command-line options such as `--port` override it.
 | `host` | string | `"127.0.0.1"` | Listen address. Any address other than loopback requires a token. |
 | `port` | integer | `8765` | Listen port. |
 | `token_env` | string | `"LI_ENGINE_TOKEN"` | Environment variable that holds the token clients must present. |
+
+### `[debug]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `log_text` | boolean | `false` | Write the text of every final and translation to the engine log, for debugging only. |
+
+Logs and `metrics.json` never contain session text unless `log_text` is on.
+When it is on, the engine and the client print a warning at start-up.
+The log of an engine the client starts itself is `logs/engine.log` in the data directory.
 
 ### `[profiles.<name>]`
 

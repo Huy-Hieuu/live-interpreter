@@ -33,11 +33,12 @@ from live_interpreter.protocol import (
     Start,
     Stats,
     Stop,
+    Translation,
     decode,
     encode,
 )
 
-from .log import log
+from .log import log, log_text
 from .models import ModelHost
 from .pipeline.segmenter import Segmenter, join
 from .pipeline.translation import TranslationQueue
@@ -111,6 +112,8 @@ class Stream:
         return self.offset_ms + samples // SAMPLES_PER_MS
 
     async def send(self, msg: Message) -> None:
+        if isinstance(msg, Final | Translation):
+            log_text("text", stream=self.id, seg=msg.seg, text=msg.text)
         async with self._send_lock:
             await self.conn.send(encode(msg))
 
