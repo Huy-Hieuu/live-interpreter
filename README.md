@@ -60,6 +60,7 @@ The full design, with alternatives, trade-offs, data model, latency budget, fail
 - Audio is never written to disk.
 - This repository must never contain recordings, transcripts of real sessions or names from them.
   Tests use synthetic data and public data sets only.
+- `scripts/check_privacy.py` checks the first two points on a running system: the network destinations of a session and any audio file it created.
 
 ## How the specs are organised
 
