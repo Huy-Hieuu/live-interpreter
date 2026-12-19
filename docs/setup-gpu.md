@@ -124,4 +124,24 @@ uv run li eval run --url ws://127.0.0.1:9443 --token-env LI_ENGINE_TOKEN
 uv run li eval check eval/reports/<the new report>.json
 ```
 
+To record the `gpu` baseline, run the evaluation to the baseline file, check it, and run the translation check set on the server:
+
+```bash
+uv run li eval run --url ws://127.0.0.1:9443 --token-env LI_ENGINE_TOKEN --out eval/baselines/gpu.json
+uv run li eval check eval/baselines/gpu.json
+```
+
+```bash
+uv run li eval cases --profile gpu   # on the server, next to vLLM
+```
+
+Commit `eval/baselines/gpu.json` once the word error rate is at most 8 percent, chrF is at least 50 and every case passes.
+
+Caption latency needs the complete client, so it runs on the Mac with a configuration whose first endpoint is the tunnel (see `[endpoints.<name>]` in [configuration.md](configuration.md)):
+
+```bash
+uv run li eval run --client --out eval/reports/gpu-client.json
+uv run li eval check eval/reports/gpu-client.json
+```
+
 See [evaluation.md](evaluation.md) for the report and its limits.
