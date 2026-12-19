@@ -61,6 +61,21 @@ def defaults() -> dict[str, Any]:
                     "timeout_ms": 3000,
                 },
             },
+            "gpu": {
+                "asr": {
+                    "adapter": "faster-whisper",
+                    "model": "large-v3",
+                    "device": "cuda",
+                    "compute_type": "float16",
+                    "step_ms": 500,
+                },
+                "mt": {
+                    "adapter": "openai",
+                    "base_url": "http://127.0.0.1:8000/v1",
+                    "model": "google/gemma-4-26B-A4B-it",
+                    "timeout_ms": 1500,
+                },
+            },
         },
     }
 

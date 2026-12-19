@@ -140,6 +140,10 @@ If the LLM server does not answer, the engine still starts, reports translation 
 `uv run li doctor` checks each endpoint, the models and the LLM server, and prints a fix for each problem.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
 
+The built-in profile `gpu` is for an NVIDIA GPU server; follow [setup-gpu.md](setup-gpu.md).
+Its recognition adapter, `faster-whisper`, takes `model` (default `large-v3`), `device` (default `cuda`), `compute_type` (default `float16`), `beam_size` (default 5) and `step_ms` (500 in this profile).
+Its translation model is served by vLLM at `http://127.0.0.1:8000/v1` with a time limit of 1500 ms.
+
 ## Secrets
 
 Secrets never go in the file.

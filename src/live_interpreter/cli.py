@@ -39,9 +39,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
         raise UsageError(f"unknown profile {args.profile!r}; choose from {known}")
     try:
         setup_profile(profile)
-    except ImportError:
+    except ImportError as exc:
+        extra = "engine-cuda" if profile.asr.adapter == "faster-whisper" else "engine-mlx"
         print(
-            "li: install the mac engine dependencies with uv sync --extra engine-mlx",
+            f"li: {exc.name or 'a dependency'} is not installed; "
+            f"install the engine dependencies with uv sync --extra {extra}",
             file=sys.stderr,
         )
         return 1
