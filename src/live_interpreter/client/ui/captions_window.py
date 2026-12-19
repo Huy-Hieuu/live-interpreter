@@ -294,12 +294,42 @@ def quit_on_interrupt(app: QApplication, stop: Callable[[], None]) -> QTimer:
     return timer
 
 
+def application() -> QApplication:
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    return app
+
+
+def show_session(
+    config: Config, model: CaptionsModel, session: Session, poster: Poster
+) -> tuple[Path | None, str | None]:
+    """Run `session` with its captions in the window until its sources end or Ctrl+C: the
+    Markdown transcript, and the error that ended the session, if any. The session's sinks
+    feed `model` through `poster`, both made after `application()`."""
+    app = application()
+    window = captions_window(config, model)
+    result: dict[str, Path | str | None] = {}
+
+    def done(markdown: Path | None, error: str | None) -> None:
+        result.update(markdown=markdown, error=error)
+        poster.post(app.quit)
+
+    thread = SessionThread(session, done)
+    quit_on_interrupt(app, thread.stop)
+    thread.start()
+    app.exec()
+    thread.join()
+    window.close()
+    markdown, error = result["markdown"], result["error"]
+    assert not isinstance(markdown, str) and not isinstance(error, Path)
+    return markdown, error
+
+
 def run_window_session(
     config: Config, config_path: Path | None, file: Path | None, fast: bool, title: str | None
 ) -> int:
     """`li start`: one session with the caption window; ends with the source or Ctrl+C."""
-    app = QApplication.instance() or QApplication([])
-    assert isinstance(app, QApplication)
+    application()
     printer = ConsolePrinter(events=False)  # statuses and the transcript location
     poster = Poster()
     model = CaptionsModel(config.caption_lines, config.show_original, config.show_mic)
@@ -312,21 +342,9 @@ def run_window_session(
         return 2
     recover_sessions(config, printer.on_status)
     run_as_accessory()
-    window = captions_window(config, model)
     sinks = [printer, PostingSink(model, poster.post)]
     session = Session(config, config_path, sources, sinks, title, fast)
     model.on_shown = session.metrics.shown
-    result = {"status": 0}
-
-    def done(markdown: Path | None, error: str | None) -> None:
-        printer.saved(markdown)
-        result["status"] = 1 if error else 0
-        poster.post(app.quit)
-
-    thread = SessionThread(session, done)
-    quit_on_interrupt(app, thread.stop)
-    thread.start()
-    app.exec()
-    thread.join()
-    window.close()
-    return result["status"]
+    markdown, error = show_session(config, model, session, poster)
+    printer.saved(markdown)
+    return 1 if error else 0

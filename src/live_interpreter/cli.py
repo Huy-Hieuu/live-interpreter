@@ -223,6 +223,8 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     from live_interpreter.eval.replay import Replay, ReplayError, layout, replay
     from live_interpreter.eval.report import build
 
+    if args.client and (args.url or args.fast):
+        raise UsageError("--client plays at real time to the configured endpoints")
     try:
         samples = load_samples(args.cache)
     except DatasetError as exc:
@@ -242,13 +244,26 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             connection = await pool.start()
             return await replay(connection.url, connection.token, built.pcm, realtime)
 
+    shown = None
     try:
-        result = asyncio.run(run())
+        if args.client:
+            import numpy as np
+
+            from live_interpreter.eval.client import replay_through_client
+            from live_interpreter.protocol import SAMPLE_RATE
+
+            wav = args.cache / "stream.wav"  # public samples only, like the rest of the cache
+            sf.write(wav, np.frombuffer(built.pcm, "<i2"), SAMPLE_RATE, subtype="PCM_16")
+            result = replay_through_client(load_config(args.config), args.config, wav)
+            shown = result.shown
+        else:
+            result = asyncio.run(run())
     except (EndpointError, ReplayError, OSError) as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 1
-    metrics = score(built.utterances, result.received, result.sent)
-    report = build(result.engine, "realtime" if realtime else "fast", metrics)
+    metrics = score(built.utterances, result.received, result.sent, shown)
+    pace = "realtime" if realtime else "fast"
+    report = build(result.engine, pace, metrics, "client" if args.client else "engine")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -263,6 +278,8 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             f"chrF {report['chrf']}, translation {report['translation_ms']}, "
             f"failed translations {report['failed_translations']}"
         )
+    if args.client:
+        print(f"caption {report['caption_ms']}")
     print(f"report saved: {out}")
     return 0
 
@@ -402,6 +419,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--token-env", help="environment variable that holds the engine token")
     run.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
     run.add_argument("--fast", action="store_true", help="send as fast as possible (no latency)")
+    run.add_argument(
+        "--client",
+        action="store_true",
+        help="play through the complete client with an offscreen caption window, "
+        "and measure caption latency",
+    )
     run.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
     run.set_defaults(func=cmd_eval_run)
     check = eval_commands.add_parser("check", help="compare a report with limits and a baseline")

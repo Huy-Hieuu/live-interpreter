@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QAction, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from live_interpreter.config import Config
 
@@ -17,6 +17,7 @@ from .captions_model import CaptionsModel
 from .captions_window import (
     CaptionsWindow,
     Poster,
+    application,
     captions_window,
     keep_above_everything,
     quit_on_interrupt,
@@ -134,8 +135,7 @@ class AppMenu:
 
 def run_app(config: Config, config_path: Path | None) -> int:
     """`li app`: the menu bar item; the caption window shows while a session runs."""
-    app = QApplication.instance() or QApplication([])
-    assert isinstance(app, QApplication)
+    app = application()
     app.setQuitOnLastWindowClosed(False)
     run_as_accessory()
     poster = Poster()
