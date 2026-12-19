@@ -11,13 +11,15 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 import wave
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +142,69 @@ class EngineProcess:
                 raise RuntimeError(f"engine exited with {self.proc.returncode}:\n{self.log()}")
             time.sleep(0.05)
         raise TimeoutError(f"engine not ready after {timeout} s:\n{self.log()}")
+
+
+@dataclass
+class LLMStub:
+    """An OpenAI-compatible chat server for tests.
+
+    `mode` is `ok` (answers `vi <text>`), `stall` (answers only after `release`), `error`
+    (HTTP 500) or `empty` (an empty answer); `requests` records each request body.
+    """
+
+    mode: str = "ok"
+    requests: list[dict[str, Any]] = field(default_factory=list)
+    headers: list[dict[str, str]] = field(default_factory=list)
+    release: threading.Event = field(default_factory=threading.Event)
+    server: ThreadingHTTPServer | None = None
+
+    @property
+    def url(self) -> str:
+        assert self.server is not None
+        return f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def __enter__(self) -> LLMStub:
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+            def _json(self, status: int, body: object) -> None:
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                if stub.mode == "error":
+                    self._json(500, {"error": "down"})
+                else:
+                    self._json(200, {"data": [{"id": "stub"}]})
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                stub.requests.append(body)
+                stub.headers.append(dict(self.headers))
+                if stub.mode == "stall":
+                    stub.release.wait(30)
+                if stub.mode == "error":
+                    return self._json(500, {"error": "down"})
+                text = "" if stub.mode == "empty" else f"vi {body['messages'][-1]['content']}"
+                self._json(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        assert self.server is not None
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def write_config(tmp_path: Path, text: str = "") -> Path:

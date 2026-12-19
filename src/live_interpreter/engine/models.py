@@ -19,7 +19,7 @@ from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
 ASR_ADAPTERS = {"fake": "fake", "mlx-whisper": "asr_mlx_whisper"}
-MT_ADAPTERS = {"fake": "fake"}
+MT_ADAPTERS = {"fake": "fake", "openai": "mt_openai"}
 
 
 class EngineError(Exception):

@@ -108,6 +108,9 @@ A profile names the models of an engine.
 `asr` (speech recognition) is required and `mt` (translation) is optional.
 Each is a table with an `adapter` name; the other keys are options of that adapter.
 
+The `openai` translation adapter calls an OpenAI-compatible chat completions server, such as Ollama or vLLM.
+Its options are `base_url` (for example `http://127.0.0.1:11434/v1`), `model`, `timeout_ms` (default 3000, the time limit of one translation) and, when the server needs a key, `api_key_env`, the environment variable that holds it.
+
 On Apple Silicon, install dependencies with `uv sync --extra client --extra engine-mlx` and run `uv run li setup --profile mac` to download Whisper and Silero.
 The engine reads those models from the user cache and does not download them during a session.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
