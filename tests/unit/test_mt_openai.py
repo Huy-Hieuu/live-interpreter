@@ -5,7 +5,7 @@ import pytest
 from support import LLMStub
 
 from live_interpreter.engine.adapters.mt_openai import SYSTEM_PROMPT, clean, load_translator
-from live_interpreter.engine.pipeline.translation import TranslationQueue
+from live_interpreter.engine.pipeline.translation import TranslationBackend, TranslationQueue
 from live_interpreter.engine.ports import SegmentPair
 from live_interpreter.protocol import Translation
 
@@ -63,7 +63,9 @@ def test_failures_become_failed_translations(mode: str) -> None:
             sent.append(msg)
 
         translator = load_translator({"base_url": url, "model": "m", "timeout_ms": 300})
-        queue = TranslationQueue(translator, send, [])
+        backend = TranslationBackend(translator, 0.3)
+        backend.available = True  # exercise the request path, not the availability check
+        queue = TranslationQueue(backend, send, [])
         queue.put(1, "Hello.")
         await queue.finish(5)
         return sent

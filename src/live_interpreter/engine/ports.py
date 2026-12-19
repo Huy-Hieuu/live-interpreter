@@ -66,7 +66,16 @@ class SegmentPair:
     target: str
 
 
+class TranslatorUnavailable(Exception):
+    """The translation server cannot be reached."""
+
+
 class Translator(Protocol):
     async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
-        """Translate one segment, given earlier pairs as context. Raises on failure."""
+        """Translate one segment, given earlier pairs as context. Raises on failure,
+        `TranslatorUnavailable` when the server cannot be reached."""
+        ...
+
+    async def available(self) -> bool:
+        """Whether the translation server answers now."""
         ...

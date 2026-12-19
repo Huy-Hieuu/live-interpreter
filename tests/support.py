@@ -153,6 +153,7 @@ class LLMStub:
     """
 
     mode: str = "ok"
+    port: int = 0
     requests: list[dict[str, Any]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     release: threading.Event = field(default_factory=threading.Event)
@@ -195,7 +196,7 @@ class LLMStub:
                 text = "" if stub.mode == "empty" else f"vi {body['messages'][-1]['content']}"
                 self._json(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return self

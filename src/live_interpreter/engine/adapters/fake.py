@@ -101,6 +101,9 @@ class FakeTranslator:
         await asyncio.sleep(self.delay_s)
         return text[::-1]
 
+    async def available(self) -> bool:
+        return True
+
 
 def load_transcriber(options: Mapping[str, Any]) -> FakeModel:
     return FakeModel(options)

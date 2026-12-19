@@ -165,7 +165,7 @@ class Stream:
         self.offset_ms = self.committed_ms = start.offset_ms
         self.transcriber = self.host.new_transcriber()
         self.translations = (
-            TranslationQueue(self.host.translator, self.send, self.mt_times)
+            TranslationQueue(self.host.translation, self.send, self.mt_times)
             if start.translate
             else None
         )

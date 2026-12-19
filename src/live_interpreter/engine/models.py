@@ -14,8 +14,9 @@ from live_interpreter.config import AdapterSpec, Profile
 from live_interpreter.protocol import EngineInfo
 
 from .pipeline.local_agreement import LocalAgreement
+from .pipeline.translation import TranslationBackend
 from .pipeline.vad import Silero, install_silero, silero_path
-from .ports import Transcriber, TranscriberModel, Translator
+from .ports import Transcriber, TranscriberModel
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
 ASR_ADAPTERS = {"fake": "fake", "mlx-whisper": "asr_mlx_whisper"}
@@ -49,7 +50,7 @@ class ModelHost:
         self._mt_module = profile.mt and _adapter_module(MT_ADAPTERS, profile.mt, "translation")
         self.asr_model: TranscriberModel | None = None
         self.vad_model: Silero | None = None
-        self.translator: Translator | None = None
+        self.translation: TranslationBackend | None = None
         # One worker: the accelerator is never oversubscribed, calls are served in order.
         self._asr_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asr")
 
@@ -67,10 +68,12 @@ class ModelHost:
             self.vad_model = await self.run_asr(lambda: Silero(silero_path()))
             decoder = await self.run_asr(lambda: self._asr_module.load_decoder(asr.options))
             self.asr_model = LocalAgreement(decoder, step)
-        if self._mt_module and self.profile.mt:
-            self.translator = await asyncio.to_thread(
-                self._mt_module.load_translator, self.profile.mt.options
+        if self._mt_module and (mt := self.profile.mt):
+            translator = await asyncio.to_thread(self._mt_module.load_translator, mt.options)
+            self.translation = TranslationBackend(
+                translator, mt.options.get("timeout_ms", 3000) / 1000
             )
+            await self.translation.check()  # unavailable is not fatal; it is checked again later
 
     def new_transcriber(self) -> Transcriber:
         assert self.asr_model is not None, "models are not loaded"
@@ -86,5 +89,5 @@ class ModelHost:
             profile=self.profile.name,
             asr=self.profile.asr.describe(),
             mt=mt.describe() if mt else None,
-            mt_available=self.translator is not None,
+            mt_available=self.translation is not None and self.translation.available,
         )

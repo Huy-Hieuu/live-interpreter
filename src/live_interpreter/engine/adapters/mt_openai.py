@@ -6,11 +6,12 @@ import asyncio
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from live_interpreter.engine.ports import SegmentPair
+from live_interpreter.engine.ports import SegmentPair, TranslatorUnavailable
 
 SYSTEM_PROMPT = (
     "You translate live English meeting captions into Vietnamese. "
@@ -21,6 +22,7 @@ SYSTEM_PROMPT = (
     "and never repeat earlier translations. "
     "Reply with the Vietnamese translation only."
 )
+CHECK_TIMEOUT_S = 2
 TOKENS_PER_WORD = 4  # Vietnamese needs more tokens than English; anything far longer is invented
 MIN_TOKENS = 32
 _PREAMBLE = re.compile(
@@ -43,7 +45,7 @@ def clean(answer: str) -> str:
 
 class OpenAITranslator:
     def __init__(self, options: Mapping[str, Any]) -> None:
-        self.url = options["base_url"].rstrip("/") + "/chat/completions"
+        self.base_url = options["base_url"].rstrip("/")
         self.model = options["model"]
         self.timeout_s = options.get("timeout_ms", 3000) / 1000
         key_env = options.get("api_key_env")
@@ -67,18 +69,39 @@ class OpenAITranslator:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        request = urllib.request.Request(self.url, json.dumps(body).encode(), headers)
-        with _opener.open(request, timeout=self.timeout_s) as response:
-            answer = json.loads(response.read())
+        url = self.base_url + "/chat/completions"
+        request = urllib.request.Request(url, json.dumps(body).encode(), headers)
+        try:
+            with _opener.open(request, timeout=self.timeout_s) as response:
+                answer = json.loads(response.read())
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise TimeoutError from exc
+            raise TranslatorUnavailable(str(exc.reason)) from exc
+        except ConnectionError as exc:
+            raise TranslatorUnavailable(str(exc)) from exc
         text = clean(answer["choices"][0]["message"]["content"] or "")
         if not text:
             raise ValueError("empty translation")
         return text
 
     async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
-        body = self.request(text, context)
-        # The thread may outlive the time limit by the socket timeout; the queue moves on.
-        return await asyncio.wait_for(asyncio.to_thread(self._post, body), self.timeout_s)
+        # The queue enforces the time limit; the socket timeout ends a stalled thread.
+        return await asyncio.to_thread(self._post, self.request(text, context))
+
+    def _check(self) -> bool:
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        request = urllib.request.Request(self.base_url + "/models", headers=headers)
+        try:
+            with _opener.open(request, timeout=CHECK_TIMEOUT_S) as response:
+                return response.status == 200
+        except OSError:
+            return False
+
+    async def available(self) -> bool:
+        return await asyncio.to_thread(self._check)
 
 
 def load_translator(options: Mapping[str, Any]) -> OpenAITranslator:
