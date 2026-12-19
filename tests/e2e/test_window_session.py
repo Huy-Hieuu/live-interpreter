@@ -49,6 +49,10 @@ def test_window_session_saves_the_transcript_and_the_window_settings(tmp_path: P
     assert settings["font_size"] == 24 and len(settings["geometry"]) == 4
 
 
+@pytest.mark.skipif(
+    sys.platform != "darwin",
+    reason="the menu bar app is macOS-only; headless Linux has no system tray to run it in",
+)
 def test_menu_bar_app_starts_and_quits_on_interrupt(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     proc = subprocess.Popen(
