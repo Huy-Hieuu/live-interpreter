@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 from support import fake_helper
 
+from live_interpreter.cli import main
 from live_interpreter.client.audio import AudioError, Frame
 from live_interpreter.client.audio.source import SessionClock
-from live_interpreter.client.audio.tap import TapSource
+from live_interpreter.client.audio.tap import TapSource, resolve_app
 
 CRASH_ONCE = """\
 play(0.5)
@@ -76,3 +77,44 @@ def test_sound_before_the_limit_prevents_the_warning(tmp_path: Path) -> None:
     source = TapSource(helper, SessionClock(), statuses.append, silence_s=0.3)
     asyncio.run(collect(source, 8))
     assert statuses == []
+
+
+@pytest.mark.parametrize(
+    ("name", "found"),
+    [
+        ("zoom.us", ("us.zoom.xos", "zoom.us")),
+        ("Google Chrome", ("com.google.Chrome", "Google Chrome")),
+        ("us.zoom.xos", ("us.zoom.xos", "zoom.us")),
+        ("zoom", ("us.zoom.xos", "zoom.us")),
+    ],
+)
+def test_application_names_resolve(tmp_path: Path, name: str, found: tuple[str, str]) -> None:
+    assert resolve_app(fake_helper(tmp_path), name) == found
+
+
+def test_application_not_running_or_ambiguous(tmp_path: Path) -> None:
+    helper = fake_helper(tmp_path)
+    with pytest.raises(AudioError, match="'Safari' is not running"):
+        resolve_app(helper, "Safari")
+    with pytest.raises(AudioError, match="several applications"):
+        resolve_app(helper, "chrome")
+
+
+def test_application_source_taps_the_bundle(tmp_path: Path) -> None:
+    helper = fake_helper(tmp_path, "play(1)\n")
+    source = TapSource(helper, SessionClock(), print, app=("us.zoom.xos", "zoom.us"))
+    frames = asyncio.run(collect(source, 2))
+    assert (tmp_path / "args").read_text() == "--app us.zoom.xos"
+    assert {frame.source for frame in frames} == {"app"}
+
+
+def test_li_apps_lists_running_applications(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LI_AUDIOTAP", str(fake_helper(tmp_path)))
+    assert main(["apps"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Google Chrome\tcom.google.Chrome",
+        "Google Chrome Beta\tcom.google.Chrome.beta",
+        "zoom.us\tus.zoom.xos",
+    ]

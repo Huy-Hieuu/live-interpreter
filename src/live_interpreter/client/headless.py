@@ -16,7 +16,7 @@ from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, 
 from .audio import AudioError, AudioSource
 from .audio.file import FileSource
 from .audio.source import SessionClock
-from .audio.tap import TapSource, helper_path
+from .audio.tap import TapSource, helper_path, resolve_app
 from .session import SessionController, SessionError, TranscriptRecorder
 from .transcript import history
 from .transcript.journal import SessionWriter
@@ -54,12 +54,22 @@ class ConsolePrinter:
 
 
 def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSource]:
-    """The capture sources of the configuration. Raises AudioError when capture cannot start."""
+    """The capture source of the configuration: system or one application.
+    Raises AudioError when capture cannot start."""
     if sys.platform != "darwin":
         raise AudioError("live capture needs macOS 14.2 or newer; use --file <path>")
-    if config.source != "system":
-        raise AudioError("application capture is not available yet; use capture.source system")
-    return [TapSource(helper_path(), SessionClock(), status)]
+    helper = helper_path()
+    app = (
+        resolve_app(helper, config.source.removeprefix("app:"))
+        if config.source != "system"
+        else None
+    )
+    return [TapSource(helper, SessionClock(), status, app)]
+
+
+def describe(source: AudioSource) -> dict[str, str]:
+    app = source.app if isinstance(source, TapSource) else None
+    return {"source": source.name, "name": app[1]} if app else {"source": source.name}
 
 
 def run_headless(
@@ -80,7 +90,7 @@ def run_headless(
         id=new_session_id(started_at),
         title=title or default_title(started_at),
         started_at=started_at,
-        sources=[{"source": source.name} for source in sources],
+        sources=[describe(source) for source in sources],
     )
     writer = SessionWriter(sessions, info)
     sinks = [printer, TranscriptRecorder(writer)]

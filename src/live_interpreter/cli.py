@@ -65,8 +65,25 @@ def cmd_start(args: argparse.Namespace) -> int:
         raise UsageError("the caption window is not available yet; use --no-ui")
     from live_interpreter.client.headless import run_headless
 
-    config = load_config(args.config)
+    overrides: dict[str, object] = {}
+    if args.source:
+        overrides["capture.source"] = args.source
+    config = load_config(args.config, overrides)
     return run_headless(config, args.config, args.file, args.fast, args.title)
+
+
+def cmd_apps(args: argparse.Namespace) -> int:
+    from live_interpreter.client.audio import AudioError
+    from live_interpreter.client.audio.tap import helper_path, running_apps
+
+    try:
+        apps = running_apps(helper_path())
+    except AudioError as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    for bundle, name in sorted(apps, key=lambda app: app[1].casefold()):
+        print(f"{name}\t{bundle}")
+    return 0
 
 
 def _sessions_root(args: argparse.Namespace) -> Path:
@@ -320,8 +337,15 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = commands.add_parser("doctor", help="check endpoints, models and the LLM server")
     doctor.set_defaults(func=cmd_doctor)
 
+    apps = commands.add_parser("apps", help="list running applications that can be captured")
+    apps.set_defaults(func=cmd_apps)
+
     start = commands.add_parser("start", help="run one session in the foreground")
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")
+    start.add_argument(
+        "--source",
+        help="system, or app:<name> to capture one application (default: capture.source)",
+    )
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
     start.add_argument("--title", help="session title (default: built from the start time)")

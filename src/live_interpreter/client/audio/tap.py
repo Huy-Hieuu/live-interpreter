@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import subprocess
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,36 @@ def helper_path() -> Path:
     if helper is None or not helper.is_file():
         raise AudioError(f"the capture helper audiotap is missing; {BUILD_HINT}")
     return helper
+
+
+def _run(helper: Path, option: str) -> list[str]:
+    try:
+        done = subprocess.run([helper, option], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AudioError(f"the capture helper does not run ({exc}); {BUILD_HINT}") from exc
+    if done.returncode:
+        raise AudioError(f"the capture helper failed: {done.stderr.strip()}")
+    return done.stdout.splitlines()
+
+
+def running_apps(helper: Path) -> list[tuple[str, str]]:
+    """Running applications as (bundle identifier, name)."""
+    lines = _run(helper, "--list-apps")
+    return [(bundle, name) for bundle, _, name in (line.partition("\t") for line in lines)]
+
+
+def resolve_app(helper: Path, name: str) -> tuple[str, str]:
+    """The running application a user means, by name or bundle identifier."""
+    apps = running_apps(helper)
+    wanted = name.casefold()
+    exact = [app for app in apps if wanted in (app[0].casefold(), app[1].casefold())]
+    found = exact or [app for app in apps if wanted in app[1].casefold()]
+    if len(found) == 1 or exact:
+        return found[0]
+    if found:
+        names = ", ".join(app[1] for app in found)
+        raise AudioError(f"{name!r} matches several applications ({names}); give the full name")
+    raise AudioError(f"application {name!r} is not running; li apps lists the running ones")
 
 
 @dataclass
