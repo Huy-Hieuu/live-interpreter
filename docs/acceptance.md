@@ -19,7 +19,10 @@ Copy the filled-in checklist into the pull request description, and open an issu
   Vietnamese captions appear in the window while the video plays.
 - [ ] Application source: run `uv run li apps`, then `uv run li start --source app:<the browser's name>` with the same video.
   Captions appear; a sound from another application (for example a notification) does not appear in the captions.
-- [ ] Stop with Ctrl-C, then `uv run li open`: the transcript has the English text, the Vietnamese text and no gaps except where the video was paused.
+- [ ] Connect or disconnect headphones while the video plays: captions continue within a few seconds, and the transcript shows a short gap at that moment.
+- [ ] With show original on (window context menu), the English text is punctuated and capitalised like normal sentences.
+- [ ] A name or term that recurs in the video is translated the same way each time.
+- [ ] Stop with Ctrl-C, then `uv run li open`: the transcript has the English text, the Vietnamese text and no gaps except where the video was paused, and every segment's source is `system`.
 
 ## Meeting applications
 
@@ -64,6 +67,9 @@ Configure `endpoints = ["gpu", "local"]` with the GPU engine behind the SSH tunn
 
 These need the reference hardware and real models; see [evaluation.md](evaluation.md) for what each one checks.
 
+- [ ] Contract suite against the `mac` engine: start `HF_HUB_OFFLINE=1 uv run li engine --profile mac --port 18765`, then `LI_ENGINE_URL=ws://127.0.0.1:18765 LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
+- [ ] Contract suite against the `gpu` engine through the tunnel: `LI_ENGINE_URL=ws://127.0.0.1:9443 LI_ENGINE_TOKEN=<token> LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
+- [ ] Translation check set with the real models: `uv run li eval cases --profile mac` on the Mac, and `uv run li eval cases --profile gpu` on the GPU server.
 - [ ] Latency through the complete client, for `mac` and for `gpu`: `uv run li eval run --client`, then `uv run li eval check` on the report.
 - [ ] Soak, 3 hours, for `mac` and for `gpu`: `uv run python scripts/soak.py --minutes 180`.
 - [ ] Privacy with the default configuration: `uv run python scripts/check_privacy.py session --file <a public sample>` reports only loopback destinations and no audio file.
