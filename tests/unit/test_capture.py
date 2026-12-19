@@ -172,7 +172,7 @@ def test_audio_library_is_not_loaded_when_the_microphone_is_off(tmp_path: Path) 
         f"""\
         import os, sys
         os.environ["LI_AUDIOTAP"] = {str(helper)!r}
-        from live_interpreter.client.headless import live_sources
+        from live_interpreter.client.session import live_sources
         from live_interpreter.config import load_config
         if sys.platform == "darwin":
             live_sources(load_config(None), print)

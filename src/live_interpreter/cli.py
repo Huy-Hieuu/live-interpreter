@@ -61,18 +61,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return report(endpoint_findings(config) + capture_findings(config))
 
 
-def cmd_start(args: argparse.Namespace) -> int:
-    if not args.no_ui:
-        raise UsageError("the caption window is not available yet; use --no-ui")
-    from live_interpreter.client.headless import run_headless
+CLIENT_HINT = "install the client dependencies with uv sync --extra client"
 
+
+def cmd_start(args: argparse.Namespace) -> int:
     overrides: dict[str, object] = {}
     if args.source:
         overrides["capture.source"] = args.source
     if args.mic:
         overrides["capture.mic"] = True
     config = load_config(args.config, overrides)
-    return run_headless(config, args.config, args.file, args.fast, args.title)
+    if args.no_ui:
+        from live_interpreter.client.headless import run_headless
+
+        return run_headless(config, args.config, args.file, args.fast, args.title)
+    try:
+        from live_interpreter.client.ui.captions_window import run_window_session
+    except ImportError as exc:
+        raise UsageError(f"the caption window needs Qt: {CLIENT_HINT}, or use --no-ui") from exc
+    return run_window_session(config, args.config, args.file, args.fast, args.title)
 
 
 def cmd_apps(args: argparse.Namespace) -> int:
@@ -351,7 +358,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start.add_argument("--mic", action="store_true", help="also capture the microphone")
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
-    start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
+    start.add_argument(
+        "--no-ui", action="store_true", help="print captions in the terminal, no caption window"
+    )
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
 

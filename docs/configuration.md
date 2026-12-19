@@ -99,6 +99,9 @@ The capture helper is found through the `LI_AUDIOTAP` environment variable, then
 | `show_original` | boolean | `false` | Whether to show the English original and the live partial text with the translation. |
 | `show_mic` | boolean | `false` | Whether to show captions of the microphone as well; the transcript always keeps them. |
 
+The caption window's text size, background opacity, place, size and "Show original" choice are changed from its right-click menu, by dragging it and from its bottom-right corner.
+They are kept in `captions.json` in the data directory and win over `show_original` once set.
+
 ### `[engine]`
 
 Read by `li engine`; command-line options such as `--port` override it.

@@ -1,11 +1,14 @@
-"""SessionController: sources -> links -> events -> sinks (console, transcript store, view)."""
+"""Sessions: SessionController (sources -> links -> events -> sinks such as the console, the
+transcript store and the caption view) and Session, which adds the transcript files."""
 
 from __future__ import annotations
 
 import asyncio
 import itertools
-from collections.abc import Sequence
+import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -13,10 +16,23 @@ from live_interpreter.config import Config
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Ready, Translation
 
 from .audio import AudioError, AudioSource
+from .audio.file import FileSource
+from .audio.mic import MicSource
+from .audio.source import SessionClock
+from .audio.tap import TapSource, helper_path, resolve_app
 from .endpoints import EndpointError, open_endpoint
 from .link import EngineLink, LinkError
+from .transcript import history
 from .transcript.journal import SessionWriter
-from .transcript.model import EngineRecord, GapRecord, SegmentRecord, TranslationRecord
+from .transcript.model import (
+    EngineRecord,
+    GapRecord,
+    SegmentRecord,
+    SessionInfo,
+    TranslationRecord,
+    default_title,
+    new_session_id,
+)
 
 
 class SessionError(Exception):
@@ -148,3 +164,81 @@ class SessionController:
                 continue
             for sink in self.sinks:
                 sink.on_event(source, msg)
+
+
+def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSource]:
+    """The capture sources of the configuration: system or one application, and the
+    microphone when it is on. Raises AudioError when capture cannot start."""
+    if sys.platform != "darwin":
+        raise AudioError("live capture needs macOS 14.2 or newer; use --file <path>")
+    helper = helper_path()
+    app = (
+        resolve_app(helper, config.source.removeprefix("app:"))
+        if config.source != "system"
+        else None
+    )
+    timeline = SessionClock()
+    sources: list[AudioSource] = [TapSource(helper, timeline, status, app)]
+    if config.mic:
+        sources.append(MicSource(timeline))
+    return sources
+
+
+def session_sources(
+    config: Config, file: Path | None, fast: bool, status: Callable[[str], None]
+) -> list[AudioSource]:
+    """A file, or live capture; raises AudioError when neither can start."""
+    return [FileSource(file, fast=fast)] if file else live_sources(config, status)
+
+
+def describe(source: AudioSource) -> dict[str, str]:
+    app = source.app if isinstance(source, TapSource) else None
+    return {"source": source.name, "name": app[1]} if app else {"source": source.name}
+
+
+def recover_sessions(config: Config, status: Callable[[str], None]) -> None:
+    """Finish the sessions a crashed client left open."""
+    for session_id in history.recover_all(history.sessions_dir(config.data_dir)):
+        status(f"recovered unfinished session {session_id}")
+
+
+class Session:
+    """One session from start to stop: the controller and the transcript it writes."""
+
+    def __init__(
+        self,
+        config: Config,
+        config_path: Path | None,
+        sources: Sequence[AudioSource],
+        sinks: Sequence[SessionSink],
+        title: str | None = None,
+        fast: bool = False,
+    ) -> None:
+        started_at = datetime.now().astimezone()
+        info = SessionInfo(
+            id=new_session_id(started_at),
+            title=title or default_title(started_at),
+            started_at=started_at,
+            sources=[describe(source) for source in sources],
+        )
+        self.writer = SessionWriter(history.sessions_dir(config.data_dir), info)
+        recorder = TranscriptRecorder(self.writer)
+        self.controller = SessionController(
+            config, config_path, sources, [*sinks, recorder], fast=fast
+        )
+
+    async def run(self) -> None:
+        """Run until the sources end or `stop` is called; raises SessionError."""
+        await self.controller.run()
+
+    def stop(self) -> None:
+        self.controller.stop()
+
+    def finish(self) -> Path | None:
+        """Finalise the transcript and write its exports; the Markdown file, or None when
+        nothing was recognised and nothing was kept."""
+        directory = self.writer.finish(datetime.now().astimezone())
+        if directory is None:
+            return None
+        markdown, _ = history.write_exports(directory)
+        return markdown

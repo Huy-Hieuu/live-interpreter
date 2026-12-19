@@ -67,8 +67,6 @@ def test_real_time_run_lasts_as_long_as_the_file(tmp_path: Path) -> None:
 
 def test_unsupported_start_options_are_explained(tmp_path: Path) -> None:
     config = write_config(tmp_path)
-    no_ui = li(config, "start", "--file", "x.wav")
-    assert no_ui.returncode == 2 and "--no-ui" in no_ui.stderr
     no_helper = li(config, "start", "--no-ui")
     expected = "native/audiotap/build.sh" if sys.platform == "darwin" else "macOS"
     assert no_helper.returncode == 2 and expected in no_helper.stderr

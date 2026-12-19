@@ -6,15 +6,44 @@ session controller feeds it the same events as the transcript store.
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any
 
 from live_interpreter.protocol import EngineInfo, Final, Message, Partial, Translation
 
 from ..session import Status
 
 MIC = "mic"
+SETTINGS_FILE = "captions.json"  # in the data directory
+
+
+@dataclass
+class CaptionSettings:
+    """The caption window's appearance, remembered between runs."""
+
+    font_size: int = 24
+    opacity: float = 0.75  # of the background; the text stays opaque
+    show_original: bool = False
+    geometry: list[int] | None = None  # x, y, width, height; None: the default place
+
+    @classmethod
+    def load(cls, path: Path, show_original: bool) -> CaptionSettings:
+        """The saved settings; `show_original` from the configuration until the user changes
+        it. A missing or broken file gives the defaults."""
+        try:
+            data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            known = {f.name for f in fields(cls)}
+            return cls(**{k: v for k, v in data.items() if k in known})
+        except (OSError, ValueError, TypeError):
+            return cls(show_original=show_original)
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self)) + "\n", encoding="utf-8")
 
 
 @dataclass(frozen=True)

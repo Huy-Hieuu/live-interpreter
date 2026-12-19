@@ -1,0 +1,34 @@
+"""`li start --file <path>` with the caption window, offscreen."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from support import silence, tone, write_config, write_wav
+
+pytest.importorskip("PySide6")
+
+
+def test_window_session_saves_the_transcript_and_the_window_settings(tmp_path: Path) -> None:
+    config = write_config(tmp_path)
+    audio = write_wav(tmp_path / "speech.wav", (tone(3.2, amplitude=0.52) + silence(0.8)) * 2)
+    env = {k: v for k, v in os.environ.items() if k not in ("LI_ENGINE_TOKEN", "LI_CONFIG")}
+    result = subprocess.run(
+        [sys.executable, "-m", "live_interpreter", "--config", str(config)]
+        + ["start", "--file", str(audio), "--fast", "--title", "Window"],
+        capture_output=True,
+        text=True,
+        env=env | {"QT_QPA_PLATFORM": "offscreen"},
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""  # captions go to the window, not the terminal
+    assert "li: live on local\n" in result.stderr and "transcript saved: " in result.stderr
+    [directory] = (tmp_path / "data" / "sessions").iterdir()
+    data = json.loads((directory / "transcript.json").read_text(encoding="utf-8"))
+    assert data["session"]["title"] == "Window" and len(data["segments"]) == 2
+    settings = json.loads((tmp_path / "data" / "captions.json").read_text(encoding="utf-8"))
+    assert settings["font_size"] == 24 and len(settings["geometry"]) == 4
