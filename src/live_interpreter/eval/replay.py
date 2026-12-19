@@ -26,6 +26,7 @@ from live_interpreter.protocol import (
     Start,
     Stats,
     Stop,
+    Translation,
     decode,
     encode,
 )
@@ -77,7 +78,7 @@ def music(seconds: float, seed: int = 7) -> np.ndarray:
     return (0.3 * audio / np.abs(audio).max()).astype(np.float32)
 
 
-def layout(clips: Sequence[tuple[np.ndarray, str]]) -> Layout:
+def layout(clips: Sequence[tuple[np.ndarray, str, str]]) -> Layout:
     """Join clips with pauses, a music stretch after the first third and a silent stretch after
     the second third; known positions come from the voiced part of each clip."""
     parts = [np.zeros(int(LEAD_S * SAMPLE_RATE), dtype=np.float32)]
@@ -93,10 +94,11 @@ def layout(clips: Sequence[tuple[np.ndarray, str]]) -> Layout:
     def ms(samples: int) -> int:
         return int(samples) * 1000 // SAMPLE_RATE
 
-    for index, (clip, text) in enumerate(clips):
+    for index, (clip, text, vietnamese) in enumerate(clips):
         audio = clip * (SPEECH_PEAK / np.abs(clip).max())
         voiced = np.flatnonzero(np.abs(audio) > VOICED * SPEECH_PEAK)
-        utterances.append(Utterance(ms(position + voiced[0]), ms(position + voiced[-1] + 1), text))
+        start, end = ms(position + voiced[0]), ms(position + voiced[-1] + 1)
+        utterances.append(Utterance(start, end, text, vietnamese))
         add(audio.astype(np.float32))
         add(np.zeros(int(PAUSE_S * SAMPLE_RATE), dtype=np.float32))
         for kind, at in (("music", len(clips) // 3), ("silence", 2 * len(clips) // 3)):
@@ -113,11 +115,10 @@ def layout(clips: Sequence[tuple[np.ndarray, str]]) -> Layout:
     return Layout(pcm, utterances, nonspeech)
 
 
-async def replay(
-    url: str, token: str | None, pcm: bytes, realtime: bool, translate: bool = False
-) -> Replay:
+async def replay(url: str, token: str | None, pcm: bytes, realtime: bool) -> Replay:
     """Send the stream (at real time or as fast as possible), wait until the engine has
-    processed it, stop, and collect every event."""
+    processed it, stop, and collect every event; translations only when the engine has a
+    translation model."""
     headers = {"Authorization": f"Bearer {token}"} if token else None
     chunk = CHUNK_MS * SAMPLE_RATE // 1000 * 2
     end_ms = len(pcm) * 1000 // (2 * SAMPLE_RATE)
@@ -132,7 +133,7 @@ async def replay(
             audio=AudioFormat(encoding=AUDIO_ENCODING, sample_rate=SAMPLE_RATE, channels=CHANNELS),
             source_lang="en",
             target_lang="vi",
-            translate=translate,
+            translate=True,
         )
         await ws.send(encode(start))
         ready = decode(await ws.recv())
@@ -142,7 +143,9 @@ async def replay(
         async def read() -> None:
             async for frame in ws:
                 msg = decode(frame)
-                if isinstance(msg, Partial | Final):
+                if isinstance(msg, Partial | Final) or (
+                    isinstance(msg, Translation) and ready.engine.mt
+                ):
                     received.append(Received(msg, time.monotonic()))
                 elif isinstance(msg, Stats) and msg.received_ms == end_ms and not msg.lag_ms:
                     drained.set()

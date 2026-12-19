@@ -14,6 +14,8 @@ from live_interpreter.protocol import EngineInfo
 from .datasets import REVISION
 
 MAX_REGRESSION = 0.01  # word error rate, absolute
+MAX_CHRF_DROP = 1.0
+MIN_CHRF = 50.0
 MIN_TIME_ACCURACY = 0.95
 
 
@@ -23,12 +25,14 @@ class Limits:
     first_partial_p50: int
     final_p50: int
     final_p95: int
+    translation_p50: int
+    translation_p95: int
 
 
-# From the speech-recognition spec, per reference profile.
+# From the speech-recognition and translation specs, per reference profile.
 LIMITS = {
-    "mac": Limits(wer=0.10, first_partial_p50=2500, final_p50=2000, final_p95=4000),
-    "gpu": Limits(wer=0.08, first_partial_p50=1500, final_p50=1000, final_p95=2000),
+    "mac": Limits(0.10, 2500, 2000, 4000, translation_p50=1500, translation_p95=3000),
+    "gpu": Limits(0.08, 1500, 1000, 2000, translation_p50=500, translation_p95=1500),
 }
 
 
@@ -77,6 +81,10 @@ def _at_most(name: str, value: float | None, limit: float) -> Check:
     return Check(name, value <= limit, f"{value} (limit {limit})")
 
 
+def _at_least(name: str, value: float, limit: float) -> Check:
+    return Check(name, value >= limit, f"{value} (at least {limit})")
+
+
 def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check]:
     checks = [
         Check(
@@ -90,6 +98,11 @@ def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check
             f"{report['nonspeech_segments']} (none allowed)",
         ),
     ]
+    chrf = report.get("chrf")
+    if chrf is None:
+        checks.append(Check("translation", None, "skipped: the engine has no translation model"))
+    else:
+        checks.append(_at_least("chrF", chrf, MIN_CHRF))
     limits = LIMITS.get(report["engine"]["profile"])
     if limits:
         checks.append(_at_most("word error rate", report["wer"], limits.wer))
@@ -100,6 +113,12 @@ def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check
                 _at_most("final p50 ms", final.get("p50"), limits.final_p50),
                 _at_most("final p95 ms", final.get("p95"), limits.final_p95),
             ]
+            if chrf is not None:
+                translation = report["translation_ms"] or {}
+                checks += [
+                    _at_most("translation p50 ms", translation.get("p50"), limits.translation_p50),
+                    _at_most("translation p95 ms", translation.get("p95"), limits.translation_p95),
+                ]
         else:
             checks.append(Check("latency", None, "skipped: the replay was not at real time"))
     else:
@@ -109,6 +128,9 @@ def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check
     else:
         allowed = round(baseline["wer"] + MAX_REGRESSION, 4)
         checks.append(_at_most("word error rate against baseline", report["wer"], allowed))
+        if chrf is not None and baseline.get("chrf") is not None:
+            least = round(baseline["chrf"] - MAX_CHRF_DROP, 2)
+            checks.append(_at_least("chrF against baseline", chrf, least))
     return checks
 
 

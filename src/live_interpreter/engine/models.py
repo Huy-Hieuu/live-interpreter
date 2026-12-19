@@ -17,7 +17,7 @@ from live_interpreter.protocol import EngineInfo
 from .pipeline.local_agreement import LocalAgreement
 from .pipeline.translation import TranslationBackend
 from .pipeline.vad import Silero, install_silero, silero_path
-from .ports import Transcriber, TranscriberModel
+from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
 ASR_ADAPTERS = {"fake": "fake", "mlx-whisper": "asr_mlx_whisper"}
@@ -45,6 +45,10 @@ def setup_profile(profile: Profile) -> None:
         adapter.install(asr.options)
     if profile.mt and profile.mt.adapter != "fake":
         _adapter_module(MT_ADAPTERS, profile.mt, "translation").install(profile.mt.options)
+
+
+def load_translator(spec: AdapterSpec) -> Translator:
+    return _adapter_module(MT_ADAPTERS, spec, "translation").load_translator(spec.options)
 
 
 class Finding(NamedTuple):
@@ -102,7 +106,7 @@ class ModelHost:
             decoder = await self.run_asr(lambda: self._asr_module.load_decoder(asr.options))
             self.asr_model = LocalAgreement(decoder, step)
         if self._mt_module and (mt := self.profile.mt):
-            translator = await asyncio.to_thread(self._mt_module.load_translator, mt.options)
+            translator = await asyncio.to_thread(load_translator, mt)
             self.translation = TranslationBackend(
                 translator, mt.options.get("timeout_ms", 3000) / 1000
             )

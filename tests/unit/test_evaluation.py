@@ -1,19 +1,25 @@
 import asyncio
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from support import running_engine
+from support import LLMStub, running_engine
 
 from live_interpreter.cli import main
-from live_interpreter.eval.metrics import Received, Sent, Utterance, score, word_error_rate
+from live_interpreter.engine.ports import SegmentPair
+from live_interpreter.eval.metrics import Received, Sent, Utterance, chrf, score, word_error_rate
 from live_interpreter.eval.replay import NONSPEECH_S, PAUSE_S, layout, replay
 from live_interpreter.eval.report import check
-from live_interpreter.protocol import SAMPLE_RATE, Final, Partial
+from live_interpreter.eval.translation_cases import Case, missing_facts, repeats, run_case
+from live_interpreter.protocol import SAMPLE_RATE, Final, Partial, Translation
 
-UTTERANCES = [Utterance(1000, 4000, "One bomb exploded."), Utterance(6000, 9000, "Go home now.")]
+UTTERANCES = [
+    Utterance(1000, 4000, "One bomb exploded.", "Một quả bom đã phát nổ."),
+    Utterance(6000, 9000, "Go home now.", "Về nhà ngay."),
+]
 
 
 def final(seg: int, start: int, end: int, text: str) -> Final:
@@ -47,6 +53,35 @@ def test_score_assigns_finals_to_known_utterances() -> None:
     assert result["first_partial_ms"] == {"p50": 2500, "p95": 3850}
     assert result["final_ms"] == {"p50": 1000, "p95": 1000}
     assert score(UTTERANCES, received, None)["final_ms"] is None
+    assert result["chrf"] is None and result["translation_ms"] is None
+
+
+def test_chrf_rewards_matching_translations() -> None:
+    reference = ["Ngân sách năm nay là 5.000 đô la."]
+    assert chrf(reference, reference) == 100
+    close = chrf(reference, ["Ngân sách năm nay là 5.000 USD."])
+    assert 50 < close < 100
+    assert chrf(reference, ["Trời hôm nay đẹp."]) < 30
+
+
+def test_score_joins_translations_per_utterance_and_times_them() -> None:
+    sent = [Sent(end_ms, end_ms / 1000) for end_ms in range(100, 20_001, 100)]
+    received = [
+        Received(final(1, 1200, 2600, "One bomb"), 3.5),
+        Received(final(2, 2600, 4000, "exploded."), 5.0),
+        Received(Translation(seg=1, text="Một quả bom"), 4.0),
+        Received(Translation(seg=2, text="đã phát nổ."), 6.5),
+        Received(final(3, 6000, 9000, "Go home now."), 10.0),
+        Received(Translation(seg=3, error="timeout"), 13.0),
+    ]
+    result = score(UTTERANCES, received, sent)
+    assert [d["translation"] for d in result["details"]] == ["Một quả bom đã phát nổ.", ""]
+    assert result["chrf"] == chrf(
+        [u.vietnamese for u in UTTERANCES], ["Một quả bom đã phát nổ.", ""]
+    )
+    assert result["failed_translations"] == 1
+    assert result["translation_ms"] == {"p50": 1000, "p95": 1450}
+    assert score(UTTERANCES, received, None)["translation_ms"] is None
 
 
 def report(**fields: Any) -> dict[str, Any]:
@@ -91,6 +126,93 @@ def test_check_reports_regression_over_one_point() -> None:
     assert failures(report(wer=0.07), report(wer=0.06)) == []
 
 
+def test_check_translation_quality_latency_and_baseline() -> None:
+    translated = report(chrf=55.0, translation_ms={"p50": 1200, "p95": 2500})
+    assert failures(translated, report(chrf=55.5)) == []
+    assert failures(report(chrf=49.9, translation_ms={"p50": 1600, "p95": 3100})) == [
+        "chrF",
+        "translation p50 ms",
+        "translation p95 ms",
+    ]
+    assert failures(translated, report(chrf=56.1)) == ["chrF against baseline"]
+    assert failures(translated, report(chrf=None)) == []
+
+
+@pytest.mark.parametrize(
+    ("keep", "translation", "lost"),
+    [
+        (("Priya Sharma", "48,500", "3.2"), "Priya Sharma trả 48.500 đô la cho bản 3,2.", []),
+        (("Priya Sharma", "48,500"), "Bà Sharma trả 48 đô la.", ["Priya Sharma", "48,500"]),
+        (("14", "2025"), "ngày 14 tháng 3 năm 2024", ["2025"]),
+    ],
+)
+def test_missing_facts(keep: tuple[str, ...], translation: str, lost: list[str]) -> None:
+    assert missing_facts(keep, translation) == lost
+
+
+def test_repeats_detects_a_repeated_first_part() -> None:
+    first = "Bảng điều khiển mới mà chúng tôi đã cho nhóm tài chính xem tuần trước"
+    assert repeats(first, first + " giờ tải trong chưa đầy 2 giây.")
+    assert not repeats(first, "giờ tải trong chưa đầy 2 giây.")
+
+
+class ScriptedTranslator:
+    def __init__(self, answers: dict[str, str]) -> None:
+        self.answers = answers
+        self.contexts: list[list[SegmentPair]] = []
+
+    async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
+        self.contexts.append(list(context))
+        return self.answers[text]
+
+    async def available(self) -> bool:
+        return True
+
+
+def test_run_case_reports_each_problem() -> None:
+    case = Case("split", ("We met Anna on May 2", "to plan the launch."), keep=("Anna", "2"))
+    good = ScriptedTranslator(
+        {
+            case.segments[0]: "Chúng tôi gặp Anna ngày 2 tháng 5",
+            case.segments[1]: "để lên kế hoạch.",
+        }
+    )
+    assert asyncio.run(run_case(good, case)).problems == []
+    assert good.contexts[1] == [SegmentPair(case.segments[0], "Chúng tôi gặp Anna ngày 2 tháng 5")]
+    bad = ScriptedTranslator(
+        {
+            case.segments[0]: "Chúng tôi gặp cô ấy",
+            case.segments[1]: "Chúng tôi gặp cô ấy để lên kế hoạch.",
+        }
+    )
+    assert asyncio.run(run_case(bad, case)).problems == [
+        "lost Anna, 2",
+        "repeats the previous part",
+    ]
+    short = Case("ok", ("Okay.",), max_words=3)
+    long = ScriptedTranslator({"Okay.": "Vâng, tôi hiểu điều đó rồi."})
+    assert asyncio.run(run_case(long, short)).problems == ["longer than 3 words"]
+
+
+def test_eval_cases_against_a_stub_server(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with LLMStub() as stub:
+        path = tmp_path / "config.toml"
+        path.write_text(
+            "[profiles.llm]\nasr = { adapter = 'fake' }\n"
+            f"mt = {{ adapter = 'openai', base_url = '{stub.url}', model = 'stub' }}\n"
+        )
+        out = tmp_path / "cases.json"
+        code = main(["--config", str(path), "eval", "cases", "--profile", "llm", "--out", str(out)])
+        stub.mode = "error"
+        failing = main(["--config", str(path), "eval", "cases", "--profile", "llm"])
+    printed = capsys.readouterr().out
+    assert code == 0, printed  # the stub echoes the English, which keeps every fact
+    assert len(json.loads(out.read_text())["cases"]) == printed.count("pass  ")
+    assert failing == 1 and "FAIL  thanks: translation failed: HTTPError" in printed
+
+
 def test_check_skips_latency_for_fast_replays(tmp_path: Path) -> None:
     path = tmp_path / "report.json"
     path.write_text(json.dumps(report(pace="fast", final_ms=None)))
@@ -102,7 +224,7 @@ def test_check_skips_latency_for_fast_replays(tmp_path: Path) -> None:
 def test_layout_places_speech_and_nonspeech_at_known_positions() -> None:
     lead = np.zeros(SAMPLE_RATE // 2, dtype=np.float32)
     voice = np.full(SAMPLE_RATE, 0.01, dtype=np.float32)
-    clips = [(np.concatenate([lead, voice, lead]), f"s{i}") for i in range(6)]
+    clips = [(np.concatenate([lead, voice, lead]), f"s{i}", f"v{i}") for i in range(6)]
     built = layout(clips)
     starts = [u.start_ms for u in built.utterances]
     assert starts[0] == 1500 and all(u.end_ms - u.start_ms == 1000 for u in built.utterances)
@@ -120,10 +242,11 @@ def test_layout_places_speech_and_nonspeech_at_known_positions() -> None:
 @pytest.mark.parametrize("realtime", [False, True])
 def test_replay_against_the_fake_engine(tmp_path: Path, realtime: bool) -> None:
     tone = 0.5 * np.sin(np.arange(int(1.6 * SAMPLE_RATE)) * 0.1).astype(np.float32)
-    built = layout([(tone, "m1 m2 m3 m4.")])
+    built = layout([(tone, "m1 m2 m3 m4.", ".4m 3m 2m 1m")])
     with running_engine(tmp_path) as engine:
         result = asyncio.run(replay(engine.url, None, built.pcm[: 4 * SAMPLE_RATE * 2], realtime))
     metrics = score(built.utterances, result.received, result.sent)
     assert result.engine.profile == "fake"
     assert metrics["details"][0]["hypothesis"]
     assert (metrics["final_ms"] is not None) == realtime
+    assert metrics["chrf"] is not None  # the fake profile translates

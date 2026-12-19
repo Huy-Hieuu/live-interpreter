@@ -197,7 +197,9 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     except DatasetError as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 1
-    built = layout([(sf.read(s.audio, dtype="float32")[0], s.english) for s in samples])
+    built = layout(
+        [(sf.read(s.audio, dtype="float32")[0], s.english, s.vietnamese) for s in samples]
+    )
     realtime = not args.fast
 
     async def run() -> Replay:
@@ -224,8 +226,45 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
         f"non-speech segments {report['nonspeech_segments']}, "
         f"first partial {report['first_partial_ms']}, final {report['final_ms']}"
     )
+    if report["chrf"] is not None:
+        print(
+            f"chrF {report['chrf']}, translation {report['translation_ms']}, "
+            f"failed translations {report['failed_translations']}"
+        )
     print(f"report saved: {out}")
     return 0
+
+
+def cmd_eval_cases(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+    from dataclasses import asdict
+    from datetime import UTC, datetime
+
+    from live_interpreter.engine.models import EngineError, load_translator
+    from live_interpreter.eval.translation_cases import run_cases
+
+    profile = load_config(args.config).profiles.get(args.profile)
+    if profile is None or profile.mt is None:
+        raise UsageError(f"profile {args.profile!r} does not exist or has no translation model")
+    try:
+        results = asyncio.run(run_cases(load_translator(profile.mt)))
+    except (EngineError, ImportError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    for result in results:
+        problems = "; ".join(result.problems)
+        print(f"FAIL  {result.name}: {problems}" if problems else f"pass  {result.name}")
+    if args.out:
+        report = {
+            "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "profile": profile.name,
+            "mt": profile.mt.describe(),
+            "cases": [asdict(result) for result in results],
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    return 1 if any(result.problems for result in results) else 0
 
 
 def cmd_eval_check(args: argparse.Namespace) -> int:
@@ -326,6 +365,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--baseline", type=Path, help="baseline report (default: eval/baselines/<profile>.json)"
     )
     check.set_defaults(func=cmd_eval_check)
+    cases = eval_commands.add_parser(
+        "cases", help="translate the invented check set: facts, short and split segments"
+    )
+    cases.add_argument("--profile", required=True, help="engine profile whose translator to use")
+    cases.add_argument("--out", type=Path, help="also save the results as JSON")
+    cases.set_defaults(func=cmd_eval_cases)
     return parser
 
 

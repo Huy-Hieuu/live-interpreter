@@ -9,8 +9,9 @@ from typing import Any
 
 import jiwer
 import numpy as np
+import sacrebleu
 
-from live_interpreter.protocol import Final, Partial
+from live_interpreter.protocol import Final, Partial, Translation
 
 TOLERANCE_MS = 500
 NORMALISE = jiwer.Compose(
@@ -31,11 +32,12 @@ class Utterance:
     start_ms: int
     end_ms: int
     text: str
+    vietnamese: str = ""  # reference translation
 
 
 @dataclass(frozen=True)
 class Received:
-    event: Partial | Final
+    event: Partial | Final | Translation
     at: float  # arrival time, time.monotonic()
 
 
@@ -52,6 +54,10 @@ def word_error_rate(references: Sequence[str], hypotheses: Sequence[str]) -> flo
         reference_transform=NORMALISE,
         hypothesis_transform=NORMALISE,
     )
+
+
+def chrf(references: Sequence[str], hypotheses: Sequence[str]) -> float:
+    return round(sacrebleu.corpus_chrf(list(hypotheses), [list(references)]).score, 2)
 
 
 def percentiles(values: Sequence[float]) -> dict[str, int] | None:
@@ -85,10 +91,14 @@ def score(
     sent: Sequence[Sent] | None,
 ) -> dict[str, Any]:
     """Metrics of one replay; `sent` is None when the pace was not real time."""
-    finals: list[list[Received]] = [[] for _ in utterances]
+    finals: list[list[tuple[Final, float]]] = [[] for _ in utterances]
     first_text: list[float | None] = [None] * len(utterances)
     nonspeech = []
+    translations: dict[int, tuple[Translation, float]] = {}
     for item in received:
+        if isinstance(item.event, Translation):
+            translations[item.event.seg] = (item.event, item.at)
+            continue
         index = _utterance_of(item.event, utterances)
         if index is None:
             if isinstance(item.event, Final):
@@ -97,12 +107,12 @@ def score(
         if first_text[index] is None:
             first_text[index] = item.at
         if isinstance(item.event, Final):
-            finals[index].append(item)
+            finals[index].append((item.event, item.at))
 
-    hypotheses = [" ".join(f.event.text for f in matched) for matched in finals]
+    hypotheses = [" ".join(f.text for f, _ in matched) for matched in finals]
     timed = [
-        abs(matched[0].event.start_ms - u.start_ms) <= TOLERANCE_MS
-        and abs(matched[-1].event.end_ms - u.end_ms) <= TOLERANCE_MS
+        abs(matched[0][0].start_ms - u.start_ms) <= TOLERANCE_MS
+        and abs(matched[-1][0].end_ms - u.end_ms) <= TOLERANCE_MS
         for u, matched in zip(utterances, finals, strict=True)
         if matched
     ]
@@ -113,11 +123,16 @@ def score(
         "nonspeech_segments": len(nonspeech),
         "first_partial_ms": None,
         "final_ms": None,
+        "chrf": None,  # None when the engine has no translation model
+        "translation_ms": None,
+        "failed_translations": None,
         "details": [
             {"start_ms": u.start_ms, "end_ms": u.end_ms, "reference": u.text, "hypothesis": h}
             for u, h in zip(utterances, hypotheses, strict=True)
         ],
     }
+    if translations:
+        _score_translations(report, utterances, finals, translations, bool(sent))
     if sent:
         first = [
             1000 * (at - _sent_at(sent, u.start_ms))
@@ -125,10 +140,36 @@ def score(
             if at is not None
         ]
         final = [
-            1000 * (matched[-1].at - _sent_at(sent, u.end_ms))
+            1000 * (matched[-1][1] - _sent_at(sent, u.end_ms))
             for u, matched in zip(utterances, finals, strict=True)
             if matched
         ]
         report["first_partial_ms"] = percentiles(first)
         report["final_ms"] = percentiles(final)
     return report
+
+
+def _score_translations(
+    report: dict[str, Any],
+    utterances: Sequence[Utterance],
+    finals: Sequence[Sequence[tuple[Final, float]]],
+    translations: dict[int, tuple[Translation, float]],
+    realtime: bool,
+) -> None:
+    """chrF of the joined translations of each utterance, and the time from each final to
+    its translation (at real time only, as a backlog would inflate it)."""
+    hypotheses, waits = [], []
+    for matched in finals:
+        texts = []
+        for final, final_at in matched:
+            translation, at = translations.get(final.seg, (None, 0.0))
+            if translation and translation.text:
+                texts.append(translation.text)
+                waits.append(1000 * (at - final_at))
+        hypotheses.append(" ".join(texts))
+    report["chrf"] = chrf([u.vietnamese for u in utterances], hypotheses)
+    report["failed_translations"] = sum(1 for t, _ in translations.values() if t.error)
+    report["translation_ms"] = percentiles(waits) if realtime else None
+    for detail, hypothesis, u in zip(report["details"], hypotheses, utterances, strict=True):
+        detail["vietnamese"] = u.vietnamese
+        detail["translation"] = hypothesis
