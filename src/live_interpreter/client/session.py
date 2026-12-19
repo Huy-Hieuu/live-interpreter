@@ -99,7 +99,7 @@ class SessionController:
         self.sinks = sinks
         self.fast = fast
         self._engine: tuple[str, EngineInfo] | None = None
-        self._pool: EnginePool | None = None
+        self.pool: EnginePool | None = None
         # called after each frame is handed to its link, with the source and frame end
         self.on_audio: Callable[[str, int], None] = lambda source, end_ms: None
 
@@ -108,8 +108,8 @@ class SessionController:
         engine in use, then close. Without an engine, the pending audio becomes a gap."""
         for source in self.sources:
             source.stop()
-        if self._pool:
-            self._pool.stop()
+        if self.pool:
+            self.pool.stop()
 
     def _status(self, text: str) -> None:
         for sink in self.sinks:
@@ -126,7 +126,7 @@ class SessionController:
             self._status(LOG_TEXT_WARNING)
         try:
             async with EnginePool(self.config, self.config_path, self._state) as pool:
-                self._pool = pool
+                self.pool = pool
                 await pool.start()
                 async with asyncio.TaskGroup() as tasks:
                     for source in self.sources:

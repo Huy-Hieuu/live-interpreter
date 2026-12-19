@@ -8,6 +8,7 @@ import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
 from live_interpreter.client.audio import Frame
+from live_interpreter.client.endpoints import Connection, NoEngine
 from live_interpreter.client.link import Connected, EngineLink, FixedEndpoint, LinkError
 from live_interpreter.protocol import (
     Closed,
@@ -226,3 +227,100 @@ def test_unreachable_engine_is_a_link_error() -> None:
             await drain(link)
 
     asyncio.run(scenario())
+
+
+class Outage:
+    """No engine until `back` is set; then the scripted server, again after each failure."""
+
+    def __init__(self, url: str) -> None:
+        self.connection = Connection("test", url, None)
+        self.back = asyncio.Event()
+        self.failures: list[str] = []
+
+    async def current(self) -> Connection:
+        await self.back.wait()
+        return self.connection
+
+    async def failed(self, connection: Connection, reason: str) -> None:
+        self.failures.append(reason)
+
+
+@pytest.mark.parametrize(("outage_s", "gap"), [(20, None), (90, (0, 30_000))])
+def test_outage_keeps_the_last_60_seconds(outage_s: int, gap: tuple[int, int] | None) -> None:
+    async def script(ws: ServerConnection, rec: Recorder) -> None:
+        await ws.send(encode(READY))
+        await until_stop(ws, rec)
+
+    events: list[Message | Connected] = []
+
+    async def body(url: str, rec: Recorder) -> None:
+        engines = Outage(url)
+        link = EngineLink(engines, itertools.count(1).__next__)
+        draining = asyncio.create_task(drain(link))
+        for frame in frames(0, outage_s * 10):  # captured while no engine is available
+            await link.put(frame)
+        await asyncio.sleep(0.05)
+        engines.back.set()
+        link.finish()
+        events.extend(await draining)
+
+    rec = asyncio.run(with_server(script, body))
+    gaps = [(e.start_ms, e.end_ms, e.reason) for e in events if isinstance(e, Gap)]
+    kept_ms = min(outage_s * 1000, 60_000)
+    assert gaps == ([] if gap is None else [(*gap, "replay_overflow")])
+    assert [s.offset_ms for s in rec.starts] == [outage_s * 1000 - kept_ms]
+    assert len(rec.audio) == kept_ms * 32
+
+
+def test_failed_stream_replays_from_the_committed_position() -> None:
+    connections: list[int] = []
+
+    async def script(ws: ServerConnection, rec: Recorder) -> None:
+        connections.append(len(rec.audio))
+        await ws.send(encode(READY))
+        if len(connections) == 1:
+            while len(rec.audio) < 32_000:  # one second
+                rec.audio += await ws.recv()  # type: ignore[operator]
+            await ws.send(encode(Final(seg=1, start_ms=0, end_ms=450, text="a.", committed_ms=450)))
+            await ws.close()  # gone before the translation
+            return
+        await until_stop(ws, rec)
+
+    events: list[Message | Connected] = []
+    engines: list[Outage] = []
+
+    async def body(url: str, rec: Recorder) -> None:
+        engines.append(Outage(url))
+        engines[0].back.set()
+        link = EngineLink(engines[0], itertools.count(1).__next__)
+        for frame in frames(0, 10):
+            await link.put(frame)
+        link.finish()
+        events.extend(await drain(link))
+
+    rec = asyncio.run(with_server(script, body))
+    assert len(engines[0].failures) == 1
+    assert [s.offset_ms for s in rec.starts] == [0, 450]
+    # 1000 ms on the first stream, then the 550 ms after the committed position again
+    assert len(rec.audio) - connections[1] == 550 * 32
+    assert [type(e).__name__ for e in events] == ["Connected", "Final", "Translation", "Connected"]
+    assert events[2] == Translation(seg=1, error="engine_failed")
+    assert isinstance(events[3], Connected) and events[3].offset_ms == 450
+
+
+def test_stopping_without_an_engine_turns_the_pending_audio_into_a_gap() -> None:
+    class Stopped:
+        async def current(self) -> Connection:
+            raise NoEngine
+
+        async def failed(self, connection: Connection, reason: str) -> None:
+            raise AssertionError
+
+    async def scenario() -> list[Message | Connected]:
+        link = EngineLink(Stopped(), itertools.count(1).__next__)
+        for frame in frames(2000, 5):
+            await link.put(frame)
+        link.finish()
+        return await drain(link)
+
+    assert asyncio.run(scenario()) == [Gap(start_ms=2000, end_ms=2500, reason="no_engine")]
