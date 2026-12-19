@@ -41,12 +41,20 @@ def default_data_dir() -> Path:
 def defaults() -> dict[str, Any]:
     return {
         "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
-        # shortcut: `fake` is the only profile until the real adapters exist; then `mac`.
-        "endpoints": {"local": {"managed": True, "profile": "fake"}},
+        "endpoints": {"local": {"managed": True, "profile": "mac"}},
         "capture": {"source": "system", "mic": False},
         "captions": {"lines": 3, "show_original": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
-        "profiles": {"fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}}},
+        "profiles": {
+            "fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}},
+            "mac": {
+                "asr": {
+                    "adapter": "mlx-whisper",
+                    "model": "mlx-community/whisper-large-v3-turbo",
+                    "step_ms": 1000,
+                },
+            },
+        },
     }
 
 

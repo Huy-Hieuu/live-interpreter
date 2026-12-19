@@ -12,6 +12,7 @@ from live_interpreter.config import load_config
 from live_interpreter.engine.models import ModelHost
 from live_interpreter.engine.pipeline.vad import (
     FRAME,
+    PREROLL_FRAMES,
     Quiet,
     Silero,
     Speech,
@@ -25,7 +26,7 @@ from live_interpreter.protocol import SAMPLE_RATE, Final, Partial, Stats
 
 def test_quiet_advances_without_discarding_the_preroll() -> None:
     gate = VoiceActivity(lambda frame: float(frame.max()))
-    (quiet,) = gate.push(np.zeros(FRAME * 10, dtype=np.float32))
+    (quiet,) = gate.push(np.zeros(FRAME * (PREROLL_FRAMES + 5), dtype=np.float32))
     assert isinstance(quiet, Quiet) and quiet.settled == FRAME * 5
     speech = gate.push(np.ones(FRAME, dtype=np.float32))
     assert isinstance(first := speech[0], Speech)

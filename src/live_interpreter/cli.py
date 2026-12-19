@@ -29,6 +29,29 @@ def cmd_engine(args: argparse.Namespace) -> int:
     return run_engine(config, args.profile, config.engine.host, config.engine.port, args.managed)
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    from live_interpreter.engine.models import EngineError, setup_profile
+
+    config = load_config(args.config)
+    profile = config.profiles.get(args.profile)
+    if profile is None:
+        known = ", ".join(config.profiles)
+        raise UsageError(f"unknown profile {args.profile!r}; choose from {known}")
+    try:
+        setup_profile(profile)
+    except ImportError:
+        print(
+            "li: install the mac engine dependencies with uv sync --extra engine-mlx",
+            file=sys.stderr,
+        )
+        return 1
+    except (EngineError, OSError, ValueError) as exc:
+        print(f"li: setup failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"{profile.name} recognition ready: {profile.asr.describe()}")
+    return 0
+
+
 def cmd_start(args: argparse.Namespace) -> int:
     if not args.no_ui:
         raise UsageError("the caption window is not available yet; use --no-ui")
@@ -170,6 +193,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--managed", action="store_true", help="stop when standard input closes (used by li)"
     )
     engine.set_defaults(func=cmd_engine)
+
+    setup = commands.add_parser("setup", help="download the models for an engine profile")
+    setup.add_argument("--profile", required=True, help="engine profile from the configuration")
+    setup.set_defaults(func=cmd_setup)
 
     start = commands.add_parser("start", help="run one session in the foreground")
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")

@@ -13,11 +13,12 @@ from live_interpreter import __version__
 from live_interpreter.config import AdapterSpec, Profile
 from live_interpreter.protocol import EngineInfo
 
-from .pipeline.vad import Silero, silero_path
+from .pipeline.local_agreement import LocalAgreement
+from .pipeline.vad import Silero, install_silero, silero_path
 from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
-ASR_ADAPTERS = {"fake": "fake"}
+ASR_ADAPTERS = {"fake": "fake", "mlx-whisper": "asr_mlx_whisper"}
 MT_ADAPTERS = {"fake": "fake"}
 
 
@@ -33,6 +34,14 @@ def _adapter_module(registry: dict[str, str], spec: AdapterSpec, kind: str) -> M
     return importlib.import_module(f"{__package__}.adapters.{module}")
 
 
+def setup_profile(profile: Profile) -> None:
+    asr = profile.asr
+    adapter = _adapter_module(ASR_ADAPTERS, asr, "recognition")
+    if asr.adapter != "fake":
+        install_silero()
+        adapter.install(asr.options)
+
+
 class ModelHost:
     def __init__(self, profile: Profile) -> None:
         self.profile = profile
@@ -46,11 +55,18 @@ class ModelHost:
 
     async def load(self) -> None:
         """Load the models; slow, so it runs in a thread while the health check says `loading`."""
-        self.asr_model = await asyncio.to_thread(
-            self._asr_module.load_transcriber, self.profile.asr.options
-        )
-        if self.profile.asr.adapter != "fake":
-            self.vad_model = await asyncio.to_thread(Silero, silero_path())
+        asr = self.profile.asr
+        if asr.adapter == "fake":
+            self.asr_model = await self.run_asr(
+                lambda: self._asr_module.load_transcriber(asr.options)
+            )
+        else:
+            step = asr.options.get("step_ms", 1000)
+            if type(step) is not int or not 1 <= step <= 2500:
+                raise EngineError("recognition step_ms must be an integer between 1 and 2500")
+            self.vad_model = await self.run_asr(lambda: Silero(silero_path()))
+            decoder = await self.run_asr(lambda: self._asr_module.load_decoder(asr.options))
+            self.asr_model = LocalAgreement(decoder, step)
         if self._mt_module and self.profile.mt:
             self.translator = await asyncio.to_thread(
                 self._mt_module.load_translator, self.profile.mt.options

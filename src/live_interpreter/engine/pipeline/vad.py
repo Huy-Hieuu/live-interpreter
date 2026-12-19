@@ -19,7 +19,7 @@ from live_interpreter.protocol import SAMPLE_RATE
 
 FRAME = 512  # Silero's frame size at 16 kHz (32 ms)
 PAUSE = SAMPLE_RATE * 600 // 1000
-PREROLL_FRAMES = 5  # Keep the onset while Silero's probability rises.
+PREROLL_FRAMES = 16  # Keep about 0.5 s of onset while Silero's probability rises.
 MODEL_FILE = "silero-v5.1.2.onnx"
 MODEL_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
 MODEL_URL = (

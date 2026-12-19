@@ -1,16 +1,18 @@
 """Partial, final, translation and stats events of one stream.
 
-Audio is synthetic: a tone is speech, zeros are silence.
+Speech uses synthetic tones for the fake engine or public samples for real models.
 Assertions hold for any engine that honours the contract, not only the fake profile.
 """
 
 import asyncio
 
-from support import StreamResult, run_stream, silence, tone
+from support import StreamResult, duration_ms, run_stream, sentences, silence, speech
 
 from live_interpreter.protocol import Closed, Final, Partial, Stats, Translation
 
-SENTENCES = (tone(3.2) + silence(0.8)) * 3  # 12 s
+SENTENCE = speech()
+SENTENCES, _ = sentences(3)
+TIME_TOLERANCE_MS = 500
 
 
 def stream(url: str, token: str | None, pcm: bytes, **kwargs: object) -> StreamResult:
@@ -62,21 +64,21 @@ def test_no_translation_when_not_asked(url_token: tuple[str, str | None]) -> Non
 
 
 def test_timestamps_use_the_offset(url_token: tuple[str, str | None]) -> None:
-    result = stream(*url_token, silence(5) + tone(3.2) + silence(1), offset_ms=600_000)
-    first = result.of(Final)[0]
-    assert abs(first.start_ms - 605_000) <= 300
-    assert abs(first.end_ms - 608_200) <= 300
+    result = stream(*url_token, silence(5) + SENTENCE + silence(1), offset_ms=600_000)
+    finals = result.of(Final)
+    assert abs(finals[0].start_ms - 605_000) <= TIME_TOLERANCE_MS
+    assert abs(finals[-1].end_ms - (605_000 + duration_ms(SENTENCE))) <= TIME_TOLERANCE_MS
 
 
 def test_faster_than_real_time_input_keeps_audio_time(url_token: tuple[str, str | None]) -> None:
-    pcm = (tone(3.2) + silence(0.8)) * 15  # 60 s, sent in a fraction of that
-    result = stream(*url_token, pcm, chunk_ms=500)
+    pcm, times = sentences(15)  # sent in a fraction of its duration
+    result = stream(*url_token, pcm, chunk_ms=500, timeout=120)
     finals = result.of(Final)
-    assert result.stop_at - result.times[0] < 30
-    assert finals[0].start_ms <= 300
-    assert abs(finals[-1].end_ms - 59_200) <= 300
+    assert result.sent_at - result.times[0] < duration_ms(pcm) / 2000
+    assert finals[0].start_ms <= TIME_TOLERANCE_MS
+    assert abs(finals[-1].end_ms - times[-1][1]) <= TIME_TOLERANCE_MS
     final_stats = result.of(Stats)[-1]
-    assert final_stats.received_ms == 60_000
+    assert final_stats.received_ms == duration_ms(pcm)
 
 
 def test_committed_position_never_decreases_and_follows_finals(
@@ -88,7 +90,7 @@ def test_committed_position_never_decreases_and_follows_finals(
     for final in result.of(Final):
         assert final.committed_ms >= final.end_ms
     # after 30 s of silence everything is committed
-    assert result.of(Stats)[-1].committed_ms >= 12_000 + 29_000
+    assert result.of(Stats)[-1].committed_ms >= duration_ms(SENTENCES) + 29_000
 
 
 def test_a_final_does_not_commit_audio_from_a_later_final(
@@ -104,7 +106,7 @@ def test_stats_every_5_seconds_during_silence(url_token: tuple[str, str | None])
     stats_times = [t for e, t in zip(result.events, result.times, strict=True) if type(e) is Stats]
     assert len(stats_times) >= 2
     intervals = [b - a for a, b in zip(stats_times, stats_times[1:], strict=False)]
-    assert stats_times[0] - (result.stop_at - 11) <= 5.5
+    assert stats_times[0] - (result.sent_at - 11) <= 5.5
     assert all(i <= 5.5 for i in intervals)
     # the committed position advances through the silence while the stream is live
     live = result.of(Stats)[:-1]
@@ -112,7 +114,7 @@ def test_stats_every_5_seconds_during_silence(url_token: tuple[str, str | None])
 
 
 def test_stop_in_the_middle_of_a_sentence(url_token: tuple[str, str | None]) -> None:
-    result = stream(*url_token, tone(2.0))  # five words, no sentence end
+    result = stream(*url_token, SENTENCE[: 2 * 16_000 * 2])  # no sentence end
     final = result.of(Final)[-1]
     translation = result.of(Translation)[-1]
     closed = result.events[-1]
@@ -123,7 +125,7 @@ def test_stop_in_the_middle_of_a_sentence(url_token: tuple[str, str | None]) -> 
 
 
 def test_equal_finals_for_20_ms_and_500_ms_chunks(url_token: tuple[str, str | None]) -> None:
-    pcm = SENTENCES + tone(1.5)
+    pcm = SENTENCES + speech(3)[: 3 * 16_000]
     small = [(f.start_ms, f.end_ms, f.text) for f in stream(*url_token, pcm, chunk_ms=20).of(Final)]
     large = [
         (f.start_ms, f.end_ms, f.text) for f in stream(*url_token, pcm, chunk_ms=500).of(Final)

@@ -14,6 +14,7 @@ from support import (
     run_stream,
     running_engine,
     silence,
+    speech,
     start_message,
     tone,
 )
@@ -44,7 +45,7 @@ def words_of(finals: list[Final]) -> set[str]:
 
 def test_concurrent_streams_are_isolated(url_token: tuple[str, str | None]) -> None:
     url, token = url_token
-    quiet, loud = tone(3.2, amplitude=0.3) + silence(0.8), tone(3.2, amplitude=0.9) + silence(0.8)
+    quiet, loud = speech(0) + silence(0.8), speech(1) + silence(0.8)
 
     async def both() -> tuple[list[Final], list[Final]]:
         a, b = await asyncio.gather(

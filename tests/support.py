@@ -31,6 +31,7 @@ from live_interpreter.protocol import (
     Message,
     Ready,
     Start,
+    Stats,
     Stop,
     decode,
     encode,
@@ -38,6 +39,9 @@ from live_interpreter.protocol import (
 
 RATE = 16000
 EXTERNAL_ENGINE_URL = os.environ.get("LI_ENGINE_URL")
+CONTRACT_SAMPLES = os.environ.get("LI_CONTRACT_SAMPLES")
+# Real models process slower than tests send; wait for the backlog so stop measures only stop.
+DRAIN = CONTRACT_SAMPLES is not None
 own_engine_only = pytest.mark.skipif(
     EXTERNAL_ENGINE_URL is not None, reason="needs an engine started by the test"
 )
@@ -51,6 +55,38 @@ def tone(seconds: float, amplitude: float = 0.5, freq: float = 440.0) -> bytes:
 
 def silence(seconds: float) -> bytes:
     return bytes(2 * round(seconds * RATE))
+
+
+def speech(index: int = 0) -> bytes:
+    """One sentence without surrounding silence: a tone for fake models, else public speech."""
+    if CONTRACT_SAMPLES is None:
+        return tone(3.2, amplitude=(0.5, 0.9)[index % 2])
+    import soundfile as sf
+
+    from live_interpreter.eval.datasets import load_samples
+
+    samples = sorted(load_samples(Path(CONTRACT_SAMPLES)), key=lambda s: s.audio.stat().st_size)
+    audio, rate = sf.read(samples[index % len(samples)].audio, dtype="float32")
+    assert rate == RATE and audio.ndim == 1
+    audio *= 0.5 / np.abs(audio).max()  # FLEURS clips peak near -50 dBFS
+    voiced = np.flatnonzero(np.abs(audio) > 0.05)
+    return (audio[voiced[0] : voiced[-1] + 1] * 32767).astype("<i2").tobytes()
+
+
+def duration_ms(pcm: bytes) -> int:
+    return len(pcm) * 1000 // (2 * RATE)
+
+
+def sentences(count: int, pause_s: float = 0.8) -> tuple[bytes, list[tuple[int, int]]]:
+    """Different sentences, each followed by a pause, and their known speech times."""
+    pcm = b""
+    times = []
+    for index in range(count):
+        sentence = speech(index)
+        start = duration_ms(pcm)
+        times.append((start, start + duration_ms(sentence)))
+        pcm += sentence + silence(pause_s)
+    return pcm, times
 
 
 def write_wav(path: Path, pcm: bytes) -> Path:
@@ -108,7 +144,10 @@ class EngineProcess:
 
 def write_config(tmp_path: Path, text: str = "") -> Path:
     path = tmp_path / "config.toml"
-    path.write_text(f'[client]\ndata_dir = "{tmp_path / "data"}"\n{text}')
+    path.write_text(
+        f'[client]\ndata_dir = "{tmp_path / "data"}"\n'
+        f'[endpoints.local]\nmanaged = true\nprofile = "fake"\n{text}'
+    )
     return path
 
 
@@ -166,6 +205,7 @@ def open_stream(url: str, token: str | None = None) -> connect:
 class StreamResult:
     events: list[Message]
     times: list[float]  # arrival time of each event, time.monotonic()
+    sent_at: float  # after the last audio chunk
     stop_at: float
 
     def of[T](self, kind: type[T]) -> list[T]:
@@ -184,6 +224,8 @@ async def run_stream(
     """Start a stream, send the audio (as fast as possible unless realtime), stop, read all."""
     events: list[Message] = []
     times: list[float] = []
+    drained = asyncio.Event()
+    end_ms = start.get("offset_ms", 0) + duration_ms(pcm)
     async with open_stream(url, token) as ws:
         await ws.send(start_message(**start))
         ready = decode(await ws.recv())
@@ -195,6 +237,8 @@ async def run_stream(
                 if msg is not None:
                     events.append(msg)
                     times.append(time.monotonic())
+                    if isinstance(msg, Stats) and msg.received_ms == end_ms and not msg.lag_ms:
+                        drained.set()
                     if isinstance(msg, Closed):
                         return
 
@@ -205,10 +249,13 @@ async def run_stream(
                 if realtime:
                     await asyncio.sleep(max(0.0, began + i * chunk_ms / 1000 - time.monotonic()))
                 await ws.send(chunk)
+            sent_at = time.monotonic()
+            if DRAIN:
+                await drained.wait()
             stop_at = time.monotonic()
             await ws.send(encode(Stop()))
             await reader
-    return StreamResult(events, times, stop_at)
+    return StreamResult(events, times, sent_at, stop_at)
 
 
 async def read_until_closed(ws: ClientConnection, timeout: float = 30) -> list[Message]:

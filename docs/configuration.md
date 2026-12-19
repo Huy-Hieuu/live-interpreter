@@ -76,7 +76,7 @@ An endpoint is either a running engine at a URL or a local engine that the clien
 | `token_env` | string | Environment variable that holds the engine's token. |
 
 Give either `url` or `managed = true`.
-The built-in endpoint `local` is managed and uses the `fake` profile until the real models are implemented.
+The built-in endpoint `local` is managed and uses the `mac` profile.
 
 ### `[capture]`
 
@@ -108,6 +108,8 @@ A profile names the models of an engine.
 `asr` (speech recognition) is required and `mt` (translation) is optional.
 Each is a table with an `adapter` name; the other keys are options of that adapter.
 
+On Apple Silicon, install dependencies with `uv sync --extra client --extra engine-mlx` and run `uv run li setup --profile mac` to download Whisper and Silero.
+The engine reads those models from the user cache and does not download them during a session.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
 
 ## Secrets
