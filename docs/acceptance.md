@@ -1,0 +1,71 @@
+# Manual acceptance checklist
+
+This checklist covers what automated tests cannot: real capture, real meeting applications, the caption window on a real screen, and a real failover.
+Run it on the Mac with the models installed (see [user-guide.md](user-guide.md)) and, for the failover items, with the GPU server set up (see [setup-gpu.md](setup-gpu.md)).
+
+Use public material only: a public video, and test calls with yourself or with someone who agreed to it.
+Never copy text from a private session into the results.
+Copy the filled-in checklist into the pull request description, and open an issue for every failed item.
+
+## Before you start
+
+- [ ] `uv run li doctor` passes every check.
+- [ ] `uv run pytest` passes.
+- [ ] Headphones are connected for the items that use the microphone.
+
+## Capture
+
+- [ ] System source: play a public English video in a browser and run `uv run li start`.
+  Vietnamese captions appear in the window while the video plays.
+- [ ] Application source: run `uv run li apps`, then `uv run li start --source app:<the browser's name>` with the same video.
+  Captions appear; a sound from another application (for example a notification) does not appear in the captions.
+- [ ] Stop with Ctrl-C, then `uv run li open`: the transcript has the English text, the Vietnamese text and no gaps except where the video was paused.
+
+## Meeting applications
+
+For each application, start a test call, turn on the microphone in `li`, and speak a few sentences while the other side speaks too.
+
+| Item | Zoom | Google Meet | Microsoft Teams |
+| --- | --- | --- | --- |
+| The other side's speech is captioned | [ ] | [ ] | [ ] |
+| Your own speech is captioned, as source `mic` in the transcript | [ ] | [ ] | [ ] |
+| With headphones, the other side's speech does not appear twice | [ ] | [ ] | [ ] |
+| The meeting audio sounds normal to both sides | [ ] | [ ] | [ ] |
+
+Use `uv run li start --mic`, or switch on the microphone in the menu bar app (`uv run li app`).
+
+## Caption window
+
+- [ ] The window stays above a browser in full-screen mode and above a meeting application in full-screen mode.
+- [ ] The window can be moved and resized; it opens at the same place and size next time.
+- [ ] The font size and opacity settings from its context menu apply at once and are kept.
+- [ ] The status line reads `live on <endpoint>` while captions run.
+- [ ] Take one screenshot above a full-screen application, showing a public video only, and attach it to the pull request.
+
+## Menu bar app
+
+- [ ] `uv run li app` shows the menu bar item and no Dock icon.
+- [ ] Start and Stop from the menu work; the new session appears under Recent sessions and opens from there.
+- [ ] Changing the source and the microphone in the menu applies to the next session.
+
+## Failover
+
+Configure `endpoints = ["gpu", "local"]` with the GPU engine behind the SSH tunnel.
+
+- [ ] A session starts on the GPU engine: the status reads `live on gpu`.
+- [ ] Close the tunnel (Ctrl-C in its terminal) in the middle of a sentence.
+  Within 10 seconds the status reads `reconnecting`, then `live on local (fallback)`.
+- [ ] The sentence that was being spoken appears in the transcript once, and no sentence appears twice.
+- [ ] Open the tunnel again: the session stays on `local` until it ends.
+- [ ] The next session starts on `gpu` again.
+- [ ] With both endpoints down (tunnel closed and `endpoints = ["gpu"]`), the status reads that captions are interrupted, and the session continues once the tunnel is back.
+
+## Measurements
+
+These need the reference hardware and real models; see [evaluation.md](evaluation.md) for what each one checks.
+
+- [ ] Latency through the complete client, for `mac` and for `gpu`: `uv run li eval run --client`, then `uv run li eval check` on the report.
+- [ ] Soak, 3 hours, for `mac` and for `gpu`: `uv run python scripts/soak.py --minutes 180`.
+- [ ] Privacy with the default configuration: `uv run python scripts/check_privacy.py session --file <a public sample>` reports only loopback destinations and no audio file.
+- [ ] Privacy with the GPU endpoint: the same command with `--config <the GPU configuration>`, then `uv run python scripts/check_privacy.py find-audio --since <the printed time>` on the GPU server.
+- [ ] Privacy offline: turn off Wi-Fi and Ethernet and run the default-configuration command again; the session completes.
