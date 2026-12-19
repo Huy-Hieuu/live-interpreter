@@ -1,10 +1,17 @@
+import sys
 from pathlib import Path
 
 import pytest
-from support import LLMStub, free_port
+from support import LLMStub, fake_helper, free_port
 
 from live_interpreter.cli import main
 from live_interpreter.engine.adapters.mt_openai import START_HINT
+
+
+@pytest.fixture(autouse=True)
+def capture_allowed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A capture helper with every permission, so only the tested problem fails."""
+    monkeypatch.setenv("LI_AUDIOTAP", str(fake_helper(tmp_path)))
 
 
 def config(tmp_path: Path, url: str, model: str = "stub", asr: str = "fake") -> Path:
@@ -55,6 +62,49 @@ def test_voice_activity_model_missing(
     assert code == 1
     assert "FAIL  voice activity model Silero: not downloaded" in out
     assert "fix: run li setup --profile llm" in out
+
+
+def mac(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mic: bool) -> Path:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f'[client]\ndata_dir = "{tmp_path / "data"}"\n'
+        f"[capture]\nmic = {str(mic).lower()}\n"
+        '[endpoints.remote]\nurl = "ws://127.0.0.1:9"\n'
+    )
+    return path
+
+
+def test_missing_permissions_name_the_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    helper = fake_helper(tmp_path, system="denied", mic="denied")
+    monkeypatch.setenv("LI_AUDIOTAP", str(helper))
+    monkeypatch.setenv("TERM_PROGRAM", "iTerm.app")
+    _, out = doctor(mac(tmp_path, monkeypatch, mic=True), capsys)
+    assert f"ok    capture helper {helper}" in out
+    assert "FAIL  system audio recording: is not allowed" in out
+    assert "fix: allow iTerm in System Settings > Privacy & Security > Screen & System" in out
+    assert "FAIL  microphone: is not allowed" in out
+    assert "fix: allow iTerm in System Settings > Privacy & Security > Microphone" in out
+
+
+def test_microphone_is_checked_only_when_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LI_AUDIOTAP", str(fake_helper(tmp_path, system="not-determined")))
+    _, out = doctor(mac(tmp_path, monkeypatch, mic=False), capsys)
+    assert "ok    system audio recording: not-determined, macOS asks at the first li start" in out
+    assert "  microphone" not in out
+
+
+def test_missing_helper_says_how_to_build_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LI_AUDIOTAP", str(tmp_path / "missing"))
+    _, out = doctor(mac(tmp_path, monkeypatch, mic=False), capsys)
+    assert "FAIL  capture helper" in out
+    assert "fix: build it with native/audiotap/build.sh" in out
 
 
 def test_remote_endpoint_down(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

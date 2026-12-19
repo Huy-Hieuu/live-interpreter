@@ -71,6 +71,11 @@ def running_apps(helper: Path) -> list[tuple[str, str]]:
     return [(bundle, name) for bundle, _, name in (line.partition("\t") for line in lines)]
 
 
+def permissions(helper: Path) -> dict[str, str]:
+    """`system-audio` and `microphone`: granted, denied, not-determined or unknown."""
+    return dict(line.split(" ", 1) for line in _run(helper, "--check") if " " in line)
+
+
 def resolve_app(helper: Path, name: str) -> tuple[str, str]:
     """The running application a user means, by name or bundle identifier."""
     apps = running_apps(helper)

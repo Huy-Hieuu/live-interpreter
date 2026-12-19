@@ -55,9 +55,10 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    from live_interpreter.doctor import endpoint_findings, report
+    from live_interpreter.doctor import capture_findings, endpoint_findings, report
 
-    return report(endpoint_findings(load_config(args.config)))
+    config = load_config(args.config)
+    return report(endpoint_findings(config) + capture_findings(config))
 
 
 def cmd_start(args: argparse.Namespace) -> int:

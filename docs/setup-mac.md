@@ -79,6 +79,27 @@ uv run li start --file "$(ls eval/cache/fleurs/*.wav | head -1)" --no-ui
 The terminal shows the English text and its Vietnamese translation, segment by segment.
 To confirm that nothing needs the internet, switch Wi-Fi off and run the same command again.
 
+## 6. Run a live session
+
+Live capture needs macOS 14.2 or newer and the capture helper, built once with the Swift toolchain of Xcode or the Command Line Tools:
+
+```bash
+native/audiotap/build.sh
+uv run li start --no-ui
+```
+
+The session interprets everything the Mac plays.
+To interpret one application only, list the running applications and pick one by name:
+
+```bash
+uv run li apps
+uv run li start --no-ui --source "app:Google Chrome"
+```
+
+Add `--mic` to interpret your own voice as well, as the source `mic`.
+The first live session asks for permissions; see [permissions.md](permissions.md).
+Stop the session with Ctrl-C.
+
 ## Using another translation model
 
 The translation model is configuration.

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 
+from live_interpreter.client.audio import AudioError
+from live_interpreter.client.audio.tap import BUILD_HINT, find_helper, permission_help, permissions
 from live_interpreter.client.endpoints import health
 from live_interpreter.config import Config
 from live_interpreter.engine.models import Finding, check_profile
@@ -34,6 +37,32 @@ def endpoint_findings(config: Config) -> list[Finding]:
         if endpoint.profile not in checked:
             checked.add(endpoint.profile)
             findings += check_profile(config.profiles[endpoint.profile])
+    return findings
+
+
+def capture_findings(config: Config) -> list[Finding]:
+    """The capture helper and the permissions a live session needs."""
+    if sys.platform != "darwin":
+        return [Finding("live capture: not checked, it needs macOS")]
+    helper = find_helper()
+    if helper is None:
+        return [Finding("capture helper audiotap", "is missing", BUILD_HINT)]
+    try:
+        states = permissions(helper)
+    except AudioError as exc:
+        return [Finding(f"capture helper {helper}", str(exc), BUILD_HINT)]
+    findings = [Finding(f"capture helper {helper}")]
+    wanted = {"system-audio": "system audio recording"}
+    if config.mic:
+        wanted["microphone"] = "microphone"
+    for permission, item in wanted.items():
+        state = states.get(permission, "unknown")
+        if state == "denied":
+            findings.append(Finding(item, "is not allowed", permission_help(permission)))
+        elif state == "granted":
+            findings.append(Finding(f"{item}: allowed"))
+        else:  # macOS asks on the first capture
+            findings.append(Finding(f"{item}: {state}, macOS asks at the first li start"))
     return findings
 
 

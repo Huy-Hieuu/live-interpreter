@@ -86,6 +86,10 @@ The built-in endpoint `local` is managed and uses the `mac` profile.
 | `source` | string | `"system"` | Playback source: `"system"` for all system audio, or `"app:<name>"` for one application. |
 | `mic` | boolean | `false` | Whether to capture the microphone as a second source. |
 
+`li start --source` and `li start --mic` override these keys for one session.
+An application name matches the name or the bundle identifier that `li apps` shows, ignoring case; a unique part of the name also works.
+The capture helper is found through the `LI_AUDIOTAP` environment variable, then `audiotap` on the `PATH`, then the build output in `native/audiotap/.build/release`.
+
 ### `[captions]`
 
 | Key | Type | Default | Meaning |
