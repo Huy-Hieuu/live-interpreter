@@ -38,6 +38,7 @@ mic = false
 [captions]
 lines = 3
 show_original = false
+show_mic = false
 
 [engine]
 host = "127.0.0.1"
@@ -95,7 +96,8 @@ The capture helper is found through the `LI_AUDIOTAP` environment variable, then
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `lines` | integer | `3` | Number of caption lines, 1 to 10. |
-| `show_original` | boolean | `false` | Whether to show the English original under the translation. |
+| `show_original` | boolean | `false` | Whether to show the English original and the live partial text with the translation. |
+| `show_mic` | boolean | `false` | Whether to show captions of the microphone as well; the transcript always keeps them. |
 
 ### `[engine]`
 

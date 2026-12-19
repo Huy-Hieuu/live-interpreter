@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -22,6 +23,27 @@ class SessionError(Exception):
     """The session cannot continue; the message says why."""
 
 
+@dataclass(frozen=True)
+class Status:
+    """What the session is doing, for the status display."""
+
+    state: str  # starting, live, reconnecting, interrupted, stopped or error
+    endpoint: str | None = None  # the engine endpoint in use, or the one that was lost
+    fallback: bool = False  # live on an endpoint other than the preferred one
+    detail: str | None = None  # the reason of an error
+
+    def describe(self) -> str:
+        if self.state == "live":
+            return f"live on {self.endpoint}" + (" (fallback)" if self.fallback else "")
+        if self.state == "reconnecting":
+            return f"reconnecting: engine {self.endpoint} lost"
+        if self.state == "interrupted":
+            return "captions interrupted: no engine available, retrying"
+        if self.state == "error":
+            return f"stopped by an error: {self.detail}"
+        return self.state
+
+
 class SessionSink(Protocol):
     def on_engine(self, from_ms: int, endpoint: str, info: EngineInfo) -> None:
         """An engine starts to be used at `from_ms` on the session timeline."""
@@ -31,7 +53,11 @@ class SessionSink(Protocol):
         """An engine event with its session segment identifier, or a gap."""
         ...
 
-    def on_status(self, text: str) -> None: ...
+    def on_status(self, text: str) -> None:
+        """A notice for the user, such as a capture warning."""
+        ...
+
+    def on_state(self, status: Status) -> None: ...
 
 
 class TranscriptRecorder:
@@ -56,6 +82,9 @@ class TranscriptRecorder:
     def on_status(self, text: str) -> None:
         pass
 
+    def on_state(self, status: Status) -> None:
+        pass
+
 
 class SessionController:
     def __init__(
@@ -78,16 +107,17 @@ class SessionController:
         for source in self.sources:
             source.stop()
 
-    def _status(self, text: str) -> None:
+    def _state(self, status: Status) -> None:
         for sink in self.sinks:
-            sink.on_status(text)
+            sink.on_state(status)
 
     async def run(self) -> None:
         next_id = itertools.count(1).__next__  # segment identifiers across all sources
+        self._state(Status("starting"))
         try:
             async with open_endpoint(self.config, self.config_path) as connection:
                 name = connection.endpoint.name
-                self._status(f"using engine {name}")
+                self._state(Status("live", name))
                 async with asyncio.TaskGroup() as tasks:
                     for source in self.sources:
                         link = EngineLink(connection.url, connection.token, next_id, fast=self.fast)
@@ -95,7 +125,10 @@ class SessionController:
                         tasks.create_task(link.run())
                         tasks.create_task(self._forward(source.name, name, link))
         except* (EndpointError, LinkError, AudioError, OSError) as group:
-            raise SessionError(str(group.exceptions[0])) from None
+            message = str(group.exceptions[0])
+            self._state(Status("error", detail=message))
+            raise SessionError(message) from None
+        self._state(Status("stopped"))
 
     async def _pump(self, source: AudioSource, link: EngineLink) -> None:
         try:

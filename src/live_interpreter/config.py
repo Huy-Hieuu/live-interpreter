@@ -43,7 +43,7 @@ def defaults() -> dict[str, Any]:
         "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
         "endpoints": {"local": {"managed": True, "profile": "mac"}},
         "capture": {"source": "system", "mic": False},
-        "captions": {"lines": 3, "show_original": False},
+        "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
         "profiles": {
             "fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}},
@@ -112,6 +112,7 @@ class Config:
     mic: bool
     caption_lines: int
     show_original: bool
+    show_mic: bool
     engine: EngineConfig
     data_dir: Path
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
@@ -122,7 +123,7 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "client": {"endpoints": list, "data_dir": str},
     "endpoints": None,
     "capture": {"source": str, "mic": bool},
-    "captions": {"lines": int, "show_original": bool},
+    "captions": {"lines": int, "show_original": bool, "show_mic": bool},
     "engine": {"host": str, "port": int, "token_env": str},
     "profiles": None,
 }
@@ -262,6 +263,7 @@ def build(raw: dict[str, Any], path: str) -> Config:
         mic=raw["capture"]["mic"],
         caption_lines=lines,
         show_original=raw["captions"]["show_original"],
+        show_mic=raw["captions"]["show_mic"],
         engine=EngineConfig(engine["host"], port, engine.get("token_env") or None),
         data_dir=Path(raw["client"]["data_dir"]).expanduser(),
         raw=raw,

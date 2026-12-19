@@ -18,7 +18,7 @@ from .audio.file import FileSource
 from .audio.mic import MicSource
 from .audio.source import SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
-from .session import SessionController, SessionError, TranscriptRecorder
+from .session import SessionController, SessionError, Status, TranscriptRecorder
 from .transcript import history
 from .transcript.journal import SessionWriter
 from .transcript.model import SessionInfo, clock, default_title, new_session_id
@@ -52,6 +52,10 @@ class ConsolePrinter:
 
     def on_status(self, text: str) -> None:
         print(f"li: {text}", file=self.err, flush=True)
+
+    def on_state(self, status: Status) -> None:
+        if status.state != "starting":
+            self.on_status(status.describe())
 
 
 def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSource]:
@@ -110,8 +114,7 @@ def run_headless(
     status = 0
     try:
         asyncio.run(main())
-    except SessionError as exc:
-        printer.on_status(str(exc))
+    except SessionError:  # the printer has shown the reason
         status = 1
     # Whatever happened, keep what was received.
     directory = writer.finish(datetime.now().astimezone())

@@ -49,7 +49,7 @@ def test_headless_fast_run_prints_captions(tmp_path: Path) -> None:
     ]
     assert lines[0].startswith("partial #1 [file 00:00:00] n1")
     assert lines.index(finals[0]) < lines.index(translations[0])
-    assert "li: using engine local" in result.stderr
+    assert "li: live on local\n" in result.stderr
     assert managed_engines(config) == []
 
 
