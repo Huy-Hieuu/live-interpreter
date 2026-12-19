@@ -18,7 +18,8 @@ def write(tmp_path: Path, text: str) -> Path:
 def test_defaults_without_a_file(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
     assert [e.name for e in config.endpoints] == ["local"]
-    assert config.endpoints[0].managed and config.endpoints[0].profile == "fake"
+    assert config.endpoints[0].managed and config.endpoints[0].profile == "mac"
+    assert config.profiles["mac"].asr.adapter == "mlx-whisper"
     assert (config.source, config.mic, config.caption_lines, config.show_original) == (
         "system",
         False,
@@ -81,7 +82,7 @@ def test_named_tables_replace_and_extend_defaults(tmp_path: Path) -> None:
         ("[client]\nendpoints = []\n", "at least one endpoint"),
         ('[endpoints.gpu]\nurl = "http://x"\n', "must start with ws://"),
         ("[endpoints.gpu]\nmanaged = false\n", "give either url or managed = true"),
-        ('[endpoints.local]\nmanaged = true\nprofile = "mac"\n', "must name a profile"),
+        ('[endpoints.local]\nmanaged = true\nprofile = "unknown"\n', "must name a profile"),
         ("[profiles.p]\nmt = { adapter = 'fake' }\n", "profiles.p.asr is missing"),
         ("[profiles.p]\nasr = { model = 'x' }\n", "profiles.p.asr.adapter must be"),
         ("[engine]\nport = 70000\n", "between 0 and 65535"),

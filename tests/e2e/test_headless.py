@@ -69,7 +69,8 @@ def test_unsupported_start_options_are_explained(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     no_ui = li(config, "start", "--file", "x.wav")
     assert no_ui.returncode == 2 and "--no-ui" in no_ui.stderr
-    no_file = li(config, "start", "--no-ui")
-    assert no_file.returncode == 2 and "--file" in no_file.stderr
+    no_helper = li(config, "start", "--no-ui")
+    expected = "native/audiotap/build.sh" if sys.platform == "darwin" else "macOS"
+    assert no_helper.returncode == 2 and expected in no_helper.stderr
     missing = li(config, "start", "--no-ui", "--file", str(tmp_path / "missing.wav"))
     assert missing.returncode == 2 and "missing.wav" in missing.stderr

@@ -10,6 +10,7 @@ import asyncio
 import statistics
 import time
 from collections import deque
+from collections.abc import Sequence
 from typing import NoReturn
 
 import numpy as np
@@ -40,11 +41,15 @@ from .log import log
 from .models import ModelHost
 from .pipeline.segmenter import Segmenter, join
 from .pipeline.translation import TranslationQueue
-from .ports import Hypothesis, Word
+from .pipeline.vad import Activity, Speech
+from .ports import FloatAudio, Hypothesis, Word
 
 LANGUAGE_PAIRS = {("en", "vi")}
 SAMPLES_PER_MS = SAMPLE_RATE // 1000
 STATS_INTERVAL_S = 5.0
+PARTIAL_LAG_MS = 500
+LAGGED_PARTIAL_INTERVAL_S = 1.0
+LOAD_WINDOW_SAMPLES = 5 * SAMPLE_RATE
 STOP_BUDGET_S = 8.0  # the spec allows 10 s from stop to closed
 MAX_INPUT_SAMPLES = 120 * SAMPLE_RATE  # beyond this the oldest input is dropped, with a gap
 SUMMARY_SAMPLES = 4096  # recent call times kept for the summary percentiles
@@ -81,17 +86,23 @@ class Stream:
         self.stop_deadline: float | None = None
         self.odd_byte = b""
         self.received = 0  # samples received
-        self.processed = 0  # samples given to the transcriber
+        self.processed = 0  # input samples consumed
         self.utterance_start = 0  # sample where the transcriber's current utterance began
+        self.vad = host.vad_model.new_stream() if host.vad_model else None
+        self._speaking = False
         self.offset_ms = 0
         self.committed_ms = 0
         self.seg = 0  # number of the last final segment
         self.last_partial: tuple[int, str] | None = None
+        self.last_partial_at = 0.0
         self.segmenter = Segmenter()
         self.asr_times: list[float] = []  # since the last stats event
         self.mt_times: list[float] = []
         self.asr_recent: deque[float] = deque(maxlen=SUMMARY_SAMPLES)  # for the summary
         self.asr_total = 0.0
+        self.recent_load: deque[tuple[float, int]] = deque()
+        self.recent_load_s = 0.0
+        self.recent_load_samples = 0
         self.speech_ms = 0
         self.gaps = 0
         self.translations: TranslationQueue | None = None
@@ -154,7 +165,7 @@ class Stream:
         self.offset_ms = self.committed_ms = start.offset_ms
         self.transcriber = self.host.new_transcriber()
         self.translations = (
-            TranslationQueue(self.host.translator, self.send, self.mt_times)
+            TranslationQueue(self.host.translation, self.send, self.mt_times)
             if start.translate
             else None
         )
@@ -246,21 +257,58 @@ class Stream:
             if position != self.processed:
                 await self._gap(position, "overload")
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
-            started = time.perf_counter()
-            hypothesis = await self.host.run_asr(lambda a=audio: self._push_poll(a))
-            elapsed = time.perf_counter() - started
-            self.asr_times.append(elapsed)
-            self.asr_recent.append(elapsed)
-            self.asr_total += elapsed
+            if vad := self.vad:
+                activity = await self.host.run_asr(lambda a=audio, v=vad: v.push(a))
+                await self._apply_activity(activity)
+            else:
+                await self._recognise(audio)
             self.processed = position + len(audio)
-            await self._apply(hypothesis)
             if self.stop_deadline and time.monotonic() > self.stop_deadline:
                 return True
+
+    async def _recognise(self, audio: FloatAudio) -> None:
+        started = time.perf_counter()
+        hypothesis = await self.host.run_asr(lambda: self._push_poll(audio))
+        elapsed = time.perf_counter() - started
+        self.asr_times.append(elapsed)
+        self.asr_recent.append(elapsed)
+        self.asr_total += elapsed
+        self.recent_load.append((elapsed, len(audio)))
+        self.recent_load_s += elapsed
+        self.recent_load_samples += len(audio)
+        while self.recent_load_samples > LOAD_WINDOW_SAMPLES:
+            old_s, old_samples = self.recent_load.popleft()
+            self.recent_load_s -= old_s
+            self.recent_load_samples -= old_samples
+        await self._apply(hypothesis)
+
+    async def _apply_activity(self, events: list[Activity]) -> None:
+        for event in events:
+            if isinstance(event, Speech):
+                if not self._speaking:
+                    self.utterance_start = event.start
+                    self._speaking = True
+                await self._recognise(event.audio)
+            else:
+                if event.pause:
+                    await self._end_utterance()
+                    self._speaking = False
+                self.committed_ms = max(self.committed_ms, self.ms(event.settled))
+
+    async def _flush_recognition(self) -> None:
+        if self.vad:
+            await self._apply_activity(await self.host.run_asr(self.vad.finish))
+        await self._end_utterance()
+        if self.vad:
+            self.committed_ms = max(self.committed_ms, self.ms(self.processed))
 
     async def _gap(self, resume_at: int, reason: str) -> None:
         """Audio from the processed position up to `resume_at` was dropped: end the utterance
         before it, report the gap and continue after it."""
-        await self._end_utterance()
+        await self._flush_recognition()
+        if self.host.vad_model:
+            self.vad = self.host.vad_model.new_stream(resume_at)
+            self._speaking = False
         self.gaps += 1
         log("stream_gap", stream=self.id, reason=reason)
         await self.send(
@@ -269,25 +317,21 @@ class Stream:
         self.processed = self.utterance_start = resume_at
         self.committed_ms = max(self.committed_ms, self.ms(resume_at))
 
-    def _push_poll(self, audio: np.ndarray) -> Hypothesis:
+    def _push_poll(self, audio: FloatAudio) -> Hypothesis:
         self.transcriber.push(audio)
         return self.transcriber.poll()
 
-    def _timeline(self, words: list[Word] | tuple[Word, ...]) -> list[Word]:
+    def _timeline(self, words: Sequence[Word]) -> list[Word]:
         base = self.ms(self.utterance_start)
         return [Word(w.text, base + w.start_ms, base + w.end_ms) for w in words]
 
     async def _apply(self, hypothesis: Hypothesis, end: bool = False) -> None:
         """Turn a hypothesis into final, translation and partial events."""
-        closed = self.segmenter.add(self._timeline(list(hypothesis.confirmed)))
+        closed = self.segmenter.add(self._timeline(hypothesis.confirmed))
         if end and (last := self.segmenter.flush()):
             closed.append(last)
-        settled = self.ms(self.utterance_start) + hypothesis.settled_ms
-        open_start = self.segmenter.open_start_ms()
-        self.committed_ms = max(
-            self.committed_ms, settled if open_start is None else min(settled, open_start)
-        )
         for segment in closed:
+            self.committed_ms = max(self.committed_ms, segment.end_ms)
             self.seg += 1
             self.speech_ms += segment.end_ms - segment.start_ms
             await self.send(
@@ -301,14 +345,27 @@ class Stream:
             )
             if self.translations:
                 self.translations.put(self.seg, segment.text)
-        words = self.segmenter.words + self._timeline(list(hypothesis.tentative))
+        settled = self.ms(self.utterance_start) + hypothesis.settled_ms
+        open_start = self.segmenter.open_start_ms()
+        self.committed_ms = max(
+            self.committed_ms, settled if open_start is None else min(settled, open_start)
+        )
+        now = time.monotonic()
+        lagged = (
+            self.received - self.processed > PARTIAL_LAG_MS * SAMPLES_PER_MS
+            and self.recent_load_s * SAMPLE_RATE > self.recent_load_samples
+        )
+        if lagged and now - self.last_partial_at < LAGGED_PARTIAL_INTERVAL_S:
+            return
+        words = self.segmenter.words + self._timeline(hypothesis.tentative)
         if not words:
             return
         text = join(words)
         if self.last_partial == (self.seg + 1, text):
             return
         self.last_partial = (self.seg + 1, text)
-        stable = len(join(self.segmenter.words))
+        self.last_partial_at = now
+        stable = len(self.segmenter.stable_text())
         await self.send(
             Partial(
                 seg=self.seg + 1,
@@ -329,7 +386,7 @@ class Stream:
             self.input.clear()
             await self._gap(self.received, "stop_timeout")
         else:
-            await self._end_utterance()
+            await self._flush_recognition()
         if self.translations:
             assert self.stop_deadline is not None
             await self.translations.finish(self.stop_deadline - time.monotonic())

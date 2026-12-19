@@ -29,14 +29,64 @@ def cmd_engine(args: argparse.Namespace) -> int:
     return run_engine(config, args.profile, config.engine.host, config.engine.port, args.managed)
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    from live_interpreter.engine.models import EngineError, setup_profile
+
+    config = load_config(args.config)
+    profile = config.profiles.get(args.profile)
+    if profile is None:
+        known = ", ".join(config.profiles)
+        raise UsageError(f"unknown profile {args.profile!r}; choose from {known}")
+    try:
+        setup_profile(profile)
+    except ImportError:
+        print(
+            "li: install the mac engine dependencies with uv sync --extra engine-mlx",
+            file=sys.stderr,
+        )
+        return 1
+    except (EngineError, OSError, ValueError, RuntimeError) as exc:
+        print(f"li: setup failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"{profile.name} recognition ready: {profile.asr.describe()}")
+    if profile.mt:
+        print(f"{profile.name} translation ready: {profile.mt.describe()}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from live_interpreter.doctor import capture_findings, endpoint_findings, report
+
+    config = load_config(args.config)
+    return report(endpoint_findings(config) + capture_findings(config))
+
+
 def cmd_start(args: argparse.Namespace) -> int:
     if not args.no_ui:
         raise UsageError("the caption window is not available yet; use --no-ui")
-    if args.file is None:
-        raise UsageError("live capture is not available yet; use --file <path>")
     from live_interpreter.client.headless import run_headless
 
-    return run_headless(load_config(args.config), args.config, args.file, args.fast, args.title)
+    overrides: dict[str, object] = {}
+    if args.source:
+        overrides["capture.source"] = args.source
+    if args.mic:
+        overrides["capture.mic"] = True
+    config = load_config(args.config, overrides)
+    return run_headless(config, args.config, args.file, args.fast, args.title)
+
+
+def cmd_apps(args: argparse.Namespace) -> int:
+    from live_interpreter.client.audio import AudioError
+    from live_interpreter.client.audio.tap import helper_path, running_apps
+
+    try:
+        apps = running_apps(helper_path())
+    except AudioError as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    for bundle, name in sorted(apps, key=lambda app: app[1].casefold()):
+        print(f"{name}\t{bundle}")
+    return 0
 
 
 def _sessions_root(args: argparse.Namespace) -> Path:
@@ -135,6 +185,130 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_fetch(args: argparse.Namespace) -> int:
+    from live_interpreter.eval.datasets import DatasetError, fetch
+
+    try:
+        samples = fetch(args.cache)
+    except (DatasetError, OSError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    print(f"{len(samples)} public samples ready in {args.cache}")
+    return 0
+
+
+def cmd_eval_run(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+    from datetime import datetime
+
+    import soundfile as sf
+
+    from live_interpreter.client.endpoints import EndpointError, open_endpoint
+    from live_interpreter.config import secret
+    from live_interpreter.eval.datasets import DatasetError, load_samples
+    from live_interpreter.eval.metrics import score
+    from live_interpreter.eval.replay import Replay, ReplayError, layout, replay
+    from live_interpreter.eval.report import build
+
+    try:
+        samples = load_samples(args.cache)
+    except DatasetError as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    built = layout(
+        [(sf.read(s.audio, dtype="float32")[0], s.english, s.vietnamese) for s in samples]
+    )
+    realtime = not args.fast
+
+    async def run() -> Replay:
+        if args.url:
+            token = secret(args.token_env) if args.token_env else None
+            return await replay(args.url, token, built.pcm, realtime)
+        config = load_config(args.config)
+        async with open_endpoint(config, args.config) as connection:
+            return await replay(connection.url, connection.token, built.pcm, realtime)
+
+    try:
+        result = asyncio.run(run())
+    except (EndpointError, ReplayError, OSError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    metrics = score(built.utterances, result.received, result.sent)
+    report = build(result.engine, "realtime" if realtime else "fast", metrics)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"word error rate {report['wer']:.1%}, time accuracy {report['time_accuracy']:.0%}, "
+        f"non-speech segments {report['nonspeech_segments']}, "
+        f"first partial {report['first_partial_ms']}, final {report['final_ms']}"
+    )
+    if report["chrf"] is not None:
+        print(
+            f"chrF {report['chrf']}, translation {report['translation_ms']}, "
+            f"failed translations {report['failed_translations']}"
+        )
+    print(f"report saved: {out}")
+    return 0
+
+
+def cmd_eval_cases(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+    from dataclasses import asdict
+    from datetime import UTC, datetime
+
+    from live_interpreter.engine.models import EngineError, load_translator
+    from live_interpreter.eval.translation_cases import run_cases
+
+    profile = load_config(args.config).profiles.get(args.profile)
+    if profile is None or profile.mt is None:
+        raise UsageError(f"profile {args.profile!r} does not exist or has no translation model")
+    try:
+        results = asyncio.run(run_cases(load_translator(profile.mt)))
+    except (EngineError, ImportError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    for result in results:
+        problems = "; ".join(result.problems)
+        print(f"FAIL  {result.name}: {problems}" if problems else f"pass  {result.name}")
+    if args.out:
+        report = {
+            "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "profile": profile.name,
+            "mt": profile.mt.describe(),
+            "cases": [asdict(result) for result in results],
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    return 1 if any(result.problems for result in results) else 0
+
+
+def cmd_eval_check(args: argparse.Namespace) -> int:
+    import json
+
+    from live_interpreter.eval.report import check, default_baseline
+
+    try:
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        path = args.baseline or default_baseline(report)
+        baseline = (
+            json.loads(path.read_text(encoding="utf-8"))
+            if args.baseline or path.is_file()
+            else None
+        )
+    except (OSError, ValueError) as exc:
+        print(f"li: cannot read the report or baseline: {exc}", file=sys.stderr)
+        return 2
+    checks = check(report, baseline)
+    for item in checks:
+        state = "skip" if item.ok is None else "pass" if item.ok else "FAIL"
+        print(f"{state}  {item.name}: {item.detail}")
+    return 1 if any(item.ok is False for item in checks) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="li", description="Live English to Vietnamese interpreter."
@@ -159,8 +333,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     engine.set_defaults(func=cmd_engine)
 
+    setup = commands.add_parser("setup", help="download the models for an engine profile")
+    setup.add_argument("--profile", required=True, help="engine profile from the configuration")
+    setup.set_defaults(func=cmd_setup)
+
+    doctor = commands.add_parser("doctor", help="check endpoints, models and the LLM server")
+    doctor.set_defaults(func=cmd_doctor)
+
+    apps = commands.add_parser("apps", help="list running applications that can be captured")
+    apps.set_defaults(func=cmd_apps)
+
     start = commands.add_parser("start", help="run one session in the foreground")
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")
+    start.add_argument(
+        "--source",
+        help="system, or app:<name> to capture one application (default: capture.source)",
+    )
+    start.add_argument("--mic", action="store_true", help="also capture the microphone")
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument("--no-ui", action="store_true", help="print captions in the terminal")
     start.add_argument("--title", help="session title (default: built from the start time)")
@@ -183,6 +372,32 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("title", help="new title")
         if name == "delete":
             command.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    from live_interpreter.eval.datasets import DEFAULT_CACHE
+
+    evaluation = commands.add_parser("eval", help="measure accuracy and latency on public audio")
+    eval_commands = evaluation.add_subparsers(dest="eval_command", metavar="COMMAND", required=True)
+    fetch = eval_commands.add_parser("fetch", help="download and verify the public samples")
+    fetch.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
+    fetch.set_defaults(func=cmd_eval_fetch)
+    run = eval_commands.add_parser("run", help="replay the public samples and save a report")
+    run.add_argument("--url", help="engine URL (default: the first configured endpoint)")
+    run.add_argument("--token-env", help="environment variable that holds the engine token")
+    run.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
+    run.add_argument("--fast", action="store_true", help="send as fast as possible (no latency)")
+    run.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
+    run.set_defaults(func=cmd_eval_run)
+    check = eval_commands.add_parser("check", help="compare a report with limits and a baseline")
+    check.add_argument("report", type=Path, help="report from li eval run")
+    check.add_argument(
+        "--baseline", type=Path, help="baseline report (default: eval/baselines/<profile>.json)"
+    )
+    check.set_defaults(func=cmd_eval_check)
+    cases = eval_commands.add_parser(
+        "cases", help="translate the invented check set: facts, short and split segments"
+    )
+    cases.add_argument("--profile", required=True, help="engine profile whose translator to use")
+    cases.add_argument("--out", type=Path, help="also save the results as JSON")
+    cases.set_defaults(func=cmd_eval_cases)
     return parser
 
 

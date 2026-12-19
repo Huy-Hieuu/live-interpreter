@@ -1,0 +1,75 @@
+# Public evaluation data
+
+Run `uv run li eval fetch` to download the evaluation samples.
+The default cache is `eval/cache/fleurs/`, which Git ignores.
+Use `--cache /path/to/cache` to store them elsewhere.
+The command verifies the SHA-256 checksums before using downloaded or cached files.
+It reports the file name if verification fails; remove the named file and rerun the command to fetch a clean copy.
+
+The set is a pinned subset of 12 clips from the English (United States) test split of [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The English transcripts and Vietnamese references are matched by sentence ID in the English and Vietnamese test splits.
+The first fetch downloads the English test archive, extracts only the selected clips and discards the archive.
+The dataset revision, clip IDs and SHA-256 checksums are recorded in `src/live_interpreter/eval/datasets.py`.
+
+## Recognition and translation evaluation
+
+`li eval run` joins the 12 clips into one stream with 1 second pauses, a 10 second music-only stretch after the first third and a 10 second silent stretch after the second third.
+It replays the stream to an engine at real-time pace, or with `--fast` as fast as the engine accepts it, and saves a JSON report under `eval/reports/`, which Git ignores.
+Without `--url` it uses the first configured endpoint and starts the local engine when that endpoint is managed.
+
+The report contains:
+
+- The word error rate of the final segments against the English references, after lower-casing, expanding contractions and removing punctuation.
+- First-partial latency (from sending the start of an utterance to the first text for it) and final latency (from sending its end to its last final), as median and 95th percentile; only for real-time replays.
+- Time accuracy: the share of utterances whose first final starts, and last final ends, within 500 ms of the known speech positions.
+- The number of final segments that cover no utterance, such as text invented during the music or silence.
+- When the engine has a translation model: the chrF score of the translations of each utterance against the FLEURS Vietnamese references, the number of failed translations, and translation latency (from the final event to its translation event, median and 95th percentile; only for real-time replays).
+- The engine identity, the hardware and the dataset revision.
+
+`li eval check REPORT` compares a report with the spec limits for its profile and with `eval/baselines/<profile>.json`, and exits with status 1 when a check fails.
+A word error rate more than 1 percentage point above the baseline, or a chrF score more than 1 point below it, is a regression.
+
+To record a baseline, run the evaluation on the reference hardware, check that the translation check set passes, and commit the report:
+
+```sh
+uv run li eval run --out eval/baselines/mac.json
+uv run li eval check eval/baselines/mac.json
+uv run li eval cases --profile mac
+```
+
+## Translation check set
+
+`li eval cases --profile mac` sends a small set of invented sentences straight to the profile's translator, without audio, and exits with status 1 when a case fails.
+The sentences, names and figures are fictional and live in `src/live_interpreter/eval/translation_cases.py`.
+The cases check that:
+
+- Numbers, dates, amounts and names are kept; numbers match with any thousands or decimal separator.
+- A one-word acknowledgement stays short.
+- The second part of a sentence split over two segments, translated with the first part as context, does not repeat the first part.
+
+Add `--out FILE` to save the inputs, translations and problems as JSON, for example to compare translation models.
+
+## Contract suite against a real engine
+
+The contract suite runs against the `fake` profile in CI.
+To run it against a real engine on Apple Silicon, download the models once and start the engine:
+
+```sh
+uv sync --extra client --extra engine-mlx --extra eval
+uv run li setup --profile mac
+uv run li eval fetch
+HF_HUB_OFFLINE=1 uv run li engine --profile mac --port 18765
+```
+
+In a second terminal, point the suite at the engine and at the public samples:
+
+```sh
+LI_ENGINE_URL=ws://127.0.0.1:18765 LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract
+```
+
+With `LI_CONTRACT_SAMPLES` set, the suite speaks distinct public sentences instead of tones and waits for the engine to process its backlog before each stop.
+Tests marked `real_model` are deselected by default; run them with `uv run pytest -m real_model`.
+Tests marked `real_capture` play a public sample out loud and capture it with `audiotap`; run them on the Mac with `uv run pytest -m real_capture`.
+
+Evaluation caches are not session storage.
+Never put private audio, transcripts or model files in the evaluation cache or commit them to the repository.

@@ -21,9 +21,12 @@ client = [
     "soxr>=0.5",
 ]
 # Speech recognition on Apple Silicon.
-engine-mlx = ["mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+engine-mlx = [
+    "mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "onnxruntime>=1.21; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 # Speech recognition on NVIDIA GPUs.
-engine-cuda = ["faster-whisper>=1.1"]
+engine-cuda = ["faster-whisper>=1.1", "onnxruntime>=1.21"]
 # Word error rate and chrF for the evaluation harness.
 eval = ["jiwer>=3.0", "sacrebleu>=2.4"]
 dev = ["pyright>=1.1.390", "pytest>=8.3", "ruff>=0.8"]
@@ -53,4 +56,8 @@ extraPaths = ["tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers"
+addopts = "--strict-markers -m 'not real_model and not real_capture'"
+markers = [
+  "real_model: requires models downloaded explicitly and runs outside CI",
+  "real_capture: plays audio out loud and captures it on a Mac; runs outside CI",
+]

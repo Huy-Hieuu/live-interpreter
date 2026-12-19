@@ -5,7 +5,7 @@ Adapters implement these; the rest of the engine depends only on them.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -22,6 +22,10 @@ class Word:
     text: str
     start_ms: int
     end_ms: int
+
+
+type Decoder = Callable[[FloatAudio, str], list[Word]]
+"""Batch recognition of one audio window with a text prompt; word times from the window start."""
 
 
 @dataclass(frozen=True)
@@ -62,7 +66,16 @@ class SegmentPair:
     target: str
 
 
+class TranslatorUnavailable(Exception):
+    """The translation server cannot be reached."""
+
+
 class Translator(Protocol):
     async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
-        """Translate one segment, given earlier pairs as context. Raises on failure."""
+        """Translate one segment, given earlier pairs as context. Raises on failure,
+        `TranslatorUnavailable` when the server cannot be reached."""
+        ...
+
+    async def available(self) -> bool:
+        """Whether the translation server answers now."""
         ...

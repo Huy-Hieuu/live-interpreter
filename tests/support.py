@@ -11,13 +11,16 @@ import os
 import socket
 import subprocess
 import sys
+import textwrap
+import threading
 import time
 import urllib.error
 import urllib.request
 import wave
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +34,7 @@ from live_interpreter.protocol import (
     Message,
     Ready,
     Start,
+    Stats,
     Stop,
     decode,
     encode,
@@ -38,6 +42,9 @@ from live_interpreter.protocol import (
 
 RATE = 16000
 EXTERNAL_ENGINE_URL = os.environ.get("LI_ENGINE_URL")
+CONTRACT_SAMPLES = os.environ.get("LI_CONTRACT_SAMPLES")
+# Real models process slower than tests send; wait for the backlog so stop measures only stop.
+DRAIN = CONTRACT_SAMPLES is not None
 own_engine_only = pytest.mark.skipif(
     EXTERNAL_ENGINE_URL is not None, reason="needs an engine started by the test"
 )
@@ -51,6 +58,38 @@ def tone(seconds: float, amplitude: float = 0.5, freq: float = 440.0) -> bytes:
 
 def silence(seconds: float) -> bytes:
     return bytes(2 * round(seconds * RATE))
+
+
+def speech(index: int = 0) -> bytes:
+    """One sentence without surrounding silence: a tone for fake models, else public speech."""
+    if CONTRACT_SAMPLES is None:
+        return tone(3.2, amplitude=(0.5, 0.9)[index % 2])
+    import soundfile as sf
+
+    from live_interpreter.eval.datasets import load_samples
+
+    samples = sorted(load_samples(Path(CONTRACT_SAMPLES)), key=lambda s: s.audio.stat().st_size)
+    audio, rate = sf.read(samples[index % len(samples)].audio, dtype="float32")
+    assert rate == RATE and audio.ndim == 1
+    audio *= 0.5 / np.abs(audio).max()  # FLEURS clips peak near -50 dBFS
+    voiced = np.flatnonzero(np.abs(audio) > 0.05)
+    return (audio[voiced[0] : voiced[-1] + 1] * 32767).astype("<i2").tobytes()
+
+
+def duration_ms(pcm: bytes) -> int:
+    return len(pcm) * 1000 // (2 * RATE)
+
+
+def sentences(count: int, pause_s: float = 0.8) -> tuple[bytes, list[tuple[int, int]]]:
+    """Different sentences, each followed by a pause, and their known speech times."""
+    pcm = b""
+    times = []
+    for index in range(count):
+        sentence = speech(index)
+        start = duration_ms(pcm)
+        times.append((start, start + duration_ms(sentence)))
+        pcm += sentence + silence(pause_s)
+    return pcm, times
 
 
 def write_wav(path: Path, pcm: bytes) -> Path:
@@ -106,9 +145,84 @@ class EngineProcess:
         raise TimeoutError(f"engine not ready after {timeout} s:\n{self.log()}")
 
 
+@dataclass
+class LLMStub:
+    """An OpenAI-compatible chat server for tests.
+
+    `mode` is `ok` (answers `vi <text>`), `stall` (answers only after `release`), `error`
+    (HTTP 500) or `empty` (an empty answer); `requests` records each request body.
+    """
+
+    mode: str = "ok"
+    port: int = 0
+    models: list[str] = field(default_factory=lambda: ["stub"])
+    requests: list[dict[str, Any]] = field(default_factory=list)
+    headers: list[dict[str, str]] = field(default_factory=list)
+    release: threading.Event = field(default_factory=threading.Event)
+    server: ThreadingHTTPServer | None = None
+
+    @property
+    def url(self) -> str:
+        assert self.server is not None
+        return f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def __enter__(self) -> LLMStub:
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+            def _json(self, status: int, body: object) -> None:
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                if stub.mode == "error":
+                    self._json(500, {"error": "down"})
+                else:
+                    self._json(200, {"data": [{"id": model} for model in stub.models]})
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/pull":  # Ollama's model download, streamed progress
+                    stub.models.append(body["model"])
+                    self.send_response(200)
+                    self.end_headers()
+                    for status in ("pulling manifest", "pulling 1234", "pulling 1234", "success"):
+                        self.wfile.write(json.dumps({"status": status}).encode() + b"\n")
+                    return
+                stub.requests.append(body)
+                stub.headers.append(dict(self.headers))
+                if stub.mode == "stall":
+                    stub.release.wait(30)
+                if stub.mode == "error":
+                    return self._json(500, {"error": "down"})
+                text = "" if stub.mode == "empty" else f"vi {body['messages'][-1]['content']}"
+                self._json(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        assert self.server is not None
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
 def write_config(tmp_path: Path, text: str = "") -> Path:
     path = tmp_path / "config.toml"
-    path.write_text(f'[client]\ndata_dir = "{tmp_path / "data"}"\n{text}')
+    path.write_text(
+        f'[client]\ndata_dir = "{tmp_path / "data"}"\n'
+        f'[endpoints.local]\nmanaged = true\nprofile = "fake"\n{text}'
+    )
     return path
 
 
@@ -166,6 +280,7 @@ def open_stream(url: str, token: str | None = None) -> connect:
 class StreamResult:
     events: list[Message]
     times: list[float]  # arrival time of each event, time.monotonic()
+    sent_at: float  # after the last audio chunk
     stop_at: float
 
     def of[T](self, kind: type[T]) -> list[T]:
@@ -184,6 +299,8 @@ async def run_stream(
     """Start a stream, send the audio (as fast as possible unless realtime), stop, read all."""
     events: list[Message] = []
     times: list[float] = []
+    drained = asyncio.Event()
+    end_ms = start.get("offset_ms", 0) + duration_ms(pcm)
     async with open_stream(url, token) as ws:
         await ws.send(start_message(**start))
         ready = decode(await ws.recv())
@@ -195,6 +312,8 @@ async def run_stream(
                 if msg is not None:
                     events.append(msg)
                     times.append(time.monotonic())
+                    if isinstance(msg, Stats) and msg.received_ms == end_ms and not msg.lag_ms:
+                        drained.set()
                     if isinstance(msg, Closed):
                         return
 
@@ -205,10 +324,13 @@ async def run_stream(
                 if realtime:
                     await asyncio.sleep(max(0.0, began + i * chunk_ms / 1000 - time.monotonic()))
                 await ws.send(chunk)
+            sent_at = time.monotonic()
+            if DRAIN:
+                await drained.wait()
             stop_at = time.monotonic()
             await ws.send(encode(Stop()))
             await reader
-    return StreamResult(events, times, stop_at)
+    return StreamResult(events, times, sent_at, stop_at)
 
 
 async def read_until_closed(ws: ClientConnection, timeout: float = 30) -> list[Message]:
@@ -222,3 +344,48 @@ async def read_until_closed(ws: ClientConnection, timeout: float = 30) -> list[M
                 if isinstance(msg, Closed):
                     break
     return events
+
+
+APPS = (
+    "com.google.Chrome\\tGoogle Chrome\\n"
+    "us.zoom.xos\\tzoom.us\\n"
+    "com.google.Chrome.beta\\tGoogle Chrome Beta\\n"
+)
+
+
+def fake_helper(
+    tmp_path: Path, body: str = "", system: str = "granted", mic: str = "granted"
+) -> Path:
+    """A capture helper: `body` runs for a capture; `run` counts the starts from 0."""
+    script = tmp_path / "audiotap"
+    state = tmp_path / "runs"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        + textwrap.dedent(
+            f"""\
+            import pathlib, sys, time
+            state = pathlib.Path({str(state)!r})
+            run = int(state.read_text()) if state.exists() else 0
+            args = sys.argv[1:]
+            if args == ["--list-apps"]:
+                sys.stdout.write("{APPS}")
+                sys.exit(0)
+            if args == ["--check"]:
+                print("system-audio {system}")
+                print("microphone {mic}")
+                sys.exit(0)
+            state.write_text(str(run + 1))
+            pathlib.Path({str(tmp_path / "args")!r}).write_text(" ".join(args))
+
+            def play(seconds, sample=b"\\x10\\x00"):
+                for _ in range(round(seconds * 10)):
+                    sys.stdout.buffer.write(sample * 1600)
+                    sys.stdout.buffer.flush()
+                    time.sleep(0.1)
+
+            """
+        )
+        + textwrap.dedent(body)
+    )
+    script.chmod(0o755)
+    return script

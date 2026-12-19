@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -12,8 +13,11 @@ from typing import TextIO
 from live_interpreter.config import Config
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
-from .audio import AudioError
+from .audio import AudioError, AudioSource
 from .audio.file import FileSource
+from .audio.mic import MicSource
+from .audio.source import SessionClock
+from .audio.tap import TapSource, helper_path, resolve_app
 from .session import SessionController, SessionError, TranscriptRecorder
 from .transcript import history
 from .transcript.journal import SessionWriter
@@ -50,15 +54,38 @@ class ConsolePrinter:
         print(f"li: {text}", file=self.err, flush=True)
 
 
+def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSource]:
+    """The capture sources of the configuration: system or one application, and the
+    microphone when it is on. Raises AudioError when capture cannot start."""
+    if sys.platform != "darwin":
+        raise AudioError("live capture needs macOS 14.2 or newer; use --file <path>")
+    helper = helper_path()
+    app = (
+        resolve_app(helper, config.source.removeprefix("app:"))
+        if config.source != "system"
+        else None
+    )
+    timeline = SessionClock()
+    sources: list[AudioSource] = [TapSource(helper, timeline, status, app)]
+    if config.mic:
+        sources.append(MicSource(timeline))
+    return sources
+
+
+def describe(source: AudioSource) -> dict[str, str]:
+    app = source.app if isinstance(source, TapSource) else None
+    return {"source": source.name, "name": app[1]} if app else {"source": source.name}
+
+
 def run_headless(
-    config: Config, config_path: Path | None, file: Path, fast: bool, title: str | None
+    config: Config, config_path: Path | None, file: Path | None, fast: bool, title: str | None
 ) -> int:
+    printer = ConsolePrinter()
     try:
-        source = FileSource(file, fast=fast)
+        sources = [FileSource(file, fast=fast)] if file else live_sources(config, printer.on_status)
     except AudioError as exc:
         print(f"li: {exc}", file=sys.stderr)
         return 2
-    printer = ConsolePrinter()
     sessions = history.sessions_dir(config.data_dir)
     for session_id in history.recover_all(sessions):
         printer.on_status(f"recovered unfinished session {session_id}")
@@ -68,11 +95,11 @@ def run_headless(
         id=new_session_id(started_at),
         title=title or default_title(started_at),
         started_at=started_at,
-        sources=[{"source": source.name}],
+        sources=[describe(source) for source in sources],
     )
     writer = SessionWriter(sessions, info)
     sinks = [printer, TranscriptRecorder(writer)]
-    controller = SessionController(config, config_path, [source], sinks, fast=fast)
+    controller = SessionController(config, config_path, sources, sinks, fast=fast)
 
     async def main() -> None:
         loop = asyncio.get_running_loop()

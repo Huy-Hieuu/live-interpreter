@@ -423,9 +423,11 @@ dev = [
 ]
 engine-cuda = [
     { name = "faster-whisper" },
+    { name = "onnxruntime" },
 ]
 engine-mlx = [
     { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "onnxruntime", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
 eval = [
     { name = "jiwer" },
@@ -438,6 +440,8 @@ requires-dist = [
     { name = "jiwer", marker = "extra == 'eval'", specifier = ">=3.0" },
     { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'engine-mlx'", specifier = ">=0.4" },
     { name = "numpy", specifier = ">=2.0" },
+    { name = "onnxruntime", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'engine-mlx'", specifier = ">=1.21" },
+    { name = "onnxruntime", marker = "extra == 'engine-cuda'", specifier = ">=1.21" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.390" },
     { name = "pyside6", marker = "extra == 'client'", specifier = ">=6.8" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
