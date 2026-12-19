@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -23,6 +24,8 @@ SYSTEM_PROMPT = (
     "Reply with the Vietnamese translation only."
 )
 CHECK_TIMEOUT_S = 2
+PULL_TIMEOUT_S = 60  # between two progress lines of a model download
+START_HINT = "start the LLM server (on the Mac, open Ollama or run ollama serve)"
 TOKENS_PER_WORD = 4  # Vietnamese needs more tokens than English; anything far longer is invented
 MIN_TOKENS = 32
 _PREAMBLE = re.compile(
@@ -43,13 +46,66 @@ def clean(answer: str) -> str:
     return text
 
 
+def _auth(options: Mapping[str, Any]) -> dict[str, str]:
+    key_env = options.get("api_key_env")
+    key = os.environ.get(key_env) if key_env else None
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+def served_models(options: Mapping[str, Any]) -> list[str] | None:
+    """Models the server offers; None when it does not answer."""
+    url = options["base_url"].rstrip("/") + "/models"
+    try:
+        request = urllib.request.Request(url, headers=_auth(options))
+        with _opener.open(request, timeout=CHECK_TIMEOUT_S) as response:
+            return [model["id"] for model in json.loads(response.read())["data"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def problem(options: Mapping[str, Any]) -> tuple[str, str | None] | None:
+    """What keeps translation from working, with a fix (None: run li setup); None when ready."""
+    models = served_models(options)
+    if models is None:
+        return f"the LLM server at {options['base_url']} does not answer", START_HINT
+    if options["model"] not in models:
+        return f"{options['model']} is not on the LLM server", None
+    return None
+
+
+def install(options: Mapping[str, Any]) -> None:
+    """Pull the model into an Ollama server; other servers must already serve it."""
+    models = served_models(options)
+    model = options["model"]
+    if models is None:
+        raise RuntimeError(f"the LLM server at {options['base_url']} does not answer; {START_HINT}")
+    if model in models:
+        return
+    root = options["base_url"].rstrip("/").removesuffix("/v1")
+    body = json.dumps({"model": model, "stream": True}).encode()
+    request = urllib.request.Request(root + "/api/pull", body, {"Content-Type": "application/json"})
+    try:
+        with _opener.open(request, timeout=PULL_TIMEOUT_S) as response:
+            status = ""
+            for line in response:
+                progress = json.loads(line)
+                if "error" in progress:
+                    raise RuntimeError(f"pulling {model} failed: {progress['error']}")
+                if progress.get("status", status) != status:
+                    status = progress["status"]
+                    print(f"{model}: {status}", file=sys.stderr)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(
+            f"{model} is not on the LLM server, which cannot pull it ({exc.code}); load it there"
+        ) from exc
+
+
 class OpenAITranslator:
     def __init__(self, options: Mapping[str, Any]) -> None:
+        self.options = options
         self.base_url = options["base_url"].rstrip("/")
         self.model = options["model"]
         self.timeout_s = options.get("timeout_ms", 3000) / 1000
-        key_env = options.get("api_key_env")
-        self.api_key = os.environ.get(key_env) if key_env else None
 
     def request(self, text: str, context: Sequence[SegmentPair]) -> dict[str, Any]:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -66,9 +122,7 @@ class OpenAITranslator:
         }
 
     def _post(self, body: dict[str, Any]) -> str:
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        headers = {"Content-Type": "application/json", **_auth(self.options)}
         url = self.base_url + "/chat/completions"
         request = urllib.request.Request(url, json.dumps(body).encode(), headers)
         try:
@@ -91,17 +145,8 @@ class OpenAITranslator:
         # The queue enforces the time limit; the socket timeout ends a stalled thread.
         return await asyncio.to_thread(self._post, self.request(text, context))
 
-    def _check(self) -> bool:
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        request = urllib.request.Request(self.base_url + "/models", headers=headers)
-        try:
-            with _opener.open(request, timeout=CHECK_TIMEOUT_S) as response:
-                return response.status == 200
-        except OSError:
-            return False
-
     async def available(self) -> bool:
-        return await asyncio.to_thread(self._check)
+        return await asyncio.to_thread(problem, self.options) is None
 
 
 def load_translator(options: Mapping[str, Any]) -> OpenAITranslator:

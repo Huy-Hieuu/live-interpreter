@@ -8,6 +8,7 @@ import importlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from types import ModuleType
+from typing import NamedTuple
 
 from live_interpreter import __version__
 from live_interpreter.config import AdapterSpec, Profile
@@ -36,11 +37,43 @@ def _adapter_module(registry: dict[str, str], spec: AdapterSpec, kind: str) -> M
 
 
 def setup_profile(profile: Profile) -> None:
+    """Download the models of a profile; raises on failure."""
     asr = profile.asr
     adapter = _adapter_module(ASR_ADAPTERS, asr, "recognition")
     if asr.adapter != "fake":
         install_silero()
         adapter.install(asr.options)
+    if profile.mt and profile.mt.adapter != "fake":
+        _adapter_module(MT_ADAPTERS, profile.mt, "translation").install(profile.mt.options)
+
+
+class Finding(NamedTuple):
+    item: str
+    problem: str | None = None  # None: fine
+    fix: str | None = None
+
+
+def check_profile(profile: Profile) -> list[Finding]:
+    """Whether the models of a profile are present and the translation server answers."""
+    setup = f"run li setup --profile {profile.name}"
+    findings: list[Finding] = []
+    if profile.asr.adapter != "fake":
+        missing = "not downloaded" if not silero_path().is_file() else None
+        findings.append(Finding("voice activity model Silero", missing))
+    kinds = (("recognition", ASR_ADAPTERS, profile.asr), ("translation", MT_ADAPTERS, profile.mt))
+    for kind, registry, spec in kinds:
+        if spec is None:
+            findings.append(Finding(f"{kind}: none in profile {profile.name}"))
+            continue
+        item = f"{kind} model {spec.describe()}"
+        try:
+            module = _adapter_module(registry, spec, kind)
+        except EngineError as exc:
+            findings.append(Finding(item, str(exc), "fix the profile in the configuration"))
+            continue
+        found = module.problem(spec.options) if hasattr(module, "problem") else None
+        findings.append(Finding(item, *found) if found else Finding(item))
+    return [f._replace(fix=f.fix or setup) if f.problem else f for f in findings]
 
 
 class ModelHost:

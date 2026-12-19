@@ -154,6 +154,7 @@ class LLMStub:
 
     mode: str = "ok"
     port: int = 0
+    models: list[str] = field(default_factory=lambda: ["stub"])
     requests: list[dict[str, Any]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     release: threading.Event = field(default_factory=threading.Event)
@@ -183,10 +184,17 @@ class LLMStub:
                 if stub.mode == "error":
                     self._json(500, {"error": "down"})
                 else:
-                    self._json(200, {"data": [{"id": "stub"}]})
+                    self._json(200, {"data": [{"id": model} for model in stub.models]})
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/pull":  # Ollama's model download, streamed progress
+                    stub.models.append(body["model"])
+                    self.send_response(200)
+                    self.end_headers()
+                    for status in ("pulling manifest", "pulling 1234", "pulling 1234", "success"):
+                        self.wfile.write(json.dumps({"status": status}).encode() + b"\n")
+                    return
                 stub.requests.append(body)
                 stub.headers.append(dict(self.headers))
                 if stub.mode == "stall":

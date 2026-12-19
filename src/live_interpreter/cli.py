@@ -45,11 +45,19 @@ def cmd_setup(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    except (EngineError, OSError, ValueError) as exc:
+    except (EngineError, OSError, ValueError, RuntimeError) as exc:
         print(f"li: setup failed: {exc}", file=sys.stderr)
         return 1
     print(f"{profile.name} recognition ready: {profile.asr.describe()}")
+    if profile.mt:
+        print(f"{profile.name} translation ready: {profile.mt.describe()}")
     return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from live_interpreter.doctor import endpoint_findings, report
+
+    return report(endpoint_findings(load_config(args.config)))
 
 
 def cmd_start(args: argparse.Namespace) -> int:
@@ -270,6 +278,9 @@ def build_parser() -> argparse.ArgumentParser:
     setup = commands.add_parser("setup", help="download the models for an engine profile")
     setup.add_argument("--profile", required=True, help="engine profile from the configuration")
     setup.set_defaults(func=cmd_setup)
+
+    doctor = commands.add_parser("doctor", help="check endpoints, models and the LLM server")
+    doctor.set_defaults(func=cmd_doctor)
 
     start = commands.add_parser("start", help="run one session in the foreground")
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")

@@ -18,6 +18,20 @@ def install(options: Mapping[str, Any]) -> None:
     snapshot_download(options["model"], allow_patterns=MODEL_FILES)
 
 
+def problem(options: Mapping[str, Any]) -> tuple[str, str | None] | None:
+    """What keeps recognition from loading, with a fix (None: run li setup); None when ready."""
+    try:
+        import mlx_whisper  # type: ignore[reportMissingImports]  # noqa: F401
+        from huggingface_hub import snapshot_download  # type: ignore[reportMissingImports]
+    except ImportError as exc:
+        return f"{exc.name} is not installed", "uv sync --extra engine-mlx"
+    try:
+        snapshot_download(options["model"], allow_patterns=MODEL_FILES, local_files_only=True)
+    except Exception:  # LocalEntryNotFoundError, or a broken cache
+        return "not downloaded", None
+    return None
+
+
 def load_decoder(options: Mapping[str, Any]) -> Decoder:
     import mlx_whisper  # type: ignore[reportMissingImports]
     from huggingface_hub import snapshot_download  # type: ignore[reportMissingImports]

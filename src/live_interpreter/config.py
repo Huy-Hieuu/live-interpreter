@@ -53,6 +53,12 @@ def defaults() -> dict[str, Any]:
                     "model": "mlx-community/whisper-large-v3-turbo",
                     "step_ms": 1000,
                 },
+                "mt": {
+                    "adapter": "openai",
+                    "base_url": "http://127.0.0.1:11434/v1",
+                    "model": "gemma4:e4b",
+                    "timeout_ms": 3000,
+                },
             },
         },
     }

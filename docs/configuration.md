@@ -46,14 +46,15 @@ token_env = "LI_ENGINE_TOKEN"
 
 [profiles.mac]
 asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
-mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "example-4b", timeout_ms = 3000 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e4b", timeout_ms = 3000 }
 
 [profiles.gpu]
 asr = { adapter = "faster-whisper", model = "large-v3", device = "cuda", step_ms = 500 }
 mt = { adapter = "openai", base_url = "http://127.0.0.1:8000/v1", model = "example-26b", timeout_ms = 1500 }
 ```
 
-The model names in this example are placeholders; the evaluation runs choose the defaults.
+The `mac` profile above is the built-in default.
+The `gpu` model names are placeholders; the evaluation runs choose the defaults.
 
 ## Sections
 
@@ -111,8 +112,10 @@ Each is a table with an `adapter` name; the other keys are options of that adapt
 The `openai` translation adapter calls an OpenAI-compatible chat completions server, such as Ollama or vLLM.
 Its options are `base_url` (for example `http://127.0.0.1:11434/v1`), `model`, `timeout_ms` (default 3000, the time limit of one translation) and, when the server needs a key, `api_key_env`, the environment variable that holds it.
 
-On Apple Silicon, install dependencies with `uv sync --extra client --extra engine-mlx` and run `uv run li setup --profile mac` to download Whisper and Silero.
-The engine reads those models from the user cache and does not download them during a session.
+On Apple Silicon, follow [setup-mac.md](setup-mac.md): `uv run li setup --profile mac` downloads Whisper and Silero and pulls the translation model into Ollama.
+The engine reads those models from the user cache and the local LLM server, and does not download anything during a session.
+If the LLM server does not answer, the engine still starts, reports translation as unavailable and uses it again as soon as the server answers.
+`uv run li doctor` checks each endpoint, the models and the LLM server, and prints a fix for each problem.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
 
 ## Secrets
