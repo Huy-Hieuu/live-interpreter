@@ -11,6 +11,30 @@ The English transcripts and Vietnamese references are matched by sentence ID in 
 The first fetch downloads the English test archive, extracts only the selected clips and discards the archive.
 The dataset revision, clip IDs and SHA-256 checksums are recorded in `src/live_interpreter/eval/datasets.py`.
 
+## Recognition evaluation
+
+`li eval run` joins the 12 clips into one stream with 1 second pauses, a 10 second music-only stretch after the first third and a 10 second silent stretch after the second third.
+It replays the stream to an engine at real-time pace, or with `--fast` as fast as the engine accepts it, and saves a JSON report under `eval/reports/`, which Git ignores.
+Without `--url` it uses the first configured endpoint and starts the local engine when that endpoint is managed.
+
+The report contains:
+
+- The word error rate of the final segments against the English references, after lower-casing, expanding contractions and removing punctuation.
+- First-partial latency (from sending the start of an utterance to the first text for it) and final latency (from sending its end to its last final), as median and 95th percentile; only for real-time replays.
+- Time accuracy: the share of utterances whose first final starts, and last final ends, within 500 ms of the known speech positions.
+- The number of final segments that cover no utterance, such as text invented during the music or silence.
+- The engine identity, the hardware and the dataset revision.
+
+`li eval check REPORT` compares a report with the spec limits for its profile and with `eval/baselines/<profile>.json`, and exits with status 1 when a check fails.
+A word error rate more than 1 percentage point above the baseline is a regression.
+
+To record a baseline, run the evaluation on the reference hardware and commit the report:
+
+```sh
+uv run li eval run --out eval/baselines/mac.json
+uv run li eval check eval/baselines/mac.json
+```
+
 ## Contract suite against a real engine
 
 The contract suite runs against the `fake` profile in CI.

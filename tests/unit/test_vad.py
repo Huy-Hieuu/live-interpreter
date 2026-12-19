@@ -31,7 +31,9 @@ def test_quiet_advances_without_discarding_the_preroll() -> None:
     speech = gate.push(np.ones(FRAME, dtype=np.float32))
     assert isinstance(first := speech[0], Speech)
     assert first.start == quiet.settled
-    assert sum(len(e.audio) for e in speech if isinstance(e, Speech)) == FRAME * 6
+    assert sum(len(e.audio) for e in speech if isinstance(e, Speech)) == FRAME * (
+        PREROLL_FRAMES + 1
+    )
 
 
 def test_pause_requires_600_ms_of_inactive_frames() -> None:

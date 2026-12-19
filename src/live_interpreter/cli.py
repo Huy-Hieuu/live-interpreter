@@ -170,6 +170,79 @@ def cmd_eval_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_run(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+    from datetime import datetime
+
+    import soundfile as sf
+
+    from live_interpreter.client.endpoints import EndpointError, open_endpoint
+    from live_interpreter.config import secret
+    from live_interpreter.eval.datasets import DatasetError, load_samples
+    from live_interpreter.eval.metrics import score
+    from live_interpreter.eval.replay import Replay, ReplayError, layout, replay
+    from live_interpreter.eval.report import build
+
+    try:
+        samples = load_samples(args.cache)
+    except DatasetError as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    built = layout([(sf.read(s.audio, dtype="float32")[0], s.english) for s in samples])
+    realtime = not args.fast
+
+    async def run() -> Replay:
+        if args.url:
+            token = secret(args.token_env) if args.token_env else None
+            return await replay(args.url, token, built.pcm, realtime)
+        config = load_config(args.config)
+        async with open_endpoint(config, args.config) as connection:
+            return await replay(connection.url, connection.token, built.pcm, realtime)
+
+    try:
+        result = asyncio.run(run())
+    except (EndpointError, ReplayError, OSError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    metrics = score(built.utterances, result.received, result.sent)
+    report = build(result.engine, "realtime" if realtime else "fast", metrics)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"word error rate {report['wer']:.1%}, time accuracy {report['time_accuracy']:.0%}, "
+        f"non-speech segments {report['nonspeech_segments']}, "
+        f"first partial {report['first_partial_ms']}, final {report['final_ms']}"
+    )
+    print(f"report saved: {out}")
+    return 0
+
+
+def cmd_eval_check(args: argparse.Namespace) -> int:
+    import json
+
+    from live_interpreter.eval.report import check, default_baseline
+
+    try:
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        path = args.baseline or default_baseline(report)
+        baseline = (
+            json.loads(path.read_text(encoding="utf-8"))
+            if args.baseline or path.is_file()
+            else None
+        )
+    except (OSError, ValueError) as exc:
+        print(f"li: cannot read the report or baseline: {exc}", file=sys.stderr)
+        return 2
+    checks = check(report, baseline)
+    for item in checks:
+        state = "skip" if item.ok is None else "pass" if item.ok else "FAIL"
+        print(f"{state}  {item.name}: {item.detail}")
+    return 1 if any(item.ok is False for item in checks) else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="li", description="Live English to Vietnamese interpreter."
@@ -229,6 +302,19 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = eval_commands.add_parser("fetch", help="download and verify the public samples")
     fetch.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
     fetch.set_defaults(func=cmd_eval_fetch)
+    run = eval_commands.add_parser("run", help="replay the public samples and save a report")
+    run.add_argument("--url", help="engine URL (default: the first configured endpoint)")
+    run.add_argument("--token-env", help="environment variable that holds the engine token")
+    run.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
+    run.add_argument("--fast", action="store_true", help="send as fast as possible (no latency)")
+    run.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
+    run.set_defaults(func=cmd_eval_run)
+    check = eval_commands.add_parser("check", help="compare a report with limits and a baseline")
+    check.add_argument("report", type=Path, help="report from li eval run")
+    check.add_argument(
+        "--baseline", type=Path, help="baseline report (default: eval/baselines/<profile>.json)"
+    )
+    check.set_defaults(func=cmd_eval_check)
     return parser
 
 

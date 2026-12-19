@@ -1,0 +1,116 @@
+"""Evaluation reports: building them, and checking them against spec limits and baselines."""
+
+from __future__ import annotations
+
+import platform
+import subprocess
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from live_interpreter.protocol import EngineInfo
+
+from .datasets import REVISION
+
+MAX_REGRESSION = 0.01  # word error rate, absolute
+MIN_TIME_ACCURACY = 0.95
+
+
+@dataclass(frozen=True)
+class Limits:
+    wer: float
+    first_partial_p50: int
+    final_p50: int
+    final_p95: int
+
+
+# From the speech-recognition spec, per reference profile.
+LIMITS = {
+    "mac": Limits(wer=0.10, first_partial_p50=2500, final_p50=2000, final_p95=4000),
+    "gpu": Limits(wer=0.08, first_partial_p50=1500, final_p50=1000, final_p95=2000),
+}
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool | None  # None when the check does not apply
+    detail: str
+
+
+def _run(*command: str) -> str | None:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=5).stdout.strip()
+    except OSError:
+        return None
+
+
+def hardware() -> dict[str, Any]:
+    info: dict[str, Any] = {"system": f"{platform.system()} {platform.release()}"}
+    if platform.system() == "Darwin":
+        info["model"] = _run("sysctl", "-n", "hw.model")
+        info["cpu"] = _run("sysctl", "-n", "machdep.cpu.brand_string")
+        memory = _run("sysctl", "-n", "hw.memsize")
+        info["memory_gb"] = round(int(memory) / 2**30) if memory else None
+    else:
+        info["cpu"] = platform.processor() or platform.machine()
+        gpus = _run("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
+        info["gpus"] = gpus.splitlines() if gpus else []
+    return info
+
+
+def build(engine: EngineInfo, pace: str, metrics: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "engine": asdict(engine),
+        "hardware": hardware(),
+        "dataset": {"name": "google/fleurs en_us test", "revision": REVISION},
+        "pace": pace,
+        **metrics,
+    }
+
+
+def _at_most(name: str, value: float | None, limit: float) -> Check:
+    if value is None:
+        return Check(name, False, f"not measured (limit {limit})")
+    return Check(name, value <= limit, f"{value} (limit {limit})")
+
+
+def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check]:
+    checks = [
+        Check(
+            "time accuracy",
+            report["time_accuracy"] >= MIN_TIME_ACCURACY,
+            f"{report['time_accuracy']} (at least {MIN_TIME_ACCURACY})",
+        ),
+        Check(
+            "non-speech segments",
+            report["nonspeech_segments"] == 0,
+            f"{report['nonspeech_segments']} (none allowed)",
+        ),
+    ]
+    limits = LIMITS.get(report["engine"]["profile"])
+    if limits:
+        checks.append(_at_most("word error rate", report["wer"], limits.wer))
+        if report["pace"] == "realtime":
+            first, final = report["first_partial_ms"] or {}, report["final_ms"] or {}
+            checks += [
+                _at_most("first partial p50 ms", first.get("p50"), limits.first_partial_p50),
+                _at_most("final p50 ms", final.get("p50"), limits.final_p50),
+                _at_most("final p95 ms", final.get("p95"), limits.final_p95),
+            ]
+        else:
+            checks.append(Check("latency", None, "skipped: the replay was not at real time"))
+    else:
+        checks.append(Check("spec limits", None, "skipped: no limits for this profile"))
+    if baseline is None:
+        checks.append(Check("baseline", None, "skipped: no baseline"))
+    else:
+        allowed = round(baseline["wer"] + MAX_REGRESSION, 4)
+        checks.append(_at_most("word error rate against baseline", report["wer"], allowed))
+    return checks
+
+
+def default_baseline(report: dict[str, Any]) -> Path:
+    return Path("eval/baselines") / f"{report['engine']['profile']}.json"
