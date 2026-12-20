@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from live_interpreter.config import Config
+from live_interpreter.config import Config, redact
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
 from .audio import AudioError
@@ -29,7 +29,7 @@ class ConsolePrinter:
         self.events = events
 
     def _line(self, text: str) -> None:
-        print(text, file=self.out, flush=True)
+        print(redact(text), file=self.out, flush=True)
 
     def on_engine(self, from_ms: int, endpoint: str, info: EngineInfo) -> None:
         mt = info.mt if info.mt_available else "unavailable"
@@ -50,7 +50,7 @@ class ConsolePrinter:
             self._line(f"gap [{source} {span}] {msg.reason}")
 
     def on_status(self, text: str) -> None:
-        print(f"li: {text}", file=self.err, flush=True)
+        print(redact(f"li: {text}"), file=self.err, flush=True)
 
     def on_state(self, status: Status) -> None:
         if status.state != "starting":
@@ -70,7 +70,7 @@ def run_headless(
     try:
         sources = session_sources(config, file, fast, printer.on_status)
     except AudioError as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 2
     recover_sessions(config, printer.on_status)
     session = Session(config, config_path, sources, [printer], title, fast)

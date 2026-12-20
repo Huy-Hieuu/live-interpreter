@@ -14,7 +14,7 @@ A named endpoint or profile in the file replaces the built-in one of the same na
 Unknown sections and keys are errors, so a typo never goes unnoticed.
 
 Run `li config show` to print the effective configuration.
-Secrets are masked: for each `token_env` it says only whether the variable is set.
+Secret values are masked; for each `token_env` it says only whether the variable is set.
 
 ## Example
 
@@ -156,7 +156,45 @@ The built-in profile `gpu` is for an NVIDIA GPU server; follow [setup-gpu.md](se
 Its recognition adapter, `faster-whisper`, takes `model` (default `large-v3`), `device` (default `cuda`), `compute_type` (default `float16`), `beam_size` (default 5) and `step_ms` (500 in this profile).
 Its translation model is served by vLLM at `http://127.0.0.1:8000/v1` with a time limit of 1500 ms.
 
-## Secrets
+## Keys and secrets
 
-Secrets never go in the file.
-The file names the environment variable that holds each secret, with `token_env`, and the value is read from the environment when it is needed.
+Put secret values in the process environment or an untracked `.env` file, never in
+`config.toml`. Use `api_key_env` for a translator key and `token_env` for an engine
+token. Literal `api_key`, `token`, `key`, `secret` and `password` settings are rejected.
+Do not put credentials in URLs or other settings.
+
+On each config load, the app reads `.env` beside the selected `config.toml` (normally
+`~/.config/live-interpreter/.env`, respecting `XDG_CONFIG_HOME`), then `.env` in the
+working directory. Existing environment variables always win, including empty ones;
+otherwise the config-directory file wins over the working-directory file.
+The parser accepts `NAME=value`, optional `export`, single or double quotes, blank
+lines and comments. Values are literal: shell commands, escapes and variable
+interpolation are not evaluated. Unquoted inline comments start with whitespace and `#`.
+
+Copy the committed `.env.example` to either location and fill in only the variables
+you need. Restrict access with `chmod 600 /path/to/.env`; the app warns when the
+config-directory file grants group or other access. `.env` and `.env.*` are ignored
+by Git; `.env.example` contains empty values and is safe to commit. Never use
+`git add -f` on a secrets file. CI also scans commits with Gitleaks.
+
+For OpenAI, set `OPENAI_API_KEY` in the environment or `.env`, then configure:
+
+```toml
+[profiles.cloud-openai]
+asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
+mt = { adapter = "openai", base_url = "https://api.openai.com/v1/", model = "gpt-4.1-mini", api_key_env = "OPENAI_API_KEY", timeout_ms = 3000 }
+```
+
+For Claude through Anthropic's OpenAI-compatible endpoint, set `ANTHROPIC_API_KEY`:
+
+```toml
+[profiles.cloud-claude]
+asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
+mt = { adapter = "openai", base_url = "https://api.anthropic.com/v1/", model = "claude-haiku-4-5", api_key_env = "ANTHROPIC_API_KEY", timeout_ms = 3000 }
+```
+
+Set `endpoints.local.profile` to `"cloud-openai"` or `"cloud-claude"` to use it.
+Diagnostics, logs and saved engine metadata mask configured secret values and
+Authorization headers. Failed requests report the HTTP status or a connection
+failure without echoing provider response bodies. Secret scanning and GitHub push
+protection provide additional checks; keep the actual values outside Git.

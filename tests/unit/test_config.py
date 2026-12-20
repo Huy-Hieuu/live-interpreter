@@ -101,7 +101,15 @@ def test_unknown_command_line_setting() -> None:
 
 
 def test_docs_example_loads(tmp_path: Path) -> None:
-    (example,) = re.findall(r"```toml\n(.*?)```", DOCS.read_text(), re.S)
+    example, *cloud_examples = re.findall(r"```toml\n(.*?)```", DOCS.read_text(), re.S)
+    for cloud in cloud_examples:
+        profiles = load_config(write(tmp_path, cloud)).profiles
+        profile = next(p for name, p in profiles.items() if name.startswith("cloud-"))
+        assert profile.mt and profile.mt.options["api_key_env"] in {
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+        }
+        assert "api_key" not in profile.mt.options
     config = load_config(write(tmp_path, example))
     assert [e.name for e in config.endpoints] == ["gpu", "local"]
     assert config.profiles["mac"].asr.options["step_ms"] == 1000

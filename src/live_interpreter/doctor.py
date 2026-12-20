@@ -8,7 +8,7 @@ import sys
 from live_interpreter.client.audio import AudioError
 from live_interpreter.client.audio.tap import BUILD_HINT, find_helper, permission_help, permissions
 from live_interpreter.client.endpoints import health
-from live_interpreter.config import Config
+from live_interpreter.config import Config, redact
 from live_interpreter.engine.models import Finding, check_profile
 
 
@@ -70,8 +70,8 @@ def report(findings: list[Finding]) -> int:
     """Print one line per finding, with the fix under each problem; 1 when any failed."""
     for finding in findings:
         if finding.problem is None:
-            print(f"ok    {finding.item}")
+            print(redact(f"ok    {finding.item}"))
         else:
-            print(f"FAIL  {finding.item}: {finding.problem}")
-            print(f"      fix: {finding.fix}")
+            print(redact(f"FAIL  {finding.item}: {finding.problem}"))
+            print(redact(f"      fix: {finding.fix}"))
     return 1 if any(f.problem for f in findings) else 0

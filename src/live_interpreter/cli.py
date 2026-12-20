@@ -7,7 +7,7 @@ from pathlib import Path
 
 from live_interpreter import __version__
 from live_interpreter.client.transcript.model import TranscriptError
-from live_interpreter.config import ConfigError, load_config, render_toml
+from live_interpreter.config import ConfigError, load_config, redact, redact_data, render_toml
 
 
 class UsageError(Exception):
@@ -48,11 +48,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
         )
         return 1
     except (EngineError, OSError, ValueError, RuntimeError) as exc:
-        print(f"li: setup failed: {exc}", file=sys.stderr)
+        print(f"li: setup failed: {redact(str(exc))}", file=sys.stderr)
         return 1
-    print(f"{profile.name} recognition ready: {profile.asr.describe()}")
+    print(redact(f"{profile.name} recognition ready: {profile.asr.describe()}"))
     if profile.mt:
-        print(f"{profile.name} translation ready: {profile.mt.describe()}")
+        print(redact(f"{profile.name} translation ready: {profile.mt.describe()}"))
     return 0
 
 
@@ -100,7 +100,7 @@ def cmd_apps(args: argparse.Namespace) -> int:
     try:
         apps = running_apps(helper_path())
     except AudioError as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     for bundle, name in sorted(apps, key=lambda app: app[1].casefold()):
         print(f"{name}\t{bundle}")
@@ -165,7 +165,7 @@ def cmd_open(args: argparse.Namespace) -> int:
     try:
         history.open_markdown(directory)
     except OSError as exc:
-        print(f"li: cannot open the transcript of {args.id}: {exc}", file=sys.stderr)
+        print(f"li: cannot open the transcript of {args.id}: {redact(str(exc))}", file=sys.stderr)
         return 1
     return 0
 
@@ -203,7 +203,7 @@ def cmd_eval_fetch(args: argparse.Namespace) -> int:
     try:
         samples = fetch(args.cache)
     except (DatasetError, OSError) as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     print(f"{len(samples)} public samples ready in {args.cache}")
     return 0
@@ -228,7 +228,7 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     try:
         samples = load_samples(args.cache)
     except DatasetError as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     built = layout(
         [(sf.read(s.audio, dtype="float32")[0], s.english, s.vietnamese) for s in samples]
@@ -259,7 +259,7 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
         else:
             result = asyncio.run(run())
     except (EndpointError, ReplayError, OSError) as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     metrics = score(built.utterances, result.received, result.sent, shown)
     pace = "realtime" if realtime else "fast"
@@ -267,7 +267,9 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out.write_text(
+        json.dumps(redact_data(report), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(
         f"word error rate {report['wer']:.1%}, time accuracy {report['time_accuracy']:.0%}, "
         f"non-speech segments {report['nonspeech_segments']}, "
@@ -299,11 +301,11 @@ def cmd_eval_cases(args: argparse.Namespace) -> int:
     try:
         results = asyncio.run(run_cases(load_translator(profile.mt)))
     except (EngineError, ImportError) as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     for result in results:
         problems = "; ".join(result.problems)
-        print(f"FAIL  {result.name}: {problems}" if problems else f"pass  {result.name}")
+        print(redact(f"FAIL  {result.name}: {problems}" if problems else f"pass  {result.name}"))
     if args.out:
         report = {
             "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -312,7 +314,9 @@ def cmd_eval_cases(args: argparse.Namespace) -> int:
             "cases": [asdict(result) for result in results],
         }
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        args.out.write_text(
+            json.dumps(redact_data(report), ensure_ascii=False, indent=2) + "\n", "utf-8"
+        )
     return 1 if any(result.problems for result in results) else 0
 
 
@@ -330,12 +334,12 @@ def cmd_eval_check(args: argparse.Namespace) -> int:
             else None
         )
     except (OSError, ValueError) as exc:
-        print(f"li: cannot read the report or baseline: {exc}", file=sys.stderr)
+        print(f"li: cannot read the report or baseline: {redact(str(exc))}", file=sys.stderr)
         return 2
     checks = check(report, baseline)
     for item in checks:
         state = "skip" if item.ok is None else "pass" if item.ok else "FAIL"
-        print(f"{state}  {item.name}: {item.detail}")
+        print(redact(f"{state}  {item.name}: {item.detail}"))
     return 1 if any(item.ok is False for item in checks) else 0
 
 
@@ -451,11 +455,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return args.func(args)
     except ConfigError as exc:
-        print(f"li: configuration error: {exc}", file=sys.stderr)
+        print(f"li: configuration error: {redact(str(exc))}", file=sys.stderr)
         return 2
     except UsageError as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 2
     except TranscriptError as exc:
-        print(f"li: {exc}", file=sys.stderr)
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1

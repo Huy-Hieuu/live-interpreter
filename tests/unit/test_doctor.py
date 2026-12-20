@@ -129,7 +129,7 @@ def test_setup_pulls_a_missing_translation_model(
         captured = capsys.readouterr()
         assert stub.models == ["stub", "gemma"]
         assert "llm translation ready: openai:gemma" in captured.out
-        assert captured.err.count("gemma: pulling 1234") == 1
+        assert captured.err.count("pulling model") == 3
         assert doctor(path, capsys)[0] == 0
 
 

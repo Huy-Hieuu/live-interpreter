@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
+from live_interpreter.config import redact
 from live_interpreter.protocol import (
     AUDIO_ENCODING,
     BYTES_PER_SAMPLE,
@@ -194,7 +195,7 @@ class EngineLink:
                         return
                 except (OSError, TimeoutError, WebSocketException, StreamLost) as exc:
                     self._lost()
-                    await self.engines.failed(connection, str(exc) or type(exc).__name__)
+                    await self.engines.failed(connection, redact(str(exc)) or type(exc).__name__)
         finally:
             self.queue.put_nowait(None)
 
@@ -277,7 +278,7 @@ class EngineLink:
             try:
                 msg = decode(await asyncio.wait_for(ws.recv(), EVENT_TIMEOUT_S))
             except ProtocolError as exc:
-                raise LinkError(f"the engine sent an invalid message: {exc}") from exc
+                raise LinkError(f"the engine sent an invalid message: {redact(str(exc))}") from exc
             if msg is not None:  # unknown types are skipped
                 return msg
 

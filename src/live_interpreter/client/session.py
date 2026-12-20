@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from live_interpreter.config import Config
+from live_interpreter.config import Config, redact
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Translation
 
 from .audio import AudioError, AudioSource
@@ -65,7 +65,15 @@ class TranscriptRecorder:
         self.writer = writer
 
     def on_engine(self, from_ms: int, endpoint: str, info: EngineInfo) -> None:
-        self.writer.append(EngineRecord(from_ms, endpoint, info.profile, info.asr, info.mt))
+        self.writer.append(
+            EngineRecord(
+                from_ms,
+                redact(endpoint),
+                redact(info.profile),
+                redact(info.asr),
+                redact(info.mt) if info.mt else None,
+            )
+        )
 
     def on_event(self, source: str, msg: Message) -> None:
         # shortcut: a failed disk write ends the session with its error; keeping captions
@@ -73,7 +81,9 @@ class TranscriptRecorder:
         if isinstance(msg, Final):
             self.writer.append(SegmentRecord(msg.seg, source, msg.start_ms, msg.end_ms, msg.text))
         elif isinstance(msg, Translation):
-            self.writer.append(TranslationRecord(msg.seg, msg.text, msg.error))
+            self.writer.append(
+                TranslationRecord(msg.seg, msg.text, redact(msg.error) if msg.error else None)
+            )
         elif isinstance(msg, Gap):
             self.writer.append(GapRecord(source, msg.start_ms, msg.end_ms, msg.reason))
 
