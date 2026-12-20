@@ -13,7 +13,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
-from live_interpreter.config import Config, secret
+from live_interpreter.config import Config, redact, secret
 from live_interpreter.protocol import HEALTH_PATH, STREAM_PATH, Health, encode_health
 
 from .log import log, log_text_on
@@ -91,7 +91,7 @@ async def _serve(engine: Engine, host: str, port: int, managed: bool) -> int:
             await engine.host.load()
         except Exception as exc:
             log("load_failed", error=type(exc).__name__)
-            print(f"li engine: could not load models: {exc}", file=sys.stderr)
+            print(f"li engine: could not load models: {redact(str(exc))}", file=sys.stderr)
             return 1
         engine.state = "ready"
         log("ready")
@@ -119,7 +119,7 @@ def run_engine(config: Config, profile_name: str, host: str, port: int, managed:
     try:
         model_host = ModelHost(profile)
     except EngineError as exc:
-        print(f"li engine: {exc}", file=sys.stderr)
+        print(f"li engine: {redact(str(exc))}", file=sys.stderr)
         return 2
     try:
         return asyncio.run(_serve(Engine(model_host, token), host, port, managed))

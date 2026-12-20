@@ -37,6 +37,7 @@
 # Secrets and local configuration
 .env
 .env.*
+!.env.example
 config.local.toml
 
 # Python

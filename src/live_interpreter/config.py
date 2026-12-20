@@ -8,19 +8,112 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import sys
 import tomllib
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 APP_NAME = "live-interpreter"
 CONFIG_ENV = "LI_CONFIG"
+SECRET_KEYS = {"api_key", "token", "key", "secret", "password"}
+_SECRET_ENV_NAMES = {"LI_ENGINE_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"}
+
+
+def redact(text: str) -> str:
+    """Remove configured secret values and credentials from diagnostic text."""
+    names = _SECRET_ENV_NAMES | {
+        name for name in os.environ if re.search(r"(?:KEY|TOKEN|SECRET|PASSWORD)$", name, re.I)
+    }
+    values = {os.environ[name] for name in names if os.environ.get(name)}
+    for value in sorted(values, key=len, reverse=True):
+        text = text.replace(value, "[redacted]").replace(quote(value, safe=""), "[redacted]")
+    text = re.sub(r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?)[^\r\n\"'}]+", r"\1[redacted]", text)
+    text = re.sub(
+        r"(?i)([?&](?:api[_-]?key|token|key|secret|password)=)[^&\s\"']+", r"\1[redacted]", text
+    )
+    text = re.sub(r"(://)[^/@\s]+@", r"\1[redacted]@", text)
+    return re.sub(r"\bsk-[A-Za-z0-9_-]{16,}", "[redacted]", text)
+
+
+def redact_data(value: Any) -> Any:
+    """Redact strings before serialization so JSON escaping cannot conceal a key."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {
+            redact(k) if isinstance(k, str) else k: (
+                "[redacted]"
+                if isinstance(k, str) and k.lower() in SECRET_KEYS | {"authorization"}
+                else redact_data(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list | tuple):
+        return [redact_data(item) for item in value]
+    return value
+
+
+def _load_dotenv(path: Path, *, warn_permissions: bool = False) -> None:
+    if not path.exists():
+        return
+    if warn_permissions and path.stat().st_mode & 0o044:
+        warnings.warn(
+            f"{path}: .env is readable by group or others; run chmod 600 on this file",
+            UserWarning,
+            stacklevel=2,
+        )
+    try:
+        contents = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise ConfigError(
+            f"{path}: unable to read .env as UTF-8; check file access and encoding"
+        ) from None
+    for number, line in enumerate(contents.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ConfigError(f"{path}:{number}: expected NAME=value in .env")
+        if value.startswith(("'", '"')):
+            end = value.find(value[0], 1)
+            if end < 0 or (
+                value[end + 1 :].strip() and not value[end + 1 :].lstrip().startswith("#")
+            ):
+                raise ConfigError(f"{path}:{number}: invalid quoted .env value")
+            value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+        _SECRET_ENV_NAMES.add(name)
+        os.environ.setdefault(name, value)
+
+
+def _check_secrets(table: dict[str, Any], where: str) -> None:
+    for key, value in table.items():
+        if key.lower() in SECRET_KEYS:
+            raise ConfigError(
+                f"{where}: literal secrets are forbidden; use api_key_env / token_env "
+                "to name an environment variable and put its value in the .env file"
+            )
+        if key in {"api_key_env", "token_env"} and isinstance(value, str):
+            _SECRET_ENV_NAMES.add(value)
+        if isinstance(value, dict):
+            _check_secrets(value, f"{where}.{key}")
 
 
 class ConfigError(ValueError):
     """The configuration is invalid; the message names the file and the key."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(redact(message))
 
 
 def default_config_path() -> Path:
@@ -89,7 +182,7 @@ class AdapterSpec:
 
     def describe(self) -> str:
         model = self.options.get("model")
-        return f"{self.adapter}:{model}" if model else self.adapter
+        return redact(f"{self.adapter}:{model}" if model else self.adapter)
 
 
 @dataclass(frozen=True)
@@ -101,7 +194,10 @@ class Profile:
 
 def secret(env_name: str | None) -> str | None:
     """The value of the environment variable that holds a secret; None when unset or empty."""
-    return os.environ.get(env_name) or None if env_name else None
+    if env_name:
+        _SECRET_ENV_NAMES.add(env_name)
+        return os.environ.get(env_name) or None
+    return None
 
 
 @dataclass(frozen=True)
@@ -167,6 +263,10 @@ def load_config(path: Path | None = None, overrides: Mapping[str, Any] | None = 
     """
     explicit = path is not None
     path = path or default_config_path()
+    dotenv = path.parent / ".env"
+    _load_dotenv(dotenv, warn_permissions=True)
+    if dotenv.resolve() != (Path.cwd() / ".env").resolve():
+        _load_dotenv(Path.cwd() / ".env")
     data: dict[str, Any] = {}
     if path.exists():
         try:
@@ -175,6 +275,7 @@ def load_config(path: Path | None = None, overrides: Mapping[str, Any] | None = 
             raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
     elif explicit:
         raise ConfigError(f"{path}: configuration file not found")
+    _check_secrets(data, str(path))
     raw = merge(defaults(), data, str(path))
     for key, value in (overrides or {}).items():
         section, _, name = key.partition(".")
@@ -305,7 +406,7 @@ def _toml_table(header: str, table: dict[str, Any]) -> list[str]:
     lines = [f"[{header}]"]
     for key, value in table.items():
         line = f"{key} = {_toml_value(value)}"
-        if key == "token_env":
+        if key in {"token_env", "api_key_env"}:
             # Secrets are masked: only say whether the variable is set.
             line += "  # set, value hidden" if secret(value) else "  # not set"
         lines.append(line)
@@ -315,11 +416,12 @@ def _toml_table(header: str, table: dict[str, Any]) -> list[str]:
 def render_toml(config: Config) -> str:
     """The effective configuration as TOML, with secrets masked."""
     lines: list[str] = []
+    raw = redact_data(config.raw)
     for section, keys in SCHEMA.items():
-        table = config.raw[section]
+        table = raw[section]
         if keys is None:
             for name, entry in table.items():
                 lines += _toml_table(f"{section}.{name}", entry)
         else:
             lines += _toml_table(section, table)
-    return "\n".join(lines)
+    return redact("\n".join(lines))

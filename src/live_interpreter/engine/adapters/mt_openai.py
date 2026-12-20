@@ -10,6 +10,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
+from email.message import Message
 from typing import Any
 
 from live_interpreter.engine.ports import SegmentPair, TranslatorUnavailable
@@ -90,10 +91,10 @@ def install(options: Mapping[str, Any]) -> None:
             for line in response:
                 progress = json.loads(line)
                 if "error" in progress:
-                    raise RuntimeError(f"pulling {model} failed: {progress['error']}")
+                    raise RuntimeError("model download failed; check the LLM server")
                 if progress.get("status", status) != status:
                     status = progress["status"]
-                    print(f"{model}: {status}", file=sys.stderr)
+                    print("pulling model", file=sys.stderr)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(
             f"{model} is not on the LLM server, which cannot pull it ({exc.code}); load it there"
@@ -128,14 +129,16 @@ class OpenAITranslator:
         try:
             with _opener.open(request, timeout=self.timeout_s) as response:
                 answer = json.loads(response.read())
-        except urllib.error.HTTPError:
-            raise
+        except urllib.error.HTTPError as exc:
+            raise urllib.error.HTTPError(
+                "", exc.code, "translation request failed", Message(), None
+            ) from None
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, TimeoutError):
-                raise TimeoutError from exc
-            raise TranslatorUnavailable(str(exc.reason)) from exc
-        except ConnectionError as exc:
-            raise TranslatorUnavailable(str(exc)) from exc
+                raise TimeoutError from None
+            raise TranslatorUnavailable("translation server connection failed") from None
+        except ConnectionError:
+            raise TranslatorUnavailable("translation server connection failed") from None
         text = clean(answer["choices"][0]["message"]["content"] or "")
         if not text:
             raise ValueError("empty translation")

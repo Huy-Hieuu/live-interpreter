@@ -9,12 +9,14 @@ import sys
 import time
 from typing import Any
 
+from live_interpreter.config import redact_data
+
 _text = False  # debug.log_text
 
 
 def log(event: str, **fields: Any) -> None:
     record = {"ts": round(time.time(), 3), "event": event, **fields}
-    print(json.dumps(record), file=sys.stderr, flush=True)
+    print(json.dumps(redact_data(record)), file=sys.stderr, flush=True)
 
 
 def log_text_on() -> None:

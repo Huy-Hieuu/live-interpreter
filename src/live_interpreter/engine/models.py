@@ -11,7 +11,7 @@ from types import ModuleType
 from typing import NamedTuple
 
 from live_interpreter import __version__
-from live_interpreter.config import AdapterSpec, Profile
+from live_interpreter.config import AdapterSpec, Profile, redact
 from live_interpreter.protocol import EngineInfo
 
 from .pipeline.local_agreement import LocalAgreement
@@ -127,7 +127,7 @@ class ModelHost:
         mt = self.profile.mt
         return EngineInfo(
             version=__version__,
-            profile=self.profile.name,
+            profile=redact(self.profile.name),
             asr=self.profile.asr.describe(),
             mt=mt.describe() if mt else None,
             mt_available=self.translation is not None and self.translation.available,
