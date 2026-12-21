@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -25,6 +26,7 @@ SYSTEM_PROMPT = (
     "Reply with the Vietnamese translation only."
 )
 CHECK_TIMEOUT_S = 2
+LOAD_TIMEOUT_S = 120  # loading a model into a busy Mac's memory can take tens of seconds
 PULL_TIMEOUT_S = 60  # between two progress lines of a model download
 START_HINT = "start the LLM server (on the Mac, open Ollama or run ollama serve)"
 TOKENS_PER_WORD = 4  # Vietnamese needs more tokens than English; anything far longer is invented
@@ -107,6 +109,7 @@ class OpenAITranslator:
         self.base_url = options["base_url"].rstrip("/")
         self.model = options["model"]
         self.timeout_s = options.get("timeout_ms", 3000) / 1000
+        self._loading = threading.Lock()
 
     def request(self, text: str, context: Sequence[SegmentPair]) -> dict[str, Any]:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -114,20 +117,42 @@ class OpenAITranslator:
             messages.append({"role": "user", "content": pair.source})
             messages.append({"role": "assistant", "content": pair.target})
         messages.append({"role": "user", "content": text})
-        return {
+        body = {
             "model": self.model,
             "messages": messages,
             "temperature": 0,
             "max_tokens": MIN_TOKENS + TOKENS_PER_WORD * len(text.split()),
             "stream": False,
         }
+        # Reasoning models spend the token limit thinking and answer nothing; "none" turns it
+        # off on servers that support it (Ollama). Models without reasoning reject the field.
+        if effort := self.options.get("reasoning_effort"):
+            body["reasoning_effort"] = effort
+        return body
 
-    def _post(self, body: dict[str, Any]) -> str:
+    def load(self) -> None:
+        """Have the server load the model, in the background, unless that is already running.
+
+        Ollama loads a model on its first request and unloads it when idle, and it drops a load
+        when the request is cut off; a request cut off by the time limit would never load it.
+        """
+        if self._loading.acquire(blocking=False):
+            threading.Thread(target=self._load, daemon=True).start()
+
+    def _load(self) -> None:
+        try:
+            self._post(self.request("Hello.", []), LOAD_TIMEOUT_S)
+        except Exception:
+            pass  # the next translation reports the failure
+        finally:
+            self._loading.release()
+
+    def _post(self, body: dict[str, Any], timeout_s: float) -> str:
         headers = {"Content-Type": "application/json", **_auth(self.options)}
         url = self.base_url + "/chat/completions"
         request = urllib.request.Request(url, json.dumps(body).encode(), headers)
         try:
-            with _opener.open(request, timeout=self.timeout_s) as response:
+            with _opener.open(request, timeout=timeout_s) as response:
                 answer = json.loads(response.read())
         except urllib.error.HTTPError as exc:
             raise urllib.error.HTTPError(
@@ -144,12 +169,23 @@ class OpenAITranslator:
             raise ValueError("empty translation")
         return text
 
+    def _translate(self, body: dict[str, Any]) -> str:
+        try:
+            return self._post(body, self.timeout_s)
+        except TimeoutError:
+            self.load()  # the model may have been unloaded
+            raise
+
     async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
         # The queue enforces the time limit; the socket timeout ends a stalled thread.
-        return await asyncio.to_thread(self._post, self.request(text, context))
+        return await asyncio.to_thread(self._translate, self.request(text, context))
 
     async def available(self) -> bool:
-        return await asyncio.to_thread(problem, self.options) is None
+        """Whether the server answers and has the model; if so, the model is loaded too."""
+        ok = await asyncio.to_thread(problem, self.options) is None
+        if ok:
+            self.load()
+        return ok
 
 
 def load_translator(options: Mapping[str, Any]) -> OpenAITranslator:

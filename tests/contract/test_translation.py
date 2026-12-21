@@ -54,7 +54,8 @@ def test_ordered_translations_failures_within_the_limit_and_recovery(tmp_path: P
         assert [t.text for t in normal.of(Translation)] == [f"vi {f.text}" for f in finals]
         assert len(finals) == 3
         # the second request carries the first pair as context
-        assert stub.requests[1]["messages"][1:3] == [
+        second = next(r for r in stub.requests if r["messages"][-1]["content"] == finals[1].text)
+        assert second["messages"][1:3] == [
             {"role": "user", "content": finals[0].text},
             {"role": "assistant", "content": f"vi {finals[0].text}"},
         ]

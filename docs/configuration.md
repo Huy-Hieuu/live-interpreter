@@ -50,7 +50,7 @@ log_text = false
 
 [profiles.mac]
 asr = { adapter = "parakeet-mlx", model = "mlx-community/parakeet-tdt-0.6b-v2", step_ms = 1000 }
-mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e4b", timeout_ms = 3000 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e4b", reasoning_effort = "none", timeout_ms = 3000 }
 
 [profiles.gpu]
 asr = { adapter = "faster-whisper", model = "large-v3", device = "cuda", step_ms = 500 }
@@ -145,12 +145,15 @@ Each is a table with an `adapter` name; the other keys are options of that adapt
 
 The `openai` translation adapter calls an OpenAI-compatible chat completions server, such as Ollama or vLLM.
 Its options are `base_url` (for example `http://127.0.0.1:11434/v1`), `model`, `timeout_ms` (default 3000, the time limit of one translation) and, when the server needs a key, `api_key_env`, the environment variable that holds it.
+`reasoning_effort`, when set, is sent with each request; the `mac` profile sets it to `"none"` because Gemma 4 in Ollama otherwise thinks about short inputs such as "Okay." until the token limit and returns no translation.
+Leave it unset for models without reasoning, which reject it.
 
 On Apple Silicon, follow [setup-mac.md](setup-mac.md): `uv run li setup --profile mac` downloads the recognition model and Silero and pulls the translation model into Ollama.
 The `mac` recognition adapter, `parakeet-mlx`, runs NVIDIA Parakeet TDT on MLX and takes `model` (default `mlx-community/parakeet-tdt-0.6b-v2`, English only) and `step_ms` (1000 in this profile).
 The earlier default, `mlx-whisper` with `model = "mlx-community/whisper-large-v3-turbo"`, is still available; measure both with `li eval run` before you switch.
 The engine reads those models from the user cache and the local LLM server, and does not download anything during a session.
 If the LLM server does not answer, the engine still starts, reports translation as unavailable and uses it again as soon as the server answers.
+When the server answers, and again after a translation times out, the engine has it load the model in the background, because Ollama unloads idle models; translations that arrive during the load (about 10 seconds on a Mac) fail.
 `uv run li doctor` checks each endpoint, the models and the LLM server, and prints a fix for each problem.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
 
