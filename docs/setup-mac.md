@@ -7,8 +7,8 @@ After setup, sessions need no internet connection.
 ## Requirements
 
 - A Mac with Apple Silicon (M1 or newer) and macOS 14.2 or newer.
-- 16 GB of memory: the recognition and translation models together use about 9 GB.
-- About 10 GB of free disk space for the models.
+- 16 GB of memory: the recognition and translation models together use about 7 GB.
+- About 8 GB of free disk space for the models.
 - [uv](https://docs.astral.sh/uv/) and Python 3.12.
 
 ## 1. Install the project
@@ -44,7 +44,7 @@ This is the only step that downloads models:
 
 - Silero voice activity detection (about 2 MB) into `~/Library/Caches/live-interpreter`.
 - Parakeet TDT 0.6B v2 for MLX (about 2.5 GB on disk, 1.2 GB in memory) into the Hugging Face cache, `~/.cache/huggingface`.
-- The translation model, `gemma4:e4b` (about 6.6 GB), into Ollama.
+- The translation model, `gemma4:e2b` (about 4.6 GB), into Ollama.
 
 It ends with `mac recognition ready` and `mac translation ready`.
 Running it again downloads only what is missing.
@@ -61,7 +61,7 @@ Typical problems:
 | Problem | Fix |
 | --- | --- |
 | `the LLM server at http://127.0.0.1:11434/v1 does not answer` | Start Ollama: open the app or run `ollama serve`. |
-| `gemma4:e4b is not on the LLM server` | Run `uv run li setup --profile mac` again. |
+| `gemma4:e2b is not on the LLM server` | Run `uv run li setup --profile mac` again. |
 | `parakeet_mlx is not installed` | Run `uv sync --extra engine-mlx`. |
 | `not downloaded` | Run `uv run li setup --profile mac`. |
 

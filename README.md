@@ -51,7 +51,7 @@ flowchart LR
 ```
 
 The client contains no model code, and the engine is the same program on the Mac and on the GPU server.
-On the Mac the engine recognises speech with NVIDIA Parakeet on MLX and translates with Gemma 4 E4B in Ollama; the GPU server uses Whisper large-v3 and a larger Gemma 4 model in vLLM.
+On the Mac the engine recognises speech with NVIDIA Parakeet on MLX and translates with Gemma 4 E2B in Ollama; the GPU server uses Whisper large-v3 and a larger Gemma 4 model in vLLM.
 The full design, with alternatives, trade-offs, data model, latency budget, failure modes and test strategy, is in [`design.md`](openspec/changes/add-mvp-live-interpreter/design.md).
 
 ## Privacy
