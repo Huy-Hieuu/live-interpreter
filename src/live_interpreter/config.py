@@ -143,8 +143,8 @@ def defaults() -> dict[str, Any]:
             "fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}},
             "mac": {
                 "asr": {
-                    "adapter": "mlx-whisper",
-                    "model": "mlx-community/whisper-large-v3-turbo",
+                    "adapter": "parakeet-mlx",
+                    "model": "mlx-community/parakeet-tdt-0.6b-v2",
                     "step_ms": 1000,
                 },
                 "mt": {

@@ -23,6 +23,7 @@ from .ports import Transcriber, TranscriberModel, Translator
 ASR_ADAPTERS = {
     "fake": "fake",
     "mlx-whisper": "asr_mlx_whisper",
+    "parakeet-mlx": "asr_parakeet_mlx",
     "faster-whisper": "asr_faster_whisper",
 }
 MT_ADAPTERS = {"fake": "fake", "openai": "mt_openai"}
