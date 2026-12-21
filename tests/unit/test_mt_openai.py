@@ -49,6 +49,22 @@ def test_reasoning_effort_is_sent_when_configured() -> None:
     assert stub.requests[0]["reasoning_effort"] == "none"
 
 
+def test_a_timed_out_request_loads_the_model_in_the_background() -> None:
+    # Ollama drops a model load when the request is cut off, so the loader must outlive it.
+    with LLMStub(mode="stall") as stub:
+        translator = load_translator({"base_url": stub.url, "model": "m", "timeout_ms": 200})
+        for _ in range(2):
+            with pytest.raises(TimeoutError):
+                asyncio.run(translator.translate("It ships in May.", []))
+        deadline = time.monotonic() + 2
+        # The first load stalls, so the second timeout must not start another one.
+        while len(stub.requests) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        stub.release.set()
+    texts = [body["messages"][-1]["content"] for body in stub.requests]
+    assert sorted(texts) == ["Hello.", "It ships in May.", "It ships in May."]
+
+
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [
