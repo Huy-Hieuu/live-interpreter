@@ -1,14 +1,14 @@
 # Setting up on a Mac
 
 This guide installs the local engine on a Mac with Apple Silicon.
-Speech recognition runs in the engine with MLX Whisper, and translation runs in Ollama next to it.
+Speech recognition runs in the engine with NVIDIA Parakeet on MLX, and translation runs in Ollama next to it.
 After setup, sessions need no internet connection.
 
 ## Requirements
 
 - A Mac with Apple Silicon (M1 or newer) and macOS 14.2 or newer.
-- 16 GB of memory: Whisper and the translation model together use about 9 GB.
-- About 9 GB of free disk space for the models.
+- 16 GB of memory: the recognition and translation models together use about 9 GB.
+- About 10 GB of free disk space for the models.
 - [uv](https://docs.astral.sh/uv/) and Python 3.12.
 
 ## 1. Install the project
@@ -43,7 +43,7 @@ uv run li setup --profile mac
 This is the only step that downloads models:
 
 - Silero voice activity detection (about 2 MB) into `~/Library/Caches/live-interpreter`.
-- Whisper large-v3 turbo for MLX (about 1.6 GB) into the Hugging Face cache, `~/.cache/huggingface`.
+- Parakeet TDT 0.6B v2 for MLX (about 2.5 GB on disk, 1.2 GB in memory) into the Hugging Face cache, `~/.cache/huggingface`.
 - The translation model, `gemma4:e4b` (about 6.6 GB), into Ollama.
 
 It ends with `mac recognition ready` and `mac translation ready`.
@@ -62,7 +62,7 @@ Typical problems:
 | --- | --- |
 | `the LLM server at http://127.0.0.1:11434/v1 does not answer` | Start Ollama: open the app or run `ollama serve`. |
 | `gemma4:e4b is not on the LLM server` | Run `uv run li setup --profile mac` again. |
-| `mlx_whisper is not installed` | Run `uv sync --extra engine-mlx`. |
+| `parakeet_mlx is not installed` | Run `uv sync --extra engine-mlx`. |
 | `not downloaded` | Run `uv run li setup --profile mac`. |
 
 If Ollama is not running when a session starts, captions still appear in English and translation starts as soon as Ollama answers.

@@ -19,7 +19,7 @@ def test_defaults_without_a_file(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
     assert [e.name for e in config.endpoints] == ["local"]
     assert config.endpoints[0].managed and config.endpoints[0].profile == "mac"
-    assert config.profiles["mac"].asr.adapter == "mlx-whisper"
+    assert config.profiles["mac"].asr.adapter == "parakeet-mlx"
     assert (config.source, config.mic, config.caption_lines, config.show_original) == (
         "system",
         False,

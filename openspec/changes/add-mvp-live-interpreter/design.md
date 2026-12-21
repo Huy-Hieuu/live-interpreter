@@ -229,16 +229,19 @@ The same engine program runs on the Mac (started by the client as a child proces
 - **Why not more**: voice activity detection, the streaming policy and the segmenter are engine logic, not backends.
   They are written once and shared by all profiles, which is what keeps local and GPU behaviour the same.
 
-### D4. Recognition model: Whisper on both platforms
+### D4. Recognition model: Parakeet on the Mac, Whisper on the GPU server
 
-- **Decision**: Whisper large-v3-turbo through `mlx-whisper` on the Mac; Whisper large-v3 through `faster-whisper` on the GPU server.
+- **Decision**: NVIDIA Parakeet TDT 0.6B v2 through `parakeet-mlx` on the Mac; Whisper large-v3 through `faster-whisper` on the GPU server.
   The language is fixed to English.
-- **Why**: the same model family on both platforms gives the same output conventions (punctuation, casing, word timestamps), so one segmenter and one set of golden tests serve both.
-  Whisper is robust to accents, meeting audio and background music, and both runtimes are mature.
+- **Why**: both produce punctuation, casing and word timestamps, so one segmenter and one streaming policy serve both.
   Sentence punctuation in the output matters because the segmenter uses it to cut translation units.
-- **Alternatives**: natively streaming models (for example NVIDIA Parakeet and Nemotron streaming, Voxtral realtime, Kyutai) promise lower latency, but each has a different runtime per platform and different output conventions.
-  They are the first upgrade to try behind the `Transcriber` port once the evaluation harness exists.
-  whisper.cpp is equivalent to `mlx-whisper` for our purpose and has no CUDA advantage over `faster-whisper`.
+  On the Mac, Parakeet made about a third fewer errors than Whisper large-v3-turbo on meeting audio (AMI), kept up with real time where Whisper fell behind, and holds fewer weights in memory (1.2 GB against 1.6 GB).
+  Whisper large-v3 stays on the GPU server, where speed is not the limit, until an evaluation there says otherwise.
+- **Alternatives**: Whisper large-v3-turbo through `mlx-whisper`, the first Mac default, stays available as an adapter.
+  Parakeet TDT 0.6B v3 (multilingual) was slightly less accurate in English.
+  Kyutai STT 1B made two to three times the errors of Parakeet.
+  Apple's SpeechAnalyzer (macOS 26) needs a Swift helper and published English benchmarks put it behind Parakeet.
+  whisper.cpp and WhisperKit run the same Whisper models as `mlx-whisper`.
 
 ### D5. Streaming policy: LocalAgreement, implemented once in the engine
 
@@ -330,7 +333,7 @@ source = "system"                   # "system" or "app:<application name>"
 mic = false
 
 [profiles.mac]
-asr = { adapter = "mlx-whisper", model = "mlx-community/whisper-large-v3-turbo", step_ms = 1000 }
+asr = { adapter = "parakeet-mlx", model = "mlx-community/parakeet-tdt-0.6b-v2", step_ms = 1000 }
 mt  = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "<4B-class model>", timeout_ms = 3000 }
 
 [profiles.gpu]
@@ -359,6 +362,7 @@ live-interpreter/
 │   │   │   └── translation.py      ordered queue, context, time limit
 │   │   └── adapters/
 │   │       ├── asr_mlx_whisper.py
+│   │       ├── asr_parakeet_mlx.py
 │   │       ├── asr_faster_whisper.py
 │   │       ├── mt_openai.py
 │   │       └── fake.py             deterministic models for tests
@@ -476,7 +480,8 @@ The MVP adapters are therefore small:
 
 | Adapter | Kind | Used by profile | Content |
 | --- | --- | --- | --- |
-| `mlx-whisper` | decode function | `mac` | Calls `mlx_whisper` with word timestamps. |
+| `parakeet-mlx` | decode function | `mac` | Calls `parakeet_mlx` and joins subword tokens into timed words. |
+| `mlx-whisper` | decode function | - | Calls `mlx_whisper` with word timestamps. |
 | `faster-whisper` | decode function | `gpu` | Calls `faster_whisper` on CUDA with word timestamps. |
 | `openai` | `Translator` | `mac`, `gpu` | Calls an OpenAI-compatible chat endpoint. |
 | `fake` | both | tests | Scripted words and a reversible "translation". |

@@ -16,7 +16,7 @@ def words(text: str) -> list[str]:
 
 
 def test_headless_file_prints_the_public_sample_text(tmp_path: Path) -> None:
-    pytest.importorskip("mlx_whisper")
+    pytest.importorskip("parakeet_mlx")
     cache = Path(os.environ.get("LI_EVAL_CACHE", "eval/cache/fleurs"))
     sample = min(load_samples(cache), key=lambda sample: sample.audio.stat().st_size)
     config = tmp_path / "config.toml"
