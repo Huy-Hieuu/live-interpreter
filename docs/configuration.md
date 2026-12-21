@@ -50,7 +50,7 @@ log_text = false
 
 [profiles.mac]
 asr = { adapter = "parakeet-mlx", model = "mlx-community/parakeet-tdt-0.6b-v2", step_ms = 1000 }
-mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e4b", reasoning_effort = "none", timeout_ms = 3000 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "gemma4:e2b", reasoning_effort = "none", timeout_ms = 3000 }
 
 [profiles.gpu]
 asr = { adapter = "faster-whisper", model = "large-v3", device = "cuda", step_ms = 500 }
