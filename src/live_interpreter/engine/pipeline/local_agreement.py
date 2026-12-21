@@ -15,6 +15,9 @@ SAMPLES_PER_MS = SAMPLE_RATE // 1000
 TRIM_MS = 10_000  # longer windows are cut at the last confirmed word
 FORCE_MS = 12_000  # finish the window like an utterance if agreement cannot move it forward
 OVERLAP_MS = 100  # timestamp jitter allowed when skipping words already confirmed
+# A re-decoded last confirmed word can start this far past the boundary; a speaker's own
+# immediate repetition of that word within it is dropped too.
+REPEAT_MS = 320
 PROMPT_CHARS = 200
 # Phrases Whisper invents on silence and music; dropped wherever they appear.
 HALLUCINATIONS = [
@@ -115,10 +118,10 @@ class LocalAgreementTranscriber:
             end_ms = min(end, base + word.end_ms)
             if start_ms < self.confirmed_end - OVERLAP_MS or end_ms <= last_end:
                 continue
-            # A retry can shift the last confirmed word slightly past the boundary.
+            # A retry can shift the last confirmed word past the boundary.
             if (
                 not words
-                and start_ms < self.confirmed_end
+                and start_ms < self.confirmed_end + REPEAT_MS
                 and _norm(word.text) == self.last_confirmed
             ):
                 continue
