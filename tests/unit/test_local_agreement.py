@@ -50,6 +50,23 @@ def test_two_agreeing_decodes_confirm_and_confirmed_words_never_change() -> None
     assert texts(transcriber.end_utterance()) == ["today."]
 
 
+def test_a_confirmed_word_shifted_past_the_boundary_is_not_repeated() -> None:
+    # Parakeet moved the confirmed "of" (680-760) to 760-1000 in the next decode.
+    decode, _ = scripted(
+        words(("sort", 500, 680), ("of", 680, 760)),
+        words(("sort", 500, 680), ("of", 680, 760), ("shell.", 800, 1900)),
+        words(("sort", 500, 760), ("of", 760, 1000), ("shell.", 1000, 1900)),
+    )
+    transcriber = LocalAgreementTranscriber(decode, step_ms=1000)
+    transcriber.push(STEP)
+    transcriber.poll()
+    transcriber.push(STEP)
+    assert texts(transcriber.poll()) == ["sort", "of"]
+    transcriber.push(STEP)
+    assert texts(transcriber.poll()) == ["shell."]
+    assert texts(transcriber.end_utterance()) == []
+
+
 def test_known_hallucinations_and_symbols_are_dropped() -> None:
     noise = words(
         ("Thank", 0, 100),
