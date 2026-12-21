@@ -107,7 +107,7 @@ To try another Ollama model, pull it with `ollama pull <model>` or set it in the
 
 ```toml
 [profiles.mac]
-mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "<model>", timeout_ms = 3000 }
+mt = { adapter = "openai", base_url = "http://127.0.0.1:11434/v1", model = "<model>", reasoning_effort = "none", timeout_ms = 3000 }
 ```
 
 See [configuration.md](configuration.md) for every option and [evaluation.md](evaluation.md) to measure a model before you switch.

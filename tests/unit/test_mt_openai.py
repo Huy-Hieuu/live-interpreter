@@ -39,6 +39,14 @@ def test_request_has_prompt_context_and_limits(monkeypatch: pytest.MonkeyPatch) 
         {"role": "user", "content": "It ships in May."},
     ]
     assert stub.headers[0]["Authorization"] == "Bearer secret"
+    assert "reasoning_effort" not in body
+
+
+def test_reasoning_effort_is_sent_when_configured() -> None:
+    with LLMStub() as stub:
+        options = {"base_url": stub.url, "model": "m", "reasoning_effort": "none"}
+        asyncio.run(load_translator(options).translate("Okay.", []))
+    assert stub.requests[0]["reasoning_effort"] == "none"
 
 
 @pytest.mark.parametrize(

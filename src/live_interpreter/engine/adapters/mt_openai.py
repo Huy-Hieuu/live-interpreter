@@ -114,13 +114,18 @@ class OpenAITranslator:
             messages.append({"role": "user", "content": pair.source})
             messages.append({"role": "assistant", "content": pair.target})
         messages.append({"role": "user", "content": text})
-        return {
+        body = {
             "model": self.model,
             "messages": messages,
             "temperature": 0,
             "max_tokens": MIN_TOKENS + TOKENS_PER_WORD * len(text.split()),
             "stream": False,
         }
+        # Reasoning models spend the token limit thinking and answer nothing; "none" turns it
+        # off on servers that support it (Ollama). Models without reasoning reject the field.
+        if effort := self.options.get("reasoning_effort"):
+            body["reasoning_effort"] = effort
+        return body
 
     def _post(self, body: dict[str, Any]) -> str:
         headers = {"Content-Type": "application/json", **_auth(self.options)}

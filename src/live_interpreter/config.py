@@ -151,6 +151,7 @@ def defaults() -> dict[str, Any]:
                     "adapter": "openai",
                     "base_url": "http://127.0.0.1:11434/v1",
                     "model": "gemma4:e4b",
+                    "reasoning_effort": "none",
                     "timeout_ms": 3000,
                 },
             },
