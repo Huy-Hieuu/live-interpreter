@@ -36,6 +36,18 @@ def test_quiet_advances_without_discarding_the_preroll() -> None:
     )
 
 
+def test_longer_preroll_recovers_audio_before_a_quiet_onset_crosses_threshold() -> None:
+    gate = VoiceActivity(lambda frame: float(frame.max()), preroll_frames=48)
+    gate.push(np.zeros(FRAME * 12, dtype=np.float32))
+    weak_speech = np.full(FRAME * 32, 0.1, dtype=np.float32)
+    (quiet,) = gate.push(weak_speech)
+    assert isinstance(quiet, Quiet)
+
+    speech = gate.push(np.ones(FRAME, dtype=np.float32))
+    recovered = np.concatenate([event.audio for event in speech if isinstance(event, Speech)])
+    np.testing.assert_array_equal(recovered[FRAME * 12 : -FRAME], weak_speech)
+
+
 def test_pause_requires_600_ms_of_inactive_frames() -> None:
     gate = VoiceActivity(lambda frame: float(frame.max()))
     gate.push(np.ones(FRAME, dtype=np.float32))
