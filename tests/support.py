@@ -150,7 +150,8 @@ class LLMStub:
     """An OpenAI-compatible chat server for tests.
 
     `mode` is `ok` (answers `vi <text>`), `stall` (answers only after `release`), `error`
-    (HTTP 500) or `empty` (an empty answer); `requests` records each request body.
+    (HTTP 500), `empty` (an empty answer) or `cut` (the answer breaks off after two words);
+    `requests` records each request body.
     """
 
     mode: str = "ok"
@@ -203,7 +204,13 @@ class LLMStub:
                 if stub.mode == "error":
                     return self._json(500, {"error": "down"})
                 text = "" if stub.mode == "empty" else f"vi {body['messages'][-1]['content']}"
-                self._json(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
+                self.send_response(200)
+                self.end_headers()
+                for word in text.split(" ")[: 2 if stub.mode == "cut" else None]:
+                    piece = {"choices": [{"delta": {"content": f"{word} "}}]}
+                    self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                if stub.mode != "cut":
+                    self.wfile.write(b"data: [DONE]\n\n")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         self.server.daemon_threads = True

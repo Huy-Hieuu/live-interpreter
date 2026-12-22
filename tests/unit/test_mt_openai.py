@@ -1,13 +1,15 @@
 import asyncio
+import json
 import time
 
 import pytest
 from support import LLMStub
 
-from live_interpreter.engine.adapters.mt_openai import clean, load_translator
+from live_interpreter.engine.adapters.mt_openai import OpenAITranslator, clean, load_translator
+from live_interpreter.engine.pipeline import translation
 from live_interpreter.engine.pipeline.translation import TranslationBackend, TranslationQueue
 from live_interpreter.engine.ports import SegmentPair
-from live_interpreter.protocol import Translation
+from live_interpreter.protocol import Translation, TranslationDelta
 
 CONTEXT = [
     SegmentPair("We met on Monday.", "Chúng tôi gặp nhau vào thứ Hai."),
@@ -28,7 +30,7 @@ def test_request_has_prompt_context_and_limits(monkeypatch: pytest.MonkeyPatch) 
         result = asyncio.run(translator.translate("It ships in May.", CONTEXT))
     assert result == "vi It ships in May."
     (body,) = stub.requests
-    assert body["model"] == "m" and body["temperature"] == 0 and body["stream"] is False
+    assert body["model"] == "m" and body["temperature"] == 0
     assert 0 < body["max_tokens"] <= 64
     assert body["messages"][0]["role"] == "system"
     assert body["messages"][-5:] == [
@@ -68,6 +70,24 @@ def test_a_timed_out_request_loads_the_model_in_the_background() -> None:
     assert all(messages[:-1] == loads[0] for messages in translations)
 
 
+def test_model_is_kept_loaded_while_nobody_speaks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(translation, "KEEP_LOADED_S", 0.05)
+
+    async def silent_stream(url: str) -> None:
+        async def send(msg: Translation | TranslationDelta) -> None:
+            raise AssertionError(msg)
+
+        translator = load_translator({"base_url": url, "model": "stub", "timeout_ms": 300})
+        queue = TranslationQueue(TranslationBackend(translator, 0.3), send, [])
+        await asyncio.sleep(0.5)
+        await queue.finish(5)
+
+    with LLMStub() as stub:
+        asyncio.run(silent_stream(stub.url))
+    assert len(stub.requests) > 2
+    assert all(r["messages"][-1]["role"] == "system" for r in stub.requests)
+
+
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [
@@ -81,13 +101,35 @@ def test_clean_removes_quotes_preambles_and_notes(answer: str, expected: str) ->
     assert clean(answer) == expected
 
 
-@pytest.mark.parametrize("mode", ["stall", "error", "empty"])
+def test_words_are_shown_as_they_arrive() -> None:
+    def words(pieces: list[str]) -> tuple[list[str], str]:
+        shown: list[str] = []
+        lines = [
+            f"data: {json.dumps({'choices': [{'delta': {'content': piece}}]})}\n".encode()
+            for piece in pieces
+        ]
+        text = OpenAITranslator._read(
+            [*lines, b"\n", b"data: [DONE]\n"], time.monotonic() + 5, shown.append
+        )
+        return shown, text
+
+    assert words(["Xin", " ch", "ào", " mọi", " người."]) == (
+        ["Xin", " chào", " mọi"],
+        "Xin chào mọi người.",
+    )
+    # A quote at the start may still be removed, so nothing is shown before the whole.
+    assert words(["“Xin", " chào", " bạn.”"]) == ([], "Xin chào bạn.")
+    assert words(["Xin chào \n\n", "Note: a", " greeting"]) == (["Xin chào"], "Xin chào")
+
+
+@pytest.mark.parametrize("mode", ["stall", "error", "empty", "cut"])
 def test_failures_become_failed_translations(mode: str) -> None:
     async def translate(url: str) -> list[Translation]:
         sent: list[Translation] = []
 
-        async def send(msg: Translation) -> None:
-            sent.append(msg)
+        async def send(msg: Translation | TranslationDelta) -> None:
+            if isinstance(msg, Translation):
+                sent.append(msg)
 
         translator = load_translator({"base_url": url, "model": "m", "timeout_ms": 300})
         backend = TranslationBackend(translator, 0.3)

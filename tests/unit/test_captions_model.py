@@ -3,7 +3,7 @@
 from live_interpreter.client.session import SessionSink, TranscriptRecorder
 from live_interpreter.client.status import Status
 from live_interpreter.client.ui.captions_model import CaptionLine, CaptionsModel
-from live_interpreter.protocol import Final, Partial, Translation
+from live_interpreter.protocol import Final, Partial, Translation, TranslationDelta
 
 
 def final(seg: int, text: str) -> Final:
@@ -32,6 +32,26 @@ def test_translation_arrives_as_the_newest_caption() -> None:
     model.on_event("system", Translation(seg=2, text="viet 2"))
     assert texts(model) == ["viet 1", "viet 2"]
     assert shown == [1, 2]
+
+
+def test_translation_grows_word_by_word_until_it_is_complete() -> None:
+    shown: list[int] = []
+    model = CaptionsModel(on_shown=shown.append)
+    model.on_event("system", final(1, "english 1"))
+    model.on_event("system", TranslationDelta(seg=1, text="Xin"))
+    model.on_event("system", TranslationDelta(seg=1, text=" chào"))
+    assert texts(model) == ["Xin chào"] and shown == []
+    model.on_event("system", Translation(seg=1, text="Xin chào mọi người."))
+    model.on_event("system", TranslationDelta(seg=1, text=" late"))
+    assert texts(model) == ["Xin chào mọi người."] and shown == [1]
+
+
+def test_translation_that_fails_after_some_words_shows_the_original() -> None:
+    model = CaptionsModel()
+    model.on_event("system", final(1, "english 1"))
+    model.on_event("system", TranslationDelta(seg=1, text="Xin"))
+    model.on_event("system", Translation(seg=1, error="timeout"))
+    assert model.view() == [CaptionLine("english 1", untranslated=True)]
 
 
 def test_window_full_drops_the_oldest_and_keeps_the_rest() -> None:

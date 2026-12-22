@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-from live_interpreter.engine.ports import FloatAudio, Hypothesis, SegmentPair, Word
+from live_interpreter.engine.ports import FloatAudio, Hypothesis, OnText, SegmentPair, Word
 
 BLOCK = 160  # 10 ms; audio is judged block by block, so chunk sizes do not matter
 BLOCK_MS = 10
@@ -97,7 +97,9 @@ class FakeTranslator:
     def __init__(self, options: Mapping[str, Any]) -> None:
         self.delay_s = options.get("delay_ms", 0) / 1000
 
-    async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
+    async def translate(
+        self, text: str, context: Sequence[SegmentPair], on_text: OnText | None = None
+    ) -> str:
         await asyncio.sleep(self.delay_s)
         return text[::-1]
 

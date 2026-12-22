@@ -64,10 +64,16 @@ Segment numbers SHALL increase by one within a stream, and the time ranges of fi
 ### Requirement: Translation events
 For every final segment of a stream that asked for translation, the engine SHALL send exactly one translation event that refers to the segment number and carries either the translated text or a failure reason.
 A translation event SHALL arrive after the final event of its segment, and translation events SHALL arrive in segment order.
+Between the final event and the translation event of a segment the engine MAY send the words of the translation as they are produced, in optional events that a client can ignore.
+The translation event SHALL carry the whole text and SHALL replace those words.
 
 #### Scenario: Translation follows its segment
 - **WHEN** a final event for segment 7 has been sent
 - **THEN** a translation event for segment 7 follows, and it arrives before the translation event for segment 8
+
+#### Scenario: Words arrive before the whole translation
+- **WHEN** the translation model produces its answer word by word
+- **THEN** the client receives the words in order after the final event, and then one translation event with the whole text
 
 #### Scenario: Translation fails
 - **WHEN** the translation of a segment cannot be produced

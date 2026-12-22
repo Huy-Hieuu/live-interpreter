@@ -49,7 +49,7 @@ In the menu, choose Source > System audio, or the browser that plays the video, 
 The first start asks for System Audio Recording permission for your terminal application; allow it.
 If you denied it before, [permissions.md](permissions.md) shows where to switch it on.
 
-The caption window appears at the bottom of the screen with the Vietnamese translation of each sentence, a moment after it is spoken.
+The caption window appears at the bottom of the screen with the Vietnamese translation of each sentence, a moment after it is spoken; the words appear as they are translated.
 The newest sentence is always in view; older ones glide up when it needs the room, so make the window taller to keep more of them.
 The window stays above other windows, also above a video in full screen, and never takes the keyboard from the application you are using.
 

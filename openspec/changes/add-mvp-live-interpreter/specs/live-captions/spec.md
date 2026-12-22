@@ -20,11 +20,16 @@ The caption window SHALL NOT take keyboard focus away from the application the u
 
 ### Requirement: Translated captions
 The caption window SHALL show the Vietnamese translation of each final segment of the playback source (`system` or `app`) as soon as it is available.
+When the engine sends the words of a translation as they are produced, the newest caption SHALL grow with them, by whole words.
 The window SHALL show the most recent captions, three lines by default, and older captions SHALL scroll out.
 
 #### Scenario: Translation arrives
 - **WHEN** the translation of a segment of the playback source arrives
 - **THEN** it is shown in the caption window as the newest caption
+
+#### Scenario: Translation grows word by word
+- **WHEN** the first words of a translation arrive
+- **THEN** they are shown at once as the newest caption, and the following words are added to its end
 
 #### Scenario: Window is full
 - **WHEN** a new caption arrives and the window already shows the maximum number of lines

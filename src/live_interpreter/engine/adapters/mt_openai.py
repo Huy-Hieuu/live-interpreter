@@ -8,13 +8,14 @@ import os
 import re
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from email.message import Message
 from typing import Any
 
-from live_interpreter.engine.ports import SegmentPair, TranslatorUnavailable
+from live_interpreter.engine.ports import OnText, SegmentPair, TranslatorUnavailable
 
 # In English: you are a live interpreter; the input is recognised speech. Say what the speaker
 # means in everyday Vietnamese, understood at one read. Not word by word: reorder, translate
@@ -59,6 +60,13 @@ def clean(answer: str) -> str:
     if len(text) >= 2 and text[0] in _QUOTES and text[-1] in _QUOTES:
         text = text[1:-1].strip()
     return text
+
+
+def _complete_words(answer: str) -> str:
+    """The part of an unfinished answer that can be shown: whole words, and nothing yet when it
+    starts with a quote, because `clean` may remove that."""
+    text = clean(answer[: max(answer.rfind(" "), answer.rfind("\n")) + 1])
+    return "" if text[:1] in _QUOTES else text
 
 
 def _auth(options: Mapping[str, Any]) -> dict[str, str]:
@@ -137,7 +145,7 @@ class OpenAITranslator:
             "messages": messages,
             "temperature": 0,
             "max_tokens": max_tokens,
-            "stream": False,
+            "stream": True,
         }
         # Reasoning models spend the token limit thinking and answer nothing; "none" turns it
         # off on servers that support it (Ollama). Models without reasoning reject the field.
@@ -166,13 +174,17 @@ class OpenAITranslator:
         finally:
             self._loading.release()
 
-    def _post(self, body: dict[str, Any], timeout_s: float) -> str:
+    def _post(
+        self, body: dict[str, Any], timeout_s: float, show: Callable[[str], object] | None = None
+    ) -> str:
+        """The whole answer; `show` gets the words of it as they arrive."""
+        deadline = time.monotonic() + timeout_s
         headers = {"Content-Type": "application/json", **_auth(self.options)}
         url = self.base_url + "/chat/completions"
         request = urllib.request.Request(url, json.dumps(body).encode(), headers)
         try:
             with _opener.open(request, timeout=timeout_s) as response:
-                answer = json.loads(response.read())
+                text = self._read(response, deadline, show)
         except urllib.error.HTTPError as exc:
             raise urllib.error.HTTPError(
                 "", exc.code, "translation request failed", Message(), None
@@ -183,21 +195,51 @@ class OpenAITranslator:
             raise TranslatorUnavailable("translation server connection failed") from None
         except ConnectionError:
             raise TranslatorUnavailable("translation server connection failed") from None
-        text = clean(answer["choices"][0]["message"]["content"] or "")
         if not text:
             raise ValueError("empty translation")
         return text
 
-    def _translate(self, body: dict[str, Any]) -> str:
+    @staticmethod
+    def _read(
+        response: Iterable[bytes], deadline: float, show: Callable[[str], object] | None
+    ) -> str:
+        """Read the server-sent events of one answer."""
+        answer = shown = ""
+        for line in response:
+            if time.monotonic() > deadline:  # the socket timeout is only between two pieces
+                raise TimeoutError
+            if not line.startswith(b"data:"):
+                continue
+            data = line.removeprefix(b"data:").strip()
+            if data == b"[DONE]":
+                return clean(answer)
+            for choice in json.loads(data)["choices"]:
+                answer += choice["delta"].get("content") or ""
+            text = _complete_words(answer)
+            if show and len(text) > len(shown) and text.startswith(shown):
+                show(text[len(shown) :])
+                shown = text
+        raise ConnectionError("the answer was cut off")
+
+    def _translate(self, body: dict[str, Any], show: Callable[[str], object] | None) -> str:
         try:
-            return self._post(body, self.timeout_s)
+            return self._post(body, self.timeout_s, show)
         except TimeoutError:
             self.load()  # the model may have been unloaded
             raise
 
-    async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
-        # The queue enforces the time limit; the socket timeout ends a stalled thread.
-        return await asyncio.to_thread(self._translate, self.request(text, context))
+    async def translate(
+        self, text: str, context: Sequence[SegmentPair], on_text: OnText | None = None
+    ) -> str:
+        loop = asyncio.get_running_loop()
+
+        def show(words: str) -> None:
+            assert on_text is not None
+            asyncio.run_coroutine_threadsafe(on_text(words), loop)
+
+        # The queue enforces the time limit; the deadline in `_post` ends a stalled thread.
+        body = self.request(text, context)
+        return await asyncio.to_thread(self._translate, body, show if on_text else None)
 
     async def available(self) -> bool:
         """Whether the server answers and has the model; if so, the model is loaded too."""

@@ -604,7 +604,7 @@ Levers if the budget is missed, in the order to try them:
 
 1. Shorter `step_ms` (more decodes, more compute).
 2. A faster recognition model on the GPU (large-v3-turbo instead of large-v3).
-3. A smaller translation model, or streaming the translation tokens to the caption as they are generated.
+3. A smaller translation model; the words are already shown as the model produces them.
 4. A natively streaming recognition model behind the `Transcriber` port.
 
 ## Failure modes
@@ -745,7 +745,6 @@ Each item names the seam where it would attach, to show that the design does not
 | Option | Trigger | Where it attaches |
 | --- | --- | --- |
 | Natively streaming recognition model | Latency limits missed, or a clearly better model appears. | New `Transcriber` adapter. |
-| Streaming translation tokens to the caption | Translation latency dominates on the Mac. | New optional `translation_delta` event; old clients ignore it. |
 | Warm standby local engine | Cold fallback gap is annoying in practice. | `endpoints.py` starts the managed engine at session start. |
 | Automatic return to the preferred endpoint | Long sessions on a flaky network. | Failover state machine in `link.py`. |
 | Text-only translation request and `li retranslate` | Many segments left untranslated after outages. | New HTTP route on the engine; store already keeps the journal. |

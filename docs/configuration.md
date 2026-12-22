@@ -153,7 +153,8 @@ The `mac` recognition adapter, `parakeet-mlx`, runs NVIDIA Parakeet TDT on MLX a
 The earlier default, `mlx-whisper` with `model = "mlx-community/whisper-large-v3-turbo"`, is still available; measure both with `li eval run` before you switch.
 The engine reads those models from the user cache and the local LLM server, and does not download anything during a session.
 If the LLM server does not answer, the engine still starts, reports translation as unavailable and uses it again as soon as the server answers.
-When the server answers, and again after a translation times out, the engine has it load the model in the background, because Ollama unloads idle models; translations that arrive during the load (about 10 seconds on a Mac) fail.
+When the server answers, when a session starts and again after a translation times out, the engine has it load the model in the background, because Ollama unloads idle models; during a session it also keeps the model loaded.
+Translations that arrive during the load (about 10 seconds on a Mac) fail.
 `uv run li doctor` checks each endpoint, the models and the LLM server, and prints a fix for each problem.
 The built-in profile `fake` uses deterministic fake models for tests: one numbered word per 400 ms of sound and a reversible fake translation.
 

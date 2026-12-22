@@ -5,9 +5,9 @@ Adapters implement these; the rest of the engine depends only on them.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -66,14 +66,20 @@ class SegmentPair:
     target: str
 
 
+type OnText = Callable[[str], Coroutine[Any, Any, None]]
+
+
 class TranslatorUnavailable(Exception):
     """The translation server cannot be reached."""
 
 
 class Translator(Protocol):
-    async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
+    async def translate(
+        self, text: str, context: Sequence[SegmentPair], on_text: OnText | None = None
+    ) -> str:
         """Translate one segment, given earlier pairs as context. Raises on failure,
-        `TranslatorUnavailable` when the server cannot be reached."""
+        `TranslatorUnavailable` when the server cannot be reached. An adapter that gets the
+        answer in pieces passes each new piece to `on_text` before it returns the whole."""
         ...
 
     async def available(self) -> bool:

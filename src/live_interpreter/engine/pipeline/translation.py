@@ -8,11 +8,12 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 
 from live_interpreter.engine.ports import SegmentPair, Translator, TranslatorUnavailable
-from live_interpreter.protocol import Translation
+from live_interpreter.protocol import Translation, TranslationDelta
 
 CONTEXT_PAIRS = 2
 SUMMARY_SAMPLES = 4096  # recent request times kept for the stream summary
 PROBE_INTERVAL_S = 2.0
+KEEP_LOADED_S = 240.0  # Ollama unloads a model after 5 minutes without a request
 
 
 class TranslationBackend:
@@ -51,7 +52,7 @@ class TranslationQueue:
     def __init__(
         self,
         backend: TranslationBackend | None,
-        send: Callable[[Translation], Awaitable[None]],
+        send: Callable[[Translation | TranslationDelta], Awaitable[None]],
         times: list[float],
     ) -> None:
         self.backend = backend
@@ -74,9 +75,25 @@ class TranslationQueue:
             self.failures += 1
         await self.send(msg)
 
+    async def _next(self) -> tuple[int, str, float] | None:
+        """The next segment. The check keeps the model loaded while nobody speaks."""
+        while True:
+            try:
+                return await asyncio.wait_for(self.queue.get(), KEEP_LOADED_S)
+            except TimeoutError:
+                if self.backend:
+                    await self.backend.check()
+
     async def _run(self) -> None:
-        while (item := await self.queue.get()) is not None:
+        if self.backend:
+            await self.backend.check()  # loads the model if it was unloaded since the last stream
+        while (item := await self._next()) is not None:
             seg, text, queued_at = item
+
+            async def show(words: str, seg: int = seg) -> None:
+                if self.pending and self.pending[0] == seg:  # not after its translation event
+                    await self.send(TranslationDelta(seg=seg, text=words))
+
             backend = self.backend
             if backend is None or not backend.available:
                 await self._deliver(Translation(seg=seg, error="unavailable"))
@@ -89,7 +106,7 @@ class TranslationQueue:
             started = time.perf_counter()
             try:
                 result = await asyncio.wait_for(
-                    backend.translator.translate(text, list(self.context)), remaining
+                    backend.translator.translate(text, list(self.context), show), remaining
                 )
             except TimeoutError:
                 await self._deliver(Translation(seg=seg, error="timeout"))

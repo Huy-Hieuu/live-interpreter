@@ -74,6 +74,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Segment is finalised | `tests/contract/test_stream.py::test_one_final_per_segment_consecutive_and_ordered`; `tests/contract/test_stream.py::test_partials_replace_and_keep_their_stable_prefix` |
 | Segments are ordered | `tests/contract/test_stream.py::test_one_final_per_segment_consecutive_and_ordered` |
 | Translation follows its segment | `tests/contract/test_stream.py::test_translation_follows_its_final_in_order` |
+| Words arrive before the whole translation | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/unit/test_mt_openai.py::test_words_are_shown_as_they_arrive` |
 | Translation fails | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/contract/test_translation.py::test_engine_starts_without_the_translation_server_and_recovers` |
 | Offset is applied | `tests/contract/test_stream.py::test_timestamps_use_the_offset` |
 | Faster than real time input | `tests/contract/test_stream.py::test_faster_than_real_time_input_keeps_audio_time` |
@@ -98,6 +99,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Video or meeting in full screen | `tests/unit/test_captions_window.py::test_window_stays_on_top_without_taking_focus`; acceptance: Caption window |
 | Focus stays with the other application | `tests/unit/test_captions_window.py::test_window_stays_on_top_without_taking_focus` |
 | Translation arrives | `tests/unit/test_captions_model.py::test_translation_arrives_as_the_newest_caption` |
+| Translation grows word by word | `tests/unit/test_captions_model.py::test_translation_grows_word_by_word_until_it_is_complete` |
 | Window is full | `tests/unit/test_captions_model.py::test_window_full_drops_the_oldest_and_keeps_the_rest` |
 | Original text shown live | `tests/unit/test_captions_model.py::test_original_shown_live_with_partial_text_marked`; `tests/unit/test_captions_window.py::test_window_renders_the_view_model` |
 | Original text hidden | `tests/unit/test_captions_model.py::test_original_hidden_shows_only_vietnamese` |
@@ -177,6 +179,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Sentence split over two segments | `tests/unit/test_evaluation.py::test_run_case_reports_each_problem`; `tests/unit/test_evaluation.py::test_repeats_detects_a_repeated_first_part`; acceptance: Measurements |
 | Consistent term | acceptance: Capture |
 | Latency measured on the evaluation set | `tests/unit/test_evaluation.py::test_score_joins_translations_per_utterance_and_times_them`; `tests/unit/test_evaluation.py::test_check_translation_quality_latency_and_baseline`; acceptance: Measurements |
+| Long silence | `tests/unit/test_mt_openai.py::test_model_is_kept_loaded_while_nobody_speaks` |
 | Quality measured on the evaluation set | `tests/unit/test_evaluation.py::test_chrf_rewards_matching_translations`; `tests/unit/test_evaluation.py::test_check_translation_quality_latency_and_baseline`; acceptance: Measurements |
 | Translation model stops answering | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/unit/test_mt_openai.py::test_failures_become_failed_translations` |
 | Translation model recovers | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/contract/test_translation.py::test_engine_starts_without_the_translation_server_and_recovers` |
