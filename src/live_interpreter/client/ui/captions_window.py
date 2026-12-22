@@ -11,11 +11,21 @@ import ctypes.util
 import html
 import signal
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QEasingCurve,
+    QObject,
+    QPoint,
+    QPointF,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
@@ -23,6 +33,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QTextDocument,
+    QTextLine,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -43,7 +54,11 @@ from .app import PostingSink, SessionThread
 from .captions_model import SETTINGS_FILE, CaptionLine, CaptionSettings, CaptionsModel
 
 DEFAULT_SIZE = (720, 170)
+MIN_SIZE = (240, 80)
 MIN_FONT, MAX_FONT = 12, 64
+CAPTION_GAP = 8  # pixels between captions
+SCROLL_MS = 250
+FADED_CUT = 0.3  # share of a row beyond the top edge at which it is gone
 SAVE_DELAY_MS = 500
 NOT_TRANSLATED = "not translated"
 
@@ -132,7 +147,8 @@ def caption_html(lines: list[CaptionLine], font_size: int) -> str:
                 html.escape(line.text[line.stable :]),
             )
             parts.append(
-                f'<p style="font-size:{small}px; font-style:italic; color:#d0d0d0">'
+                f'<p style="margin:0 0 {CAPTION_GAP}px 0; font-size:{small}px; '
+                f'font-style:italic; color:#d0d0d0">'
                 f'{stable}<span style="color:#8a8a8a">{rest}</span></p>'
             )
             continue
@@ -149,7 +165,10 @@ def caption_html(lines: list[CaptionLine], font_size: int) -> str:
             )
         else:
             text = html.escape(line.text)
-        parts.append(f'<p style="font-size:{font_size}px; color:#ffffff">{original}{text}</p>')
+        parts.append(
+            f'<p style="margin:0 0 {CAPTION_GAP}px 0; font-size:{font_size}px; color:#ffffff">'
+            f"{original}{text}</p>"
+        )
     return "".join(parts)
 
 
@@ -161,6 +180,91 @@ class Row:
     start: int  # of the row's text in its caption
     text: str
     top: int  # pixels from the top of the window
+
+
+class CaptionText(QWidget):
+    """The captions as one text that keeps its newest row in view. Text on screen stays where
+    it is while the newest caption fits below it; otherwise all of it glides up."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[CaptionLine] = []
+        self.document = QTextDocument(self)
+        self.document.setDocumentMargin(0)
+        self.offset = 0.0  # of the widget's top edge in the text
+        self._scroll = QVariantAnimation(self, duration=SCROLL_MS)
+        self._scroll.setEasingCurve(QEasingCurve.Type.InOutQuad)
+        self._scroll.valueChanged.connect(self._scroll_to)
+
+    def show_lines(self, lines: list[CaptionLine], font_size: int) -> None:
+        before = self._tops()
+        self.lines = lines
+        self.document.setDefaultFont(self.font())
+        self.document.setHtml(caption_html(lines, font_size))
+        self.document.setTextWidth(self.width())
+        after = self._tops()
+        kept = next((seg for seg in after if seg in before), None)
+        # Captions dropped at the top move the text; the offset follows, so nothing is seen.
+        start = 0.0 if kept is None else self.offset + after[kept] - before[kept]
+        end = max(start, self._lowest_offset())
+        self._scroll.stop()
+        self._scroll_to(start)
+        if end > start:
+            self._scroll.setStartValue(start)
+            self._scroll.setEndValue(end)
+            self._scroll.start()
+
+    def _lowest_offset(self) -> float:
+        """The offset that puts the end of the text at the lower edge."""
+        layout = self.document.lastBlock().layout()
+        end = layout.position().y() + layout.boundingRect().height()
+        return end - self.height()
+
+    def _scroll_to(self, offset: float) -> None:
+        self.offset = offset
+        self.update()
+
+    def _tops(self) -> dict[int, float]:
+        """Where each caption starts in the text, by segment."""
+        layout = self.document.documentLayout()
+        return {
+            line.seg: layout.blockBoundingRect(self.document.findBlockByNumber(i)).top()
+            for i, line in enumerate(self.lines)
+        }
+
+    def _text_rows(self) -> Iterator[tuple[CaptionLine, QTextLine, str, QPointF]]:
+        """Each row with its text and the place of its paragraph in the widget."""
+        layout = self.document.documentLayout()
+        for i, line in enumerate(self.lines):
+            block = self.document.findBlockByNumber(i)
+            origin = layout.blockBoundingRect(block).topLeft() - QPointF(0, self.offset)
+            for index in range(block.layout().lineCount()):
+                row = block.layout().lineAt(index)
+                start = row.textStart()
+                yield line, row, block.text()[start : start + row.textLength()], origin
+
+    def rows(self) -> list[Row]:
+        """The rows a viewer can read now."""
+        return [
+            Row(line.seg, row.textStart(), text, self.y() + round(origin.y() + row.y()))
+            for line, row, text, origin in self._text_rows()
+            if origin.y() + row.y() > -1  # rounding of the layout
+            and origin.y() + row.y() + row.height() < self.height() + 1
+        ]
+
+    def resizeEvent(self, event: object) -> None:
+        self._scroll.stop()
+        self.document.setTextWidth(self.width())
+        self._scroll_to(max(0.0, self._lowest_offset()))
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        for _, row, _, origin in self._text_rows():
+            # A row that leaves at the top fades out, so no half letters stay on screen.
+            cut = -(origin.y() + row.y()) / row.height()
+            if cut < FADED_CUT:
+                painter.setOpacity(min(1.0, 1 - cut / FADED_CUT))
+                row.draw(painter, origin)
 
 
 class CaptionsWindow(QWidget):
@@ -184,10 +288,7 @@ class CaptionsWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        self.captions = QLabel()
-        self.captions.setTextFormat(Qt.TextFormat.RichText)
-        self.captions.setWordWrap(True)
-        self.captions.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.captions = CaptionText()
         self.status = QLabel()
         self.status.setStyleSheet("color: #9a9a9a; font-size: 11px")
         bottom = QHBoxLayout()
@@ -198,6 +299,7 @@ class CaptionsWindow(QWidget):
         layout.addWidget(self.captions, 1)
         layout.addLayout(bottom)
 
+        self.setMinimumSize(*MIN_SIZE)
         self._drag: QPoint | None = None
         self._save_timer = QTimer(self, singleShot=True, interval=SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self.save_settings)
@@ -216,32 +318,9 @@ class CaptionsWindow(QWidget):
     # Content -------------------------------------------------------------------------------
 
     def refresh(self) -> None:
-        self.captions.setText(caption_html(self.model.view(), self.settings.font_size))
+        self.captions.show_lines(self.model.view(), self.settings.font_size)
         status = self.model.status.describe()
         self.status.setText(f"{status} · {self.model.message}" if self.model.message else status)
-
-    def rows(self) -> list[Row]:
-        """The caption rows a viewer can read now, laid out as the label lays them out."""
-        lines = self.model.view()
-        document = QTextDocument()
-        document.setDocumentMargin(0)
-        document.setDefaultFont(self.captions.font())
-        document.setHtml(self.captions.text())
-        document.setTextWidth(self.captions.width())
-        rows = []
-        block = document.begin()
-        for line in lines:
-            origin = document.documentLayout().blockBoundingRect(block).top()
-            layout = block.layout()
-            for index in range(layout.lineCount()):
-                row = layout.lineAt(index)
-                top = origin + row.y()
-                if top + row.height() <= self.captions.height():
-                    start = row.textStart()
-                    text = block.text()[start : start + row.textLength()]
-                    rows.append(Row(line.seg, start, text, self.captions.y() + round(top)))
-            block = block.next()
-        return rows
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)

@@ -76,7 +76,7 @@ def replay_through_client(config: Config, config_path: Path | None, wav: Path) -
     def sample() -> None:
         for widget in app.topLevelWidgets():
             if isinstance(widget, CaptionsWindow) and widget.isVisible():
-                rows = widget.rows()
+                rows = widget.captions.rows()
                 if not frames or frames[-1].rows != rows:
                     frames.append(Frame(time.monotonic(), rows))
 

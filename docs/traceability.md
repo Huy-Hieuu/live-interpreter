@@ -102,6 +102,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Original text shown live | `tests/unit/test_captions_model.py::test_original_shown_live_with_partial_text_marked`; `tests/unit/test_captions_window.py::test_window_renders_the_view_model` |
 | Original text hidden | `tests/unit/test_captions_model.py::test_original_hidden_shows_only_vietnamese` |
 | Partial text is revised | `tests/unit/test_captions_model.py::test_partial_revised_in_place_leaves_captions_above_unchanged` |
+| Newest caption does not fit | `tests/unit/test_captions_window.py::test_newest_caption_is_in_view_and_shown_text_moves_only_for_it` |
 | Translation failed | `tests/unit/test_captions_model.py::test_translation_failed_shows_the_original_marked`; `tests/unit/test_captions_window.py::test_caption_html_escapes_text_and_marks_missing_translations` |
 | Default sources | `tests/unit/test_captions_model.py::test_default_sources_hide_the_microphone_but_the_transcript_keeps_it` |
 | Position remembered | `tests/unit/test_captions_window.py::test_settings_round_trip_between_runs`; acceptance: Caption window |
