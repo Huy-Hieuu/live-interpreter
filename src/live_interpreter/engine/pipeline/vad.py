@@ -67,9 +67,16 @@ type Activity = Speech | Quiet
 
 
 class VoiceActivity:
-    def __init__(self, probability: Callable[[FloatAudio], float], position: int = 0) -> None:
+    def __init__(
+        self,
+        probability: Callable[[FloatAudio], float],
+        position: int = 0,
+        *,
+        preroll_frames: int = PREROLL_FRAMES,
+    ) -> None:
         self.probability = probability
         self.position = position
+        self._preroll_frames = preroll_frames
         self._active = False
         self._waiting: deque[Speech] = deque()
         self._tail = np.empty(0, dtype=np.float32)
@@ -88,7 +95,7 @@ class VoiceActivity:
         if self._active and not pause:
             return
         self._active = False
-        while len(self._waiting) > PREROLL_FRAMES:
+        while len(self._waiting) > self._preroll_frames:
             self._waiting.popleft()
         # Preroll may still become speech on the next positive frame.
         quiet = Quiet(self._waiting[0].start, pause)
@@ -121,7 +128,7 @@ class VoiceActivity:
 
 
 class Silero:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, preroll_frames: int = PREROLL_FRAMES) -> None:
         if not path.is_file():
             raise RuntimeError(f"Silero VAD missing at {path}; run li setup --profile mac")
         import onnxruntime as ort  # type: ignore[reportMissingImports]
@@ -131,6 +138,7 @@ class Silero:
         self._session = ort.InferenceSession(
             str(path), sess_options=opts, providers=["CPUExecutionProvider"]
         )
+        self._preroll_frames = preroll_frames
 
     def new_stream(self, position: int = 0) -> VoiceActivity:
         state = np.zeros((2, 1, 128), dtype=np.float32)
@@ -144,4 +152,4 @@ class Silero:
             inputs[0, :64] = frame[-64:]
             return float(np.asarray(result).item())
 
-        return VoiceActivity(probability, position)
+        return VoiceActivity(probability, position, preroll_frames=self._preroll_frames)

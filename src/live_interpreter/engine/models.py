@@ -16,7 +16,7 @@ from live_interpreter.protocol import EngineInfo
 
 from .pipeline.local_agreement import LocalAgreement
 from .pipeline.translation import TranslationBackend
-from .pipeline.vad import Silero, install_silero, silero_path
+from .pipeline.vad import PREROLL_FRAMES, Silero, install_silero, silero_path
 from .ports import Transcriber, TranscriberModel, Translator
 
 # Adapter name in the configuration -> module in engine/adapters, imported only when selected.
@@ -107,7 +107,10 @@ class ModelHost:
             step = asr.options.get("step_ms", 1000)
             if type(step) is not int or not 1 <= step <= 2500:
                 raise EngineError("recognition step_ms must be an integer between 1 and 2500")
-            self.vad_model = await self.run_asr(lambda: Silero(silero_path()))
+            preroll = getattr(self._asr_module, "VAD_PREROLL_FRAMES", PREROLL_FRAMES)
+            self.vad_model = await self.run_asr(
+                lambda: Silero(silero_path(), preroll_frames=preroll)
+            )
             decoder = await self.run_asr(lambda: self._asr_module.load_decoder(asr.options))
             self.asr_model = LocalAgreement(decoder, step)
         if self._mt_module and (mt := self.profile.mt):

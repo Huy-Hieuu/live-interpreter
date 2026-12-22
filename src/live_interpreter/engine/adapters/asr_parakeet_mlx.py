@@ -11,6 +11,10 @@ from live_interpreter.engine.ports import Decoder, FloatAudio, Word
 
 MODEL_FILES = ["config.json", "model.safetensors"]
 CACHE_LIMIT = 256 << 20  # MLX keeps freed buffers; uncapped they add about 2 GB at no speed gain
+# Keep 1.5 s before speech is detected: quiet onsets cross the threshold late, and Parakeet
+# does not invent text on the extra silence.
+# shortcut: a fixed lookback; onsets detected later still lose words, fix in speech detection.
+VAD_PREROLL_FRAMES = 48
 
 
 def install(options: Mapping[str, Any]) -> None:
