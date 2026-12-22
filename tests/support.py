@@ -151,10 +151,11 @@ class LLMStub:
 
     `mode` is `ok` (answers `vi <text>`), `stall` (answers only after `release`), `error`
     (HTTP 500), `empty` (an empty answer) or `cut` (the answer breaks off after two words);
-    `requests` records each request body.
+    `pause_s` is the time it takes for each word; `requests` records each request body.
     """
 
     mode: str = "ok"
+    pause_s: float = 0
     port: int = 0
     models: list[str] = field(default_factory=lambda: ["stub"])
     requests: list[dict[str, Any]] = field(default_factory=list)
@@ -209,6 +210,7 @@ class LLMStub:
                 for word in text.split(" ")[: 2 if stub.mode == "cut" else None]:
                     piece = {"choices": [{"delta": {"content": f"{word} "}}]}
                     self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                    time.sleep(stub.pause_s)
                 if stub.mode != "cut":
                     self.wfile.write(b"data: [DONE]\n\n")
 

@@ -73,6 +73,18 @@ The chrF score SHALL NOT be more than 1 point below the committed baseline for t
 - **WHEN** the evaluation set is translated and compared with the reference translations
 - **THEN** the chrF score is at least 50 and within 1 point of the committed baseline
 
+### Requirement: Translation time limit
+The time limit of a translation SHALL count from the final event of its segment, including the time the segment waits for earlier translations.
+A translation whose first words arrive within the time limit MAY take up to 1 second more to finish, because the user is already reading it.
+
+#### Scenario: Translation has begun when the time limit ends
+- **WHEN** the first words of a translation arrive within the time limit and the rest within 1 second after it
+- **THEN** the whole translation is delivered
+
+#### Scenario: Translation has begun but does not end
+- **WHEN** the words of a translation still arrive 1 second after the time limit
+- **THEN** the translation is reported as failed and the next segment is translated
+
 ### Requirement: Recognition continues when translation fails
 A failed or late translation SHALL NOT delay or stop speech recognition.
 When the translation of a segment fails or takes longer than its time limit, the engine SHALL report the failure for that segment and SHALL still try to translate the following segments.

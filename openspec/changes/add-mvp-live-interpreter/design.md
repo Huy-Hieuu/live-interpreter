@@ -283,6 +283,8 @@ The same engine program runs on the Mac (started by the client as a child proces
 - **Alternatives**: NLLB-200 through CTranslate2 (fast and in-process, but no context, weaker Vietnamese, and non-commercial weights); Apple Translation (Swift only, Mac only); an in-process MLX LLM adapter (one process fewer on the Mac, but a second adapter to maintain).
 - **Order and limits**: translations of one stream run one at a time, in segment order, because each uses the previous one as context.
   A translation that exceeds its time limit is reported as failed and the queue moves on.
+  When its first words came in time, it gets 1 second more, so that text the user is reading is not taken away.
+  The extra time is short because the following segments wait in the queue while their own limits run.
 
 ### D8. Audio capture: Core Audio taps in a helper process
 

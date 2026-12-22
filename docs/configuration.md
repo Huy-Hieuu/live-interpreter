@@ -144,7 +144,7 @@ A profile names the models of an engine.
 Each is a table with an `adapter` name; the other keys are options of that adapter.
 
 The `openai` translation adapter calls an OpenAI-compatible chat completions server, such as Ollama or vLLM.
-Its options are `base_url` (for example `http://127.0.0.1:11434/v1`), `model`, `timeout_ms` (default 3000, the time limit of one translation) and, when the server needs a key, `api_key_env`, the environment variable that holds it.
+Its options are `base_url` (for example `http://127.0.0.1:11434/v1`), `model`, `timeout_ms` (default 3000, the time limit of one translation; one whose first words came in time gets 1 second more) and, when the server needs a key, `api_key_env`, the environment variable that holds it.
 `reasoning_effort`, when set, is sent with each request; the `mac` profile sets it to `"none"` because Gemma 4 in Ollama otherwise thinks about short inputs such as "Okay." until the token limit and returns no translation.
 Leave it unset for models without reasoning, which reject it.
 

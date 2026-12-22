@@ -181,6 +181,8 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Latency measured on the evaluation set | `tests/unit/test_evaluation.py::test_score_joins_translations_per_utterance_and_times_them`; `tests/unit/test_evaluation.py::test_check_translation_quality_latency_and_baseline`; acceptance: Measurements |
 | Long silence | `tests/unit/test_mt_openai.py::test_model_is_kept_loaded_while_nobody_speaks` |
 | Quality measured on the evaluation set | `tests/unit/test_evaluation.py::test_chrf_rewards_matching_translations`; `tests/unit/test_evaluation.py::test_check_translation_quality_latency_and_baseline`; acceptance: Measurements |
+| Translation has begun when the time limit ends | `tests/unit/test_mt_openai.py::test_translation_that_has_begun_may_finish_within_the_hard_limit` |
+| Translation has begun but does not end | `tests/unit/test_mt_openai.py::test_translation_that_has_begun_may_finish_within_the_hard_limit` |
 | Translation model stops answering | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/unit/test_mt_openai.py::test_failures_become_failed_translations` |
 | Translation model recovers | `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; `tests/contract/test_translation.py::test_engine_starts_without_the_translation_server_and_recovers` |
 | Translation model not running at start-up | `tests/contract/test_translation.py::test_engine_starts_without_the_translation_server_and_recovers` |

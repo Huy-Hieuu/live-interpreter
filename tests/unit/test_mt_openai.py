@@ -122,6 +122,40 @@ def test_words_are_shown_as_they_arrive() -> None:
     assert words(["Xin chào \n\n", "Note: a", " greeting"]) == (["Xin chào"], "Xin chào")
 
 
+@pytest.mark.parametrize(
+    ("words", "error", "at_least", "at_most"),
+    [
+        (6, None, 0.4, 1.3),  # begun in time, so it may finish after the limit of 0.3 s
+        (60, "timeout", 1.2, 3.0),  # 4 s of words, stopped one second after the limit
+    ],
+)
+def test_translation_that_has_begun_may_finish_within_the_hard_limit(
+    words: int, error: str | None, at_least: float, at_most: float
+) -> None:
+    async def translate(url: str) -> tuple[Translation, float]:
+        done: asyncio.Future[Translation] = asyncio.get_running_loop().create_future()
+
+        async def send(msg: Translation | TranslationDelta) -> None:
+            if isinstance(msg, Translation):
+                done.set_result(msg)
+
+        backend = TranslationBackend(
+            load_translator({"base_url": url, "model": "stub", "timeout_ms": 300}), 0.3
+        )
+        queue = TranslationQueue(backend, send, [])
+        await asyncio.sleep(0.2)  # the check at the start is not what is timed
+        started = time.monotonic()
+        queue.put(1, " ".join(["word"] * words))
+        event = await done
+        elapsed = time.monotonic() - started
+        await queue.finish(5)
+        return event, elapsed
+
+    with LLMStub(pause_s=0.07) as stub:
+        event, elapsed = asyncio.run(translate(stub.url))
+    assert event.error == error and at_least < elapsed < at_most
+
+
 @pytest.mark.parametrize("mode", ["stall", "error", "empty", "cut"])
 def test_failures_become_failed_translations(mode: str) -> None:
     async def translate(url: str) -> list[Translation]:

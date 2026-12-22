@@ -7,7 +7,12 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 
-from live_interpreter.engine.ports import SegmentPair, Translator, TranslatorUnavailable
+from live_interpreter.engine.ports import (
+    FINISH_S,
+    SegmentPair,
+    Translator,
+    TranslatorUnavailable,
+)
 from live_interpreter.protocol import Translation, TranslationDelta
 
 CONTEXT_PAIRS = 2
@@ -22,7 +27,7 @@ class TranslationBackend:
 
     def __init__(self, translator: Translator, limit_s: float) -> None:
         self.translator = translator
-        self.limit_s = limit_s  # from the final event to the translation event
+        self.limit_s = limit_s  # from the final event to the first words or the translation
         self.available = False
         self._probe: asyncio.Task[None] | None = None
 
@@ -89,25 +94,31 @@ class TranslationQueue:
             await self.backend.check()  # loads the model if it was unloaded since the last stream
         while (item := await self._next()) is not None:
             seg, text, queued_at = item
-
-            async def show(words: str, seg: int = seg) -> None:
-                if self.pending and self.pending[0] == seg:  # not after its translation event
-                    await self.send(TranslationDelta(seg=seg, text=words))
-
             backend = self.backend
             if backend is None or not backend.available:
                 await self._deliver(Translation(seg=seg, error="unavailable"))
                 continue
             # The limit counts from the final, so a stalled server delays no segment beyond it.
-            remaining = backend.limit_s - (time.monotonic() - queued_at)
-            if remaining <= 0:
+            deadline = queued_at + backend.limit_s
+            if time.monotonic() >= deadline:
                 await self._deliver(Translation(seg=seg, error="timeout"))
                 continue
+            limit = asyncio.timeout_at(deadline)  # the event loop runs on time.monotonic()
+
+            async def show(
+                words: str,
+                seg: int = seg,
+                limit: asyncio.Timeout = limit,
+                last: float = deadline + FINISH_S,
+            ) -> None:
+                if self.pending and self.pending[0] == seg:  # not after its translation event
+                    limit.reschedule(last)
+                    await self.send(TranslationDelta(seg=seg, text=words))
+
             started = time.perf_counter()
             try:
-                result = await asyncio.wait_for(
-                    backend.translator.translate(text, list(self.context), show), remaining
-                )
+                async with limit:
+                    result = await backend.translator.translate(text, list(self.context), show)
             except TimeoutError:
                 await self._deliver(Translation(seg=seg, error="timeout"))
                 continue
