@@ -154,6 +154,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Text appears during speech | `tests/contract/test_stream.py::test_partials_replace_and_keep_their_stable_prefix`; `tests/unit/test_local_agreement.py::test_two_agreeing_decodes_confirm_and_confirmed_words_never_change`; acceptance: Measurements |
 | Punctuated output | acceptance: Capture |
 | Sentence end closes a segment | `tests/unit/test_segmenter.py::test_sentence_cuts_immediately_and_pause_flushes_only_the_open_segment` |
+| Abbreviation inside a sentence | `tests/unit/test_segmenter.py::test_abbreviations_do_not_end_a_sentence` |
 | Pause closes a segment | `tests/unit/test_vad.py::test_pause_requires_600_ms_of_inactive_frames`; `tests/unit/test_segmenter.py::test_sentence_cuts_immediately_and_pause_flushes_only_the_open_segment` |
 | Long speech without sentence end | `tests/unit/test_segmenter.py::test_length_limit_cuts_at_last_clause_without_breaking_the_stable_prefix`; `tests/unit/test_segmenter.py::test_arbitrary_batches_and_cuts_preserve_the_word_sequence` |
 | Silence | `tests/unit/test_vad.py::test_silero_silence_and_tone_advance_committed_position` |

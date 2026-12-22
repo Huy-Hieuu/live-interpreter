@@ -20,11 +20,16 @@ Text SHALL become available while the speaker is still talking, not only after t
 
 ### Requirement: Segment boundaries
 The engine SHALL close a segment at the end of a sentence or at a pause in speech.
+The full stop of a title, an initial or a dotted abbreviation SHALL NOT count as the end of a sentence.
 A final segment SHALL NOT cover more than 15 seconds of speech; longer uninterrupted speech SHALL be cut at the most recent clause boundary available.
 
 #### Scenario: Sentence end closes a segment
 - **WHEN** a speaker ends a sentence and continues with the next one
 - **THEN** the first sentence is delivered as its own final segment without waiting for a pause
+
+#### Scenario: Abbreviation inside a sentence
+- **WHEN** a speaker says "Dr. Smith comes at 3 p.m. on Monday."
+- **THEN** it is delivered as one final segment
 
 #### Scenario: Pause closes a segment
 - **WHEN** a speaker stops talking for 600 ms
