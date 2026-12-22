@@ -58,7 +58,7 @@ MIN_SIZE = (240, 80)
 MIN_FONT, MAX_FONT = 12, 64
 CAPTION_GAP = 8  # pixels between captions
 SCROLL_MS = 250
-FADED_CUT = 0.3  # share of a row beyond the top edge at which it is gone
+FADED_CUT = 0.1  # share of a row beyond the top edge at which it is gone
 SAVE_DELAY_MS = 500
 NOT_TRANSLATED = "not translated"
 
