@@ -4,7 +4,7 @@ import time
 import pytest
 from support import LLMStub
 
-from live_interpreter.engine.adapters.mt_openai import SYSTEM_PROMPT, clean, load_translator
+from live_interpreter.engine.adapters.mt_openai import clean, load_translator
 from live_interpreter.engine.pipeline.translation import TranslationBackend, TranslationQueue
 from live_interpreter.engine.ports import SegmentPair
 from live_interpreter.protocol import Translation
@@ -30,8 +30,8 @@ def test_request_has_prompt_context_and_limits(monkeypatch: pytest.MonkeyPatch) 
     (body,) = stub.requests
     assert body["model"] == "m" and body["temperature"] == 0 and body["stream"] is False
     assert 0 < body["max_tokens"] <= 64
-    assert body["messages"] == [
-        {"role": "system", "content": SYSTEM_PROMPT},
+    assert body["messages"][0]["role"] == "system"
+    assert body["messages"][-5:] == [
         {"role": "user", "content": "We met on Monday."},
         {"role": "assistant", "content": "Chúng tôi gặp nhau vào thứ Hai."},
         {"role": "user", "content": "The budget is $5,000."},
@@ -61,8 +61,11 @@ def test_a_timed_out_request_loads_the_model_in_the_background() -> None:
         while len(stub.requests) < 3 and time.monotonic() < deadline:
             time.sleep(0.01)
         stub.release.set()
-    texts = [body["messages"][-1]["content"] for body in stub.requests]
-    assert sorted(texts) == ["Hello.", "It ships in May.", "It ships in May."]
+    loads = [r["messages"] for r in stub.requests if r["messages"][-1]["role"] != "user"]
+    translations = [r["messages"] for r in stub.requests if r["messages"][-1]["role"] == "user"]
+    assert len(loads) == 1 and len(translations) == 2
+    # The load is the common start of every translation, so the server can reuse it.
+    assert all(messages[:-1] == loads[0] for messages in translations)
 
 
 @pytest.mark.parametrize(

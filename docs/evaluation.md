@@ -72,6 +72,10 @@ The cases check that:
 - Numbers, dates, amounts and names are kept; numbers match with any thousands or decimal separator.
 - A one-word acknowledgement stays short.
 - The second part of a sentence split over two segments, translated with the first part as context, does not repeat the first part.
+- An idiom is translated by its meaning, and fillers are left out.
+
+chrF compares letters with one reference translation, so it does not show whether a translation is natural.
+Before you change the prompt or the model, compare old and new translations of spoken English blind, side by side, for meaning, natural Vietnamese and easy reading.
 
 Add `--out FILE` to save the inputs, translations and problems as JSON, for example to compare translation models.
 

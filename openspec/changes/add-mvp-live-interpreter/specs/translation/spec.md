@@ -18,6 +18,15 @@ The translation SHALL contain only the Vietnamese rendering of the segment, with
 - **WHEN** a segment is translated
 - **THEN** the result contains no preamble, no commentary and no quotation of the source text
 
+### Requirement: Translation by meaning
+A translation SHALL say what the speaker means in natural spoken Vietnamese that a viewer understands at one read, instead of following the English word by word.
+Idioms and phrasal verbs SHALL be translated by their meaning.
+Fillers and false starts SHALL be left out; every other point, including every negation, SHALL be kept.
+
+#### Scenario: Idiom in recognised speech
+- **WHEN** a segment contains fillers and an idiom
+- **THEN** the translation gives the meaning of the idiom in natural Vietnamese and leaves the fillers out
+
 ### Requirement: Faithful rendering of facts
 A translation SHALL keep numbers, dates, amounts, product names, people's names and technical terms from the source segment.
 A translation SHALL NOT add information that is not in the source segment.
