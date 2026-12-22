@@ -31,6 +31,8 @@ def test_short_soak_reports_latency_memory_and_the_journal(tmp_path: Path) -> No
         "stopped",
     ]
     assert report["final_ms_first"]["count"] >= 1
-    # both processes were sampled: this one and the managed engine
-    assert all(client and engine for _, client, engine in report["memory_kb"][3:])
+    # Both processes were sampled: this one, and the managed engine while it ran. How many
+    # samples fall before its start or after its end depends on the machine.
+    assert all(client for _, client, _ in report["memory_kb"])
+    assert any(engine for _, _, engine in report["memory_kb"])
     assert not (tmp_path / "data" / "sessions").exists()  # a temporary data directory

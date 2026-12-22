@@ -215,10 +215,12 @@ class CaptionText(QWidget):
             self._scroll.start()
 
     def _lowest_offset(self) -> float:
-        """The offset that puts the end of the text at the lower edge."""
+        """The offset that puts the end of the text at the lower edge, or the top of the last
+        row at the upper edge when the row is taller than the window."""
         layout = self.document.lastBlock().layout()
-        end = layout.position().y() + layout.boundingRect().height()
-        return end - self.height()
+        top = layout.position().y()
+        last = layout.lineAt(layout.lineCount() - 1).y() if layout.lineCount() else 0.0
+        return top + min(layout.boundingRect().height() - self.height(), last)
 
     def _scroll_to(self, offset: float) -> None:
         self.offset = offset
