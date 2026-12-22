@@ -147,6 +147,18 @@ class Final(Message):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TranslationDelta(Message):
+    """The next words of a translation that is still being produced. Optional: any number of
+    these may come between a final and its `translation`, which holds the whole text and
+    replaces them."""
+
+    TYPE = "translation_delta"
+    SENDER = "engine"
+    seg: int = doc("Segment number of the final this translates.")
+    text: str = doc("Text to append to the earlier deltas of the segment.")
+
+
+@dataclass(frozen=True, kw_only=True)
 class Translation(Message):
     """Translation of one final segment, after its final and in segment order."""
 
@@ -210,9 +222,21 @@ class Closed(Message):
 
 MESSAGES: dict[str, type[Message]] = {
     cls.TYPE: cls
-    for cls in (Start, Stop, Ready, Partial, Final, Translation, Stats, Gap, Error, Closed)
+    for cls in (
+        Start,
+        Stop,
+        Ready,
+        Partial,
+        Final,
+        TranslationDelta,
+        Translation,
+        Stats,
+        Gap,
+        Error,
+        Closed,
+    )
 }
-Event = Ready | Partial | Final | Translation | Stats | Gap | Error | Closed
+Event = Ready | Partial | Final | TranslationDelta | Translation | Stats | Gap | Error | Closed
 
 _TYPE_NAMES = {int: "integer", str: "string", bool: "boolean"}
 

@@ -13,7 +13,14 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from live_interpreter.protocol import EngineInfo, Final, Message, Partial, Translation
+from live_interpreter.protocol import (
+    EngineInfo,
+    Final,
+    Message,
+    Partial,
+    Translation,
+    TranslationDelta,
+)
 
 from ..status import Status
 
@@ -65,6 +72,7 @@ class _Caption:
     seg: int
     source: str
     original: str
+    begun: str = ""  # the words of the translation so far, until all of it is there
     translation: str | None = None
     error: str | None = None
 
@@ -140,6 +148,11 @@ class CaptionsModel:
             caption = _Caption(msg.seg, source, msg.text)
             self._captions.append(caption)
             self._by_seg[msg.seg] = caption
+        elif isinstance(msg, TranslationDelta):
+            caption = self._by_seg.get(msg.seg)
+            if caption is None or caption.resolved:
+                return
+            caption.begun += msg.text
         elif isinstance(msg, Translation):
             caption = self._by_seg.get(msg.seg)
             if caption is None or caption.resolved:
@@ -168,7 +181,7 @@ class CaptionsModel:
         """The visible captions, oldest first, then the partial text of each shown source."""
         shown = [c for c in self._captions if self._shows(c.source)]
         if not self.show_original:
-            shown = [c for c in shown if c.resolved]
+            shown = [c for c in shown if c.resolved or c.begun]
         lines = [self._line(c) for c in shown[-self.lines :]]
         if self.show_original:
             lines += [
@@ -182,4 +195,4 @@ class CaptionsModel:
         original = caption.original if self.show_original else None
         if caption.error is not None:
             return CaptionLine(caption.original, untranslated=True, seg=caption.seg)
-        return CaptionLine(caption.translation or "", original, seg=caption.seg)
+        return CaptionLine(caption.translation or caption.begun, original, seg=caption.seg)

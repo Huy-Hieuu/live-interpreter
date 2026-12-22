@@ -43,6 +43,7 @@ stream's audio, counted in samples, never from the wall clock.
   All audio before it is inside a final segment, known to contain no speech, or covered by a `gap`.
 - Every final segment gets exactly one `translation` when the stream asked for translation, \
 after its final and in segment order.
+  Its first words may come earlier in `translation_delta` messages.
 - Fields whose value is null are left out.
 - Readers ignore unknown fields and skip messages of unknown type, so version 1 can grow.
 """

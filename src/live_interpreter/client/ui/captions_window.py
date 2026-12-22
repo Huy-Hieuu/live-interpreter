@@ -207,6 +207,12 @@ class CaptionText(QWidget):
         # Captions dropped at the top move the text; the offset follows, so nothing is seen.
         start = 0.0 if kept is None else self.offset + after[kept] - before[kept]
         end = max(start, self._lowest_offset())
+        if (
+            self._scroll.state() == QVariantAnimation.State.Running
+            and start == self.offset
+            and end == self._scroll.endValue()
+        ):
+            return self.update()  # already gliding there, as when the newest caption grows
         self._scroll.stop()
         self._scroll_to(start)
         if end > start:

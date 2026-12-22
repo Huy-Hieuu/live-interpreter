@@ -39,6 +39,7 @@ from live_interpreter.protocol import (
     Stats,
     Stop,
     Translation,
+    TranslationDelta,
     decode,
     encode,
 )
@@ -311,7 +312,7 @@ class EngineLink:
         error: Error | None = None
         while True:
             msg = await self._next(ws)
-            if isinstance(msg, Partial | Final | Translation):
+            if isinstance(msg, Partial | Final | TranslationDelta | Translation):
                 msg = dataclasses.replace(msg, seg=self._session_id(msg.seg))
             if isinstance(msg, Final) and self.translate:
                 self.untranslated.append(msg.seg)

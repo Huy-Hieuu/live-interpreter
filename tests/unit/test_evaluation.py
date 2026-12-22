@@ -13,7 +13,7 @@ from support import LLMStub, running_engine, write_config
 from live_interpreter.cli import main
 from live_interpreter.client.ui.captions_window import Row
 from live_interpreter.config import load_config
-from live_interpreter.engine.ports import SegmentPair
+from live_interpreter.engine.ports import OnText, SegmentPair
 from live_interpreter.eval.client import replay_through_client
 from live_interpreter.eval.metrics import Received, Sent, Utterance, chrf, score, word_error_rate
 from live_interpreter.eval.replay import NONSPEECH_S, PAUSE_S, layout, replay
@@ -195,7 +195,9 @@ class ScriptedTranslator:
         self.answers = answers
         self.contexts: list[list[SegmentPair]] = []
 
-    async def translate(self, text: str, context: Sequence[SegmentPair]) -> str:
+    async def translate(
+        self, text: str, context: Sequence[SegmentPair], on_text: OnText | None = None
+    ) -> str:
         self.contexts.append(list(context))
         return self.answers[text]
 

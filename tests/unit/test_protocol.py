@@ -21,6 +21,7 @@ from live_interpreter.protocol import (
     Stats,
     Stop,
     Translation,
+    TranslationDelta,
     decode,
     decode_health,
     encode,
@@ -38,6 +39,7 @@ SAMPLES: list[Message] = [
     Ready(stream="s1", engine=ENGINE),
     Partial(seg=1, start_ms=0, end_ms=800, text="Hello wor", stable=6),
     Final(seg=1, start_ms=0, end_ms=1200, text="Hello world.", committed_ms=1500),
+    TranslationDelta(seg=1, text="Xin chào"),
     Translation(seg=1, text="Xin chào thế giới."),
     Translation(seg=2, error="timeout"),
     Stats(received_ms=5000, committed_ms=1500, lag_ms=120, asr_ms=80),
@@ -79,7 +81,7 @@ def test_unknown_fields_are_ignored() -> None:
 
 
 def test_unknown_message_type_is_skipped() -> None:
-    assert decode('{"type": "translation_delta", "seg": 1, "text": "x"}') is None
+    assert decode('{"type": "unknown_event", "seg": 1, "text": "x"}') is None
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,14 @@ from support import (
     tone,
 )
 
-from live_interpreter.protocol import Final, Message, Ready, Translation, decode
+from live_interpreter.protocol import (
+    Final,
+    Message,
+    Ready,
+    Translation,
+    TranslationDelta,
+    decode,
+)
 
 SENTENCES = (tone(3.2) + silence(0.8)) * 3
 LIMIT_MS = 500
@@ -53,6 +60,15 @@ def test_ordered_translations_failures_within_the_limit_and_recovery(tmp_path: P
         finals = normal.of(Final)
         assert [t.text for t in normal.of(Translation)] == [f"vi {f.text}" for f in finals]
         assert len(finals) == 3
+        for final in finals:  # the words come first, in order, then the whole text
+            parts = [
+                e
+                for e in normal.events
+                if isinstance(e, TranslationDelta | Translation) and e.seg == final.seg
+            ]
+            assert isinstance(parts[-1], Translation) and len(parts) > 1
+            begun = "".join(e.text for e in parts[:-1] if isinstance(e, TranslationDelta))
+            assert f"vi {final.text}".startswith(begun) and begun
         # the second request carries the first pair as context
         second = next(r for r in stub.requests if r["messages"][-1]["content"] == finals[1].text)
         assert second["messages"][-3:-1] == [

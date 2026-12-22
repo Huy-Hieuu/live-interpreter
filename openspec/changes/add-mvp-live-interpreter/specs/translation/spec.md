@@ -58,6 +58,13 @@ On the reference hardware, the translation of a segment SHALL be delivered withi
 - **WHEN** the evaluation set is replayed at real-time pace against an engine on the reference hardware
 - **THEN** the measured translation latency is within the limits for that profile
 
+### Requirement: Translation model stays loaded
+The engine SHALL ask for the translation model to be loaded when a stream opens, and SHALL keep it loaded while the stream is open, also when nobody speaks for minutes.
+
+#### Scenario: Long silence
+- **WHEN** a stream carries no speech for longer than the translation server keeps an unused model
+- **THEN** the next segment is translated without waiting for the model to load
+
 ### Requirement: Translation quality
 On the public English to Vietnamese evaluation set, the chrF score of the translations SHALL be at least 50 for both profiles.
 The chrF score SHALL NOT be more than 1 point below the committed baseline for the same profile.

@@ -20,6 +20,7 @@ The engine is the same program on the Mac and on a GPU server; only its profile 
 - `committed_ms` never decreases.
   All audio before it is inside a final segment, known to contain no speech, or covered by a `gap`.
 - Every final segment gets exactly one `translation` when the stream asked for translation, after its final and in segment order.
+  Its first words may come earlier in `translation_delta` messages.
 - Fields whose value is null are left out.
 - Readers ignore unknown fields and skip messages of unknown type, so version 1 can grow.
 
@@ -80,6 +81,18 @@ Exactly one per segment.
 | `end_ms` | integer | yes | Segment end on the session timeline. |
 | `text` | string | yes | Final text of the segment. |
 | `committed_ms` | integer | yes | Committed position; at least `end_ms`, never decreases. |
+
+### `translation_delta`
+
+The next words of a translation that is still being produced.
+Optional: any number of
+these may come between a final and its `translation`, which holds the whole text and
+replaces them.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `seg` | integer | yes | Segment number of the final this translates. |
+| `text` | string | yes | Text to append to the earlier deltas of the segment. |
 
 ### `translation`
 
