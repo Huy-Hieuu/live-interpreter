@@ -12,6 +12,21 @@ def test_sentence_cuts_immediately_and_pause_flushes_only_the_open_segment() -> 
     assert segmenter.flush() is None
 
 
+def test_abbreviations_do_not_end_a_sentence() -> None:
+    text = "Dr. Smith met J. K. Rowling at 3 p.m. in the U.S. office. Is that so? No. Fine."
+    segmenter = Segmenter()
+    words = [Word(f" {w}", i * 300, i * 300 + 250) for i, w in enumerate(text.split())]
+    assert [s.text for s in segmenter.add(words)] == [
+        "Dr. Smith met J. K. Rowling at 3 p.m. in the U.S. office.",
+        "Is that so?",
+        "No.",
+        "Fine.",
+    ]
+    assert not segmenter.add([Word("At", 9000, 9100), Word("5", 9100, 9200)])
+    assert not segmenter.add([Word("p.m.", 9200, 9500)])
+    assert segmenter.flush() == Segment(9000, 9500, "At 5 p.m.")  # the pause closes it
+
+
 def test_length_limit_cuts_at_last_clause_without_breaking_the_stable_prefix() -> None:
     segmenter = Segmenter()
     assert not segmenter.add(

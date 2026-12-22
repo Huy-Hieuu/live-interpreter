@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -9,6 +10,9 @@ from live_interpreter.engine.ports import Word
 
 SENTENCE_END = (".", "?", "!")
 CLAUSE_END = (",", ";", ":")
+# "Dr.", "J.", "U.S.", "p.m.": the full stop belongs to the word. When such a word does end a
+# sentence, the next pause closes the segment.
+ABBREVIATION = re.compile(r"[\"'“‘(\[]*(?:(?:[A-Za-z]\.)+|(?:Mr|Mrs|Ms|Dr|Prof|St|vs)\.)")
 MAX_SEGMENT_MS = 15_000
 
 
@@ -45,7 +49,7 @@ class Segmenter:
                 closed.append(self._close(self._clause or len(self.words)))
             self.words.append(word)
             ending = word.text.rstrip(" \"'’”)]}")
-            if ending.endswith(SENTENCE_END):
+            if ending.endswith(SENTENCE_END) and not ABBREVIATION.fullmatch(ending.strip()):
                 closed.append(self._close(len(self.words)))
             elif ending.endswith(CLAUSE_END):
                 self._clause = len(self.words)
