@@ -44,11 +44,17 @@ When the original is shown, partial text SHALL be displayed while the speaker is
 
 ### Requirement: Stable caption rendering
 Text that has been shown as final SHALL NOT change afterwards.
-Updates of partial text SHALL replace the previous partial text in place and SHALL NOT move captions that are already final.
+Updates of partial text SHALL replace the previous partial text in place.
+The end of the newest caption SHALL always be inside the window, at any window size.
+Captions already shown SHALL stay where they are while the newest text fits below them; when it does not fit, they SHALL glide up together, and they SHALL NOT move down again.
 
 #### Scenario: Partial text is revised
 - **WHEN** a later partial event changes the unstable end of the current text
 - **THEN** only that part of the display changes and the captions above it stay where they are
+
+#### Scenario: Newest caption does not fit
+- **WHEN** a new caption arrives and there is no room for it below the captions already shown
+- **THEN** the captions glide up until the whole new caption can be read
 
 ### Requirement: Fallback when a translation is missing
 When the translation of a segment fails, the caption window SHALL show the English original of that segment, marked as not translated.
