@@ -1,6 +1,6 @@
 """Replays the evaluation stream through the complete client: the file source, the session
 with its engine pool and links, the caption model and the caption window (offscreen), and
-records when each caption became visible."""
+records when each caption became visible and what the window showed over time."""
 
 from __future__ import annotations
 
@@ -18,11 +18,15 @@ from live_interpreter.protocol import EngineInfo, Final, Message, Partial, Trans
 
 from .metrics import Received, Sent
 from .replay import Replay, ReplayError
+from .screen import Frame
+
+SAMPLE_MS = 50  # how often the window is read, as a viewer's eyes would
 
 
 @dataclass(frozen=True)
 class ClientReplay(Replay):
     shown: dict[int, float]  # session segment: when its caption became visible
+    frames: list[Frame]  # the caption rows on screen, one frame per change
 
 
 class _Recorder:
@@ -54,13 +58,29 @@ def replay_through_client(config: Config, config_path: Path | None, wav: Path) -
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # before Qt starts
     from live_interpreter.client.ui.app import PostingSink
     from live_interpreter.client.ui.captions_model import CaptionsModel
-    from live_interpreter.client.ui.captions_window import Poster, application, show_session
+    from live_interpreter.client.ui.captions_window import (
+        CaptionsWindow,
+        Poster,
+        application,
+        every,
+        show_session,
+    )
 
-    application()
+    app = application()
     poster = Poster()
     recorder = _Recorder()
     sent: list[Sent] = []
     shown: dict[int, float] = {}
+    frames: list[Frame] = []
+
+    def sample() -> None:
+        for widget in app.topLevelWidgets():
+            if isinstance(widget, CaptionsWindow) and widget.isVisible():
+                rows = widget.rows()
+                if not frames or frames[-1].rows != rows:
+                    frames.append(Frame(time.monotonic(), rows))
+
+    timer = every(app, SAMPLE_MS, sample)
     with TemporaryDirectory(prefix="li-eval-") as data_dir:
         config = replace(config, data_dir=Path(data_dir))
         model = CaptionsModel(config.caption_lines)
@@ -74,12 +94,14 @@ def replay_through_client(config: Config, config_path: Path | None, wav: Path) -
         def on_shown(seg: int) -> None:
             session.metrics.shown(seg)
             shown.setdefault(seg, time.monotonic())
+            sample()  # the session may end before the next one is due
 
         session.controller.on_audio = audio
         model.on_shown = on_shown
         _, error = show_session(config, model, session, poster)
+    timer.stop()
     if error:
         raise ReplayError(error)
     if recorder.engine is None:
         raise ReplayError("no engine answered")
-    return ClientReplay(recorder.engine, recorder.received, sent, shown)
+    return ClientReplay(recorder.engine, recorder.received, sent, shown, frames)

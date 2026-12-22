@@ -12,10 +12,18 @@ import html
 import signal
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QContextMenuEvent, QMouseEvent, QPainter, QPaintEvent
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QTextDocument,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -145,6 +153,16 @@ def caption_html(lines: list[CaptionLine], font_size: int) -> str:
     return "".join(parts)
 
 
+@dataclass(frozen=True)
+class Row:
+    """One row of caption text that is wholly on screen."""
+
+    seg: int
+    start: int  # of the row's text in its caption
+    text: str
+    top: int  # pixels from the top of the window
+
+
 class CaptionsWindow(QWidget):
     """Paints the view model; dragged to move, resized from the corner, adjusted from its
     context menu. Its appearance is saved to `settings_path` whenever it changes."""
@@ -201,6 +219,29 @@ class CaptionsWindow(QWidget):
         self.captions.setText(caption_html(self.model.view(), self.settings.font_size))
         status = self.model.status.describe()
         self.status.setText(f"{status} · {self.model.message}" if self.model.message else status)
+
+    def rows(self) -> list[Row]:
+        """The caption rows a viewer can read now, laid out as the label lays them out."""
+        lines = self.model.view()
+        document = QTextDocument()
+        document.setDocumentMargin(0)
+        document.setDefaultFont(self.captions.font())
+        document.setHtml(self.captions.text())
+        document.setTextWidth(self.captions.width())
+        rows = []
+        block = document.begin()
+        for line in lines:
+            origin = document.documentLayout().blockBoundingRect(block).top()
+            layout = block.layout()
+            for index in range(layout.lineCount()):
+                row = layout.lineAt(index)
+                top = origin + row.y()
+                if top + row.height() <= self.captions.height():
+                    start = row.textStart()
+                    text = block.text()[start : start + row.textLength()]
+                    rows.append(Row(line.seg, start, text, self.captions.y() + round(top)))
+            block = block.next()
+        return rows
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
@@ -283,15 +324,20 @@ def captions_window(config: Config, model: CaptionsModel) -> CaptionsWindow:
     return window
 
 
+def every(app: QApplication, ms: int, call: Callable[[], None]) -> QTimer:
+    """Calls `call` on the Qt thread every `ms` until the timer is stopped."""
+    timer = QTimer(app, interval=ms)
+    timer.timeout.connect(call)
+    timer.start()
+    return timer
+
+
 def quit_on_interrupt(app: QApplication, stop: Callable[[], None]) -> QTimer:
     """Ctrl+C in the terminal calls `stop`. Qt holds the main thread, so a timer gives
     Python a moment to run its signal handler."""
     signal.signal(signal.SIGINT, lambda *_: stop())
     signal.signal(signal.SIGTERM, lambda *_: stop())
-    timer = QTimer(app, interval=200)
-    timer.timeout.connect(lambda: None)
-    timer.start()
-    return timer
+    return every(app, 200, lambda: None)
 
 
 def application() -> QApplication:
