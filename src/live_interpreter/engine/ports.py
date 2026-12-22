@@ -67,6 +67,9 @@ class SegmentPair:
 
 
 type OnText = Callable[[str], Coroutine[Any, Any, None]]
+# Extra time to finish a translation whose first words came within the time limit. Short,
+# because the next segments wait for it and their own limits keep running.
+FINISH_S = 1.0
 
 
 class TranslatorUnavailable(Exception):

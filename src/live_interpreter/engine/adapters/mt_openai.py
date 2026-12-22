@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from email.message import Message
 from typing import Any
 
-from live_interpreter.engine.ports import OnText, SegmentPair, TranslatorUnavailable
+from live_interpreter.engine.ports import FINISH_S, OnText, SegmentPair, TranslatorUnavailable
 
 # In English: you are a live interpreter; the input is recognised speech. Say what the speaker
 # means in everyday Vietnamese, understood at one read. Not word by word: reorder, translate
@@ -217,6 +217,8 @@ class OpenAITranslator:
                 answer += choice["delta"].get("content") or ""
             text = _complete_words(answer)
             if show and len(text) > len(shown) and text.startswith(shown):
+                if not shown:
+                    deadline += FINISH_S
                 show(text[len(shown) :])
                 shown = text
         raise ConnectionError("the answer was cut off")
