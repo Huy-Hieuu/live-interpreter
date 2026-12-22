@@ -170,6 +170,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | --- | --- |
 | Sentence is translated | `tests/contract/test_stream.py::test_translation_follows_its_final_in_order`; `tests/contract/test_translation.py::test_ordered_translations_failures_within_the_limit_and_recovery`; acceptance: Capture |
 | Output is translation only | `tests/unit/test_mt_openai.py::test_clean_removes_quotes_preambles_and_notes` |
+| Idiom in recognised speech | `tests/unit/test_evaluation.py::test_run_case_reports_each_problem`; acceptance: Measurements |
 | Numbers and names are kept | `tests/unit/test_evaluation.py::test_missing_facts`; `tests/unit/test_evaluation.py::test_run_case_reports_each_problem`; acceptance: Measurements |
 | Very short segment | `tests/unit/test_evaluation.py::test_run_case_reports_each_problem`; acceptance: Measurements |
 | Sentence split over two segments | `tests/unit/test_evaluation.py::test_run_case_reports_each_problem`; `tests/unit/test_evaluation.py::test_repeats_detects_a_repeated_first_part`; acceptance: Measurements |

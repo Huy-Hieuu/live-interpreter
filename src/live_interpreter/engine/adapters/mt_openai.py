@@ -16,14 +16,26 @@ from typing import Any
 
 from live_interpreter.engine.ports import SegmentPair, TranslatorUnavailable
 
+# In English: you are a live interpreter; the input is recognised speech. Say what the speaker
+# means in everyday Vietnamese, understood at one read. Not word by word: reorder, translate
+# idioms and phrasal verbs by meaning. Drop fillers and false starts, but keep every point, fact
+# and negation; add nothing. Keep numbers, dates, amounts, names and products. Leave technical
+# terms in English unless Vietnamese has an exact and common word for them.
+# New text may continue the previous sentence: translate only the new text. Reply with the
+# translation only. Written in Vietnamese because the answers then follow English wording less.
 SYSTEM_PROMPT = (
-    "You translate live English meeting captions into Vietnamese. "
-    "Translate the user's English text into natural, fluent Vietnamese. "
-    "Keep numbers, dates, amounts, people's names, product names and technical terms exactly. "
-    "Do not add, explain or leave out anything. "
-    "The text may continue a sentence from the previous messages; translate only the new text "
-    "and never repeat earlier translations. "
-    "Reply with the Vietnamese translation only."
+    "Bạn là phiên dịch viên trực tiếp từ tiếng Anh sang tiếng Việt. "
+    "Đầu vào là lời nói được nhận dạng tự động. "
+    "Hãy nói lại đúng ý người nói bằng tiếng Việt tự nhiên, như người Việt nói chuyện hằng ngày, "
+    "để người xem đọc một lần là hiểu. "
+    "Không dịch từng chữ: đổi trật tự câu khi cần, dịch thành ngữ và cụm động từ theo nghĩa. "
+    "Bỏ từ đệm (uh, um, well, you know, sort of) và chỗ nói vấp, nhưng giữ đủ mọi ý, "
+    "mọi thông tin và mọi ý phủ định; không thêm gì. "
+    "Giữ nguyên con số, ngày tháng, số tiền, tên người và tên sản phẩm. "
+    "Thuật ngữ chuyên ngành thì để nguyên tiếng Anh, trừ khi tiếng Việt có từ tương ứng "
+    "chính xác và quen dùng. "
+    "Đoạn mới có thể nối tiếp câu trước; chỉ dịch đoạn mới, không lặp lại phần đã dịch. "
+    "Chỉ trả lời bằng bản dịch tiếng Việt."
 )
 CHECK_TIMEOUT_S = 2
 LOAD_TIMEOUT_S = 120  # loading a model into a busy Mac's memory can take tens of seconds
@@ -117,11 +129,14 @@ class OpenAITranslator:
             messages.append({"role": "user", "content": pair.source})
             messages.append({"role": "assistant", "content": pair.target})
         messages.append({"role": "user", "content": text})
+        return self._body(messages, MIN_TOKENS + TOKENS_PER_WORD * len(text.split()))
+
+    def _body(self, messages: list[dict[str, str]], max_tokens: int) -> dict[str, Any]:
         body = {
             "model": self.model,
             "messages": messages,
             "temperature": 0,
-            "max_tokens": MIN_TOKENS + TOKENS_PER_WORD * len(text.split()),
+            "max_tokens": max_tokens,
             "stream": False,
         }
         # Reasoning models spend the token limit thinking and answer nothing; "none" turns it
@@ -135,13 +150,17 @@ class OpenAITranslator:
 
         Ollama loads a model on its first request and unloads it when idle, and it drops a load
         when the request is cut off; a request cut off by the time limit would never load it.
+
+        The request is only the system prompt, which all translations start with: Ollama can reuse
+        a prompt only from where an earlier one ended, so this saves about 0.25 s on each.
         """
         if self._loading.acquire(blocking=False):
             threading.Thread(target=self._load, daemon=True).start()
 
     def _load(self) -> None:
         try:
-            self._post(self.request("Hello.", []), LOAD_TIMEOUT_S)
+            system = [{"role": "system", "content": SYSTEM_PROMPT}]
+            self._post(self._body(system, 1), LOAD_TIMEOUT_S)
         except Exception:
             pass  # the next translation reports the failure
         finally:

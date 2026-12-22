@@ -18,6 +18,7 @@ class Case:
     segments: tuple[str, ...]  # translated in order, each with the earlier ones as context
     keep: tuple[str, ...] = ()  # names (exact) and numbers (digits only) the result must keep
     max_words: int | None = None  # of the last translation
+    avoid: tuple[str, ...] = ()  # words that only a word-by-word translation contains
 
 
 # Invented sentences; names, companies and figures are fictional.
@@ -44,6 +45,11 @@ CASES = [
     ),
     Case("acknowledgement", ("Okay.",), max_words=3),
     Case("thanks", ("Thanks, everyone.",), max_words=6),
+    Case(
+        "idiom with fillers",
+        ("Um, well, you know, moving to the new office was a piece of cake.",),
+        avoid=("bánh", "um", "bạn biết"),
+    ),
     Case(
         "split relative clause",
         (
@@ -117,6 +123,8 @@ async def run_case(translator: Translator, case: Case) -> CaseResult:
     if not problems:
         if lost := missing_facts(case.keep, " ".join(outputs)):
             problems.append(f"lost {', '.join(lost)}")
+        if literal := [w for w in case.avoid if re.search(rf"\b{w}\b", outputs[-1], re.I)]:
+            problems.append(f"word by word: {', '.join(literal)}")
         if case.max_words and len(outputs[-1].split()) > case.max_words:
             problems.append(f"longer than {case.max_words} words")
         if any(repeats(a, b) for a, b in zip(outputs, outputs[1:], strict=False)):

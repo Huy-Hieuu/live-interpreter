@@ -226,6 +226,9 @@ def test_run_case_reports_each_problem() -> None:
     short = Case("ok", ("Okay.",), max_words=3)
     long = ScriptedTranslator({"Okay.": "Vâng, tôi hiểu điều đó rồi."})
     assert asyncio.run(run_case(long, short)).problems == ["longer than 3 words"]
+    idiom = Case("idiom", ("It was a piece of cake.",), avoid=("bánh",))
+    literal = ScriptedTranslator({"It was a piece of cake.": "Đó là một miếng bánh."})
+    assert asyncio.run(run_case(literal, idiom)).problems == ["word by word: bánh"]
 
 
 def test_eval_cases_against_a_stub_server(
@@ -242,8 +245,10 @@ def test_eval_cases_against_a_stub_server(
         stub.mode = "error"
         failing = main(["--config", str(path), "eval", "cases", "--profile", "llm"])
     printed = capsys.readouterr().out
-    assert code == 0, printed  # the stub echoes the English, which keeps every fact
-    assert len(json.loads(out.read_text())["cases"]) == printed.count("pass  ")
+    # the stub echoes the English, which keeps every fact and every filler
+    assert code == 1 and printed.count("FAIL  ") > 1
+    results = json.loads(out.read_text())["cases"]
+    assert [r["name"] for r in results if r["problems"]] == ["idiom with fillers"]
     assert failing == 1 and "FAIL  thanks: translation failed: HTTPError" in printed
 
 

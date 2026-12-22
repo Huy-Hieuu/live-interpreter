@@ -271,6 +271,10 @@ The same engine program runs on the Mac (started by the client as a child proces
 - **Decision**: one translation adapter that calls an OpenAI-compatible chat completions endpoint.
   On the Mac the endpoint is Ollama; on the GPU server it is vLLM.
   The adapter sends a fixed system prompt, the last two translated segment pairs as context, and the new segment, with temperature 0 and a hard time limit.
+  The prompt asks for the meaning in everyday Vietnamese instead of a word-by-word translation; it is written in Vietnamese, because the small model then follows the English wording less.
+  Technical terms stay in English unless Vietnamese has an exact, common word, because the small model otherwise invents one.
+  Five or more fixed examples were tried and dropped: a blind comparison found no further gain.
+  The background request that loads the model is the system prompt and nothing else: Ollama can continue only from the end of an earlier prompt with this model, and so it processes only the context and the new segment for each translation.
 - **Why**: one adapter covers both platforms, because both servers speak the same API.
   An LLM uses context, keeps names and numbers, and produces more natural Vietnamese than sentence-level translation models.
   Model choice becomes configuration, so trying a new model needs no code.
