@@ -244,24 +244,27 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             connection = await pool.start()
             return await replay(connection.url, connection.token, built.pcm, realtime)
 
-    shown = None
+    shown = screen = None
     try:
         if args.client:
             import numpy as np
 
             from live_interpreter.eval.client import replay_through_client
+            from live_interpreter.eval.screen import score_screen
             from live_interpreter.protocol import SAMPLE_RATE
 
             wav = args.cache / "stream.wav"  # public samples only, like the rest of the cache
             sf.write(wav, np.frombuffer(built.pcm, "<i2"), SAMPLE_RATE, subtype="PCM_16")
             result = replay_through_client(load_config(args.config), args.config, wav)
             shown = result.shown
+            screen = score_screen(result.frames, result.received, result.sent or [])
         else:
             result = asyncio.run(run())
     except (EndpointError, ReplayError, OSError) as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     metrics = score(built.utterances, result.received, result.sent, shown)
+    metrics["screen"] = screen
     pace = "realtime" if realtime else "fast"
     report = build(result.engine, pace, metrics, "client" if args.client else "engine")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -282,6 +285,7 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
         )
     if args.client:
         print(f"caption {report['caption_ms']}")
+        print("on screen: " + ", ".join(f"{k} {v}" for k, v in report["screen"].items()))
     print(f"report saved: {out}")
     return 0
 

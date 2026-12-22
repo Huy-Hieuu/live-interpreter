@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +57,7 @@ class CaptionLine:
     partial: bool = False  # English text still being spoken; may change
     stable: int = 0  # partial only: length of the prefix that no longer changes
     untranslated: bool = False
+    seg: int = field(default=0, compare=False)
 
 
 @dataclass
@@ -144,9 +145,11 @@ class CaptionsModel:
             if caption is None or caption.resolved:
                 return
             caption.translation, caption.error = msg.text, msg.error
+            self._trim()
+            self.on_change()
             if self._shows(caption.source):
                 self.on_shown(caption.seg)
-            self._trim()
+            return
         else:
             return
         self.on_change()
@@ -169,7 +172,7 @@ class CaptionsModel:
         lines = [self._line(c) for c in shown[-self.lines :]]
         if self.show_original:
             lines += [
-                CaptionLine(p.text, partial=True, stable=p.stable)
+                CaptionLine(p.text, partial=True, stable=p.stable, seg=p.seg)
                 for source, p in self._partials.items()
                 if self._shows(source)
             ]
@@ -178,5 +181,5 @@ class CaptionsModel:
     def _line(self, caption: _Caption) -> CaptionLine:
         original = caption.original if self.show_original else None
         if caption.error is not None:
-            return CaptionLine(caption.original, untranslated=True)
-        return CaptionLine(caption.translation or "", original)
+            return CaptionLine(caption.original, untranslated=True, seg=caption.seg)
+        return CaptionLine(caption.translation or "", original, seg=caption.seg)

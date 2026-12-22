@@ -81,7 +81,7 @@ def _utterance_of(event: Partial | Final, utterances: Sequence[Utterance]) -> in
     return index
 
 
-def _sent_at(sent: Sequence[Sent], position_ms: int) -> float:
+def sent_at(sent: Sequence[Sent], position_ms: int) -> float:
     return sent[min(bisect_left([s.end_ms for s in sent], position_ms), len(sent) - 1)].at
 
 
@@ -138,12 +138,12 @@ def score(
         _score_translations(report, utterances, finals, translations, bool(sent))
     if sent:
         first = [
-            1000 * (at - _sent_at(sent, u.start_ms))
+            1000 * (at - sent_at(sent, u.start_ms))
             for u, at in zip(utterances, first_text, strict=True)
             if at is not None
         ]
         final = [
-            1000 * (matched[-1][1] - _sent_at(sent, u.end_ms))
+            1000 * (matched[-1][1] - sent_at(sent, u.end_ms))
             for u, matched in zip(utterances, finals, strict=True)
             if matched
         ]
@@ -152,7 +152,7 @@ def score(
         if shown is not None:
             # an utterance's caption is complete when the caption of its last segment shows
             captions = [
-                1000 * (max(shown[f.seg] for f, _ in matched) - _sent_at(sent, u.end_ms))
+                1000 * (max(shown[f.seg] for f, _ in matched) - sent_at(sent, u.end_ms))
                 for u, matched in zip(utterances, finals, strict=True)
                 if matched and all(f.seg in shown for f, _ in matched)
             ]
