@@ -74,6 +74,9 @@ class FakeTranscriber:
         )
         return Hypothesis(confirmed, [tentative], self.run_start * BLOCK_MS)
 
+    def pause(self) -> Hypothesis:
+        return self.poll()
+
     def end_utterance(self) -> Hypothesis:
         self._end_run()
         length_ms = (self.blocks * BLOCK + len(self.leftover)) * 1000 // 16000

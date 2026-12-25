@@ -16,7 +16,7 @@ Scenarios, notes and expected answers are invented.
 
 ## 2. Hearing both sides, and knowing when they stop
 
-- [ ] 2.1 Add the `activity` event to the protocol and the early decode at a pause to the engine. Spec: `interpretation-stream`. Accept: contract tests cover pause, short pause without closing the segment, and an old client; the protocol document is generated again; on the Mac, `li eval run` shows the time to the pause event, and word error rate and final latency no worse than before within the limits of `li eval check`.
+- [x] 2.1 Add the `activity` event to the protocol and the early decode at a pause to the engine. Spec: `interpretation-stream`. Accept: contract tests cover pause, short pause without closing the segment, and an old client; the protocol document is generated again; on the Mac, `li eval run` shows the time to the pause event, and word error rate and final latency no worse than before within the limits of `li eval check`.
 - [x] 2.2 Add `audiotap --mic`, use it for `MicSource`, and remove the Python microphone input. Spec: `audio-capture`. Accept: tests with a fake helper cover restart after a device change with a gap, the permission message, and that nothing is opened while the microphone is off; on the Mac, frames arrive from the real device.
 - [x] 2.3 Implement the microphone health and show it in the caption status line. Spec: `audio-capture`. Accept: unit tests with a fake clock cover no data, digital silence, too quiet, stopped in mid-session, not heard yet and heard, each within its time limit.
 

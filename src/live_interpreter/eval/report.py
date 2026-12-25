@@ -17,6 +17,7 @@ MAX_REGRESSION = 0.01  # word error rate, absolute
 MAX_CHRF_DROP = 1.0
 MIN_CHRF = 50.0
 MIN_TIME_ACCURACY = 0.95
+PAUSE_P50 = 600  # until the client learns that the speaker stopped
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check
                 _at_most("first partial p50 ms", first.get("p50"), limits.first_partial_p50),
                 _at_most("final p50 ms", final.get("p50"), limits.final_p50),
                 _at_most("final p95 ms", final.get("p95"), limits.final_p95),
+                _at_most("pause p50 ms", (report["pause_ms"] or {}).get("p50"), PAUSE_P50),
             ]
             if chrf is not None:
                 translation = report["translation_ms"] or {}

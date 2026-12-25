@@ -147,6 +147,19 @@ class Final(Message):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Activity(Message):
+    """Speech in the stream starts, pauses or goes on.
+
+    An engine may leave these events out, for example while it is overloaded.
+    The words before a pause have been sent before it, and a pause does not close the segment."""
+
+    TYPE = "activity"
+    SENDER = "engine"
+    speaking: bool = doc("Whether somebody speaks from this position on.")
+    at_ms: int = doc("Position on the session timeline where speech started or stopped.")
+
+
+@dataclass(frozen=True, kw_only=True)
 class TranslationDelta(Message):
     """The next words of a translation that is still being produced. Optional: any number of
     these may come between a final and its `translation`, which holds the whole text and
@@ -228,6 +241,7 @@ MESSAGES: dict[str, type[Message]] = {
         Ready,
         Partial,
         Final,
+        Activity,
         TranslationDelta,
         Translation,
         Stats,
@@ -236,7 +250,18 @@ MESSAGES: dict[str, type[Message]] = {
         Closed,
     )
 }
-Event = Ready | Partial | Final | TranslationDelta | Translation | Stats | Gap | Error | Closed
+Event = (
+    Ready
+    | Partial
+    | Final
+    | Activity
+    | TranslationDelta
+    | Translation
+    | Stats
+    | Gap
+    | Error
+    | Closed
+)
 
 _TYPE_NAMES = {int: "integer", str: "string", bool: "boolean"}
 

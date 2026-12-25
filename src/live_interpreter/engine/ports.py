@@ -49,6 +49,11 @@ class Transcriber(Protocol):
         """Newly confirmed words and the tentative tail."""
         ...
 
+    def pause(self) -> Hypothesis:
+        """Recognise all audio so far at once: the speaker pauses, and may go on. What is
+        confirmed later is the same as without this call."""
+        ...
+
     def end_utterance(self) -> Hypothesis:
         """Confirm everything and reset; the next push starts a new utterance at 0 ms."""
         ...

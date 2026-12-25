@@ -292,7 +292,8 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     print(
         f"word error rate {report['wer']:.1%}, time accuracy {report['time_accuracy']:.0%}, "
         f"non-speech segments {report['nonspeech_segments']}, "
-        f"first partial {report['first_partial_ms']}, final {report['final_ms']}"
+        f"first partial {report['first_partial_ms']}, final {report['final_ms']}, "
+        f"pause {report['pause_ms']}"
     )
     if report["chrf"] is not None:
         print(

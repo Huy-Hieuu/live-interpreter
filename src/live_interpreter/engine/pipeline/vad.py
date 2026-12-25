@@ -19,6 +19,7 @@ from live_interpreter.protocol import SAMPLE_RATE
 
 FRAME = 512  # Silero's frame size at 16 kHz (32 ms)
 PAUSE = SAMPLE_RATE * 600 // 1000
+SHORT_PAUSE = SAMPLE_RATE * 160 // 1000
 PREROLL_FRAMES = 16  # Keep about 0.5 s of onset while Silero's probability rises.
 MODEL_FILE = "silero-v5.1.2.onnx"
 MODEL_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
@@ -63,7 +64,15 @@ class Quiet:
     pause: bool = False
 
 
-type Activity = Speech | Quiet
+@dataclass(frozen=True)
+class Voice:
+    """Speech starts or goes on, or it pauses; `at` is where that happened."""
+
+    speaking: bool
+    at: int
+
+
+type Heard = Speech | Quiet | Voice
 
 
 class VoiceActivity:
@@ -81,17 +90,23 @@ class VoiceActivity:
         self._waiting: deque[Speech] = deque()
         self._tail = np.empty(0, dtype=np.float32)
 
-    def _frame(self, audio: FloatAudio, probability: float, out: list[Activity]) -> None:
+    def _frame(self, audio: FloatAudio, probability: float, out: list[Heard]) -> None:
         start = self.position
         self.position += len(audio)
+        waited = start - self._waiting[0].start if self._waiting else 0
         if probability >= (0.35 if self._active else 0.5):
+            if not self._active or waited >= SHORT_PAUSE:
+                out.append(Voice(True, start))
             out.extend(self._waiting)
             self._waiting.clear()
             out.append(Speech(start, audio))
             self._active = True
             return
         self._waiting.append(Speech(start, audio))
-        pause = self._active and self.position - self._waiting[0].start >= PAUSE
+        quiet_for = self.position - self._waiting[0].start
+        if self._active and quiet_for >= SHORT_PAUSE > quiet_for - len(audio):
+            out.append(Voice(False, self._waiting[0].start))
+        pause = self._active and quiet_for >= PAUSE
         if self._active and not pause:
             return
         self._active = False
@@ -104,11 +119,11 @@ class VoiceActivity:
         else:
             out.append(quiet)
 
-    def push(self, audio: FloatAudio) -> list[Activity]:
+    def push(self, audio: FloatAudio) -> list[Heard]:
         if len(self._tail):
             audio = np.concatenate((self._tail, audio))
         whole = len(audio) // FRAME * FRAME
-        out: list[Activity] = []
+        out: list[Heard] = []
         for start in range(0, whole, FRAME):
             frame = audio[start : start + FRAME]
             score = self.probability(frame)
@@ -116,8 +131,8 @@ class VoiceActivity:
         self._tail = audio[whole:].copy()
         return out
 
-    def finish(self) -> list[Activity]:
-        out: list[Activity] = []
+    def finish(self) -> list[Heard]:
+        out: list[Heard] = []
         if len(self._tail):
             padded = np.pad(self._tail, (0, FRAME - len(self._tail)))
             score = self.probability(padded)

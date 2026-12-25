@@ -14,7 +14,7 @@ from live_interpreter.client.audio.file import FileSource
 from live_interpreter.client.session import Session
 from live_interpreter.client.status import Status
 from live_interpreter.config import Config
-from live_interpreter.protocol import EngineInfo, Final, Message, Partial, Translation
+from live_interpreter.protocol import Activity, EngineInfo, Final, Message, Partial, Translation
 
 from .metrics import Received, Sent
 from .replay import Replay, ReplayError
@@ -40,7 +40,7 @@ class _Recorder:
         self.engine = self.engine or info
 
     def on_event(self, source: str, msg: Message) -> None:
-        if isinstance(msg, Partial | Final) or (
+        if isinstance(msg, Partial | Final | Activity) or (
             isinstance(msg, Translation) and self.engine and self.engine.mt
         ):
             self.received.append(Received(msg, time.monotonic()))

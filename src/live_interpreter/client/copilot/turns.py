@@ -74,19 +74,23 @@ class Turns:
     def __init__(self) -> None:
         self.lines: list[Line] = []
         self.fresh: list[str] = []  # finals of the other side since the last turn
-        self.open = ""  # what the other side is saying right now
+        self.open = ""  # what the other side is saying right now, in this turn
         self.echoes = 0
-        self._partial: Line | None = None
+        self._partial: Line | None = None  # the same with what an earlier turn dealt with
+        self._dealt = (0, 0)  # segment, and how many of its words belong to earlier turns
 
     def heard(self, msg: Partial | Final) -> None:
         """Speech of the other side."""
         line = Line(THEM, msg.text, msg.start_ms, msg.end_ms, msg.seg)
+        seg, count = self._dealt
+        text = " ".join(msg.text.split()[count:]) if msg.seg == seg else msg.text
         if isinstance(msg, Partial):
-            self.open, self._partial = msg.text, line
+            self.open, self._partial = text, line
         else:
             self.open, self._partial = "", None
             self.lines.append(line)
-            self.fresh.append(msg.text)
+            if text:
+                self.fresh.append(text)
 
     def text(self) -> str:
         """What the other side said in this turn, up to the last recognised word."""
@@ -94,12 +98,21 @@ class Turns:
 
     def latest(self) -> str:
         """What the other side said last, also when it has been dealt with."""
-        if text := self.text():
+        if text := self.text() or self.unclosed():
             return text
         return next((line.text for line in self.recent()[::-1] if line.who == THEM), "")
 
+    def unclosed(self) -> str:
+        """The segment that is still open, also when its words have been dealt with."""
+        return self._partial.text if self._partial else ""
+
     def next_turn(self) -> None:
+        """Everything heard so far is dealt with, also the words of a segment that is still
+        open: they come again in its next partials and its final."""
         self.fresh.clear()
+        self.open = ""
+        if self._partial:
+            self._dealt = (self._partial.seg, len(self._partial.text.split()))
 
     def spoken(self, msg: Partial | Final) -> bool:
         """Speech in the microphone; True when the user himself says something of substance."""
@@ -158,4 +171,4 @@ class Turns:
 
     def said(self) -> str:
         """The whole call as text, to look up what is already known."""
-        return " ".join([*(line.text for line in self.lines), self.open])
+        return " ".join([*(line.text for line in self.lines), self.unclosed()])

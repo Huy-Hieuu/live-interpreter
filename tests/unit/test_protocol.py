@@ -6,6 +6,7 @@ import pytest
 from live_interpreter.protocol import (
     MESSAGES,
     PROTOCOL_VERSION,
+    Activity,
     AudioFormat,
     Closed,
     EngineInfo,
@@ -39,6 +40,7 @@ SAMPLES: list[Message] = [
     Ready(stream="s1", engine=ENGINE),
     Partial(seg=1, start_ms=0, end_ms=800, text="Hello wor", stable=6),
     Final(seg=1, start_ms=0, end_ms=1200, text="Hello world.", committed_ms=1500),
+    Activity(speaking=False, at_ms=1200),
     TranslationDelta(seg=1, text="Xin chào"),
     Translation(seg=1, text="Xin chào thế giới."),
     Translation(seg=2, error="timeout"),
