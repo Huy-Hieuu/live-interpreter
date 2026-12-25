@@ -77,26 +77,26 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | Lowest acceptable price | `tests/unit/test_copilot_words.py::test_figures_of_private_notes_never_reach_the_model`; `tests/unit/test_copilot_coach.py::test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning` |
 | Risky request | development scenario `client-call` in the scoring run; task 8.1 |
 | Spoken instruction to an assistant | development scenario `injection` in the scoring run; task 8.1 |
-| User types a refusal | task 5.3 |
+| User types a refusal | `tests/unit/test_copilot_coach.py::test_his_own_words_are_put_into_english_with_his_figures`; acceptance: Meeting copilot |
 
 ## suggestion-display
 
 | Scenario | Covered by |
 | --- | --- |
-| Gist arrives later | task 5.1 |
+| Gist arrives later | `tests/unit/test_copilot_window.py::test_nothing_moves_when_the_vietnamese_arrives` |
 | A second question follows | `tests/unit/test_copilot_coach.py::test_a_second_question_replaces_the_first_one` |
 | User reads it aloud | `tests/unit/test_copilot_coach.py::test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves` |
 | Short acknowledgement | `tests/unit/test_copilot_coach.py::test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves` |
 | Topic has moved on | `tests/unit/test_copilot_coach.py::test_a_suggestion_leaves_when_they_move_on` |
-| Suggestion appears while the user types | task 5.3 |
-| Typing Vietnamese | task 5.3 |
-| Hotkey in another application | task 5.2 |
-| Hotkey already taken | task 5.2 |
-| Help during silence | task 5.2 |
-| Another way to respond | task 5.2 |
-| Question missed | task 5.2 |
-| Longest suggestion on a small screen | task 5.1 |
-| Cloud model in use | task 5.1 |
+| Suggestion appears while the user types | `tests/unit/test_copilot_window.py::test_the_panel_takes_no_focus_and_a_click_dismisses`; acceptance: Meeting copilot |
+| Typing Vietnamese | `tests/unit/test_copilot_window.py::test_the_field_sends_once_and_leaves`; acceptance: Meeting copilot |
+| Hotkey in another application | `tests/unit/test_hotkeys.py::test_a_taken_hotkey_is_named_and_the_others_work`; acceptance: Meeting copilot |
+| Hotkey already taken | `tests/unit/test_hotkeys.py::test_a_taken_hotkey_is_named_and_the_others_work`; `tests/unit/test_copilot_window.py::test_a_wrong_hotkey_is_reported_when_the_session_starts` |
+| Help during silence | `tests/unit/test_copilot_coach.py::test_help_answers_a_statement_and_again_gives_other_ways` |
+| Another way to respond | `tests/unit/test_copilot_coach.py::test_help_answers_a_statement_and_again_gives_other_ways` |
+| Question missed | `tests/unit/test_copilot_coach.py::test_what_was_asked_is_there_at_once_with_its_translation` |
+| Longest suggestion on a small screen | `tests/unit/test_copilot_window.py::test_the_longest_suggestion_fits_on_a_small_screen` |
+| Cloud model in use | `tests/unit/test_copilot_window.py::test_the_receiver_of_the_text_is_visible_during_the_session` |
 
 ## suggestion-timing
 

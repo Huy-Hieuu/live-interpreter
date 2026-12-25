@@ -139,6 +139,22 @@ Read by `li engine`; command-line options such as `--port` override it.
 `li copilot check` shows who receives the text of a call, asks for your agreement when that is not this Mac, and times one invented question.
 The agreement is kept per recipient in `copilot-agreements.json` in the data directory; delete the file to be asked again.
 
+### `[hotkeys]`
+
+System-wide keys while a session with the copilot runs.
+Each is one of `ctrl`, `option`, `shift` and `cmd` or several, and a letter or digit, joined with `+`; an empty string switches it off.
+Letters mean their place on the American keyboard layout.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `help` | `"ctrl+option+h"` | Help me now; again for another way to say it. |
+| `asked` | `"ctrl+option+w"` | What did they just ask? |
+| `say` | `"ctrl+option+e"` | Say this in English. |
+| `dismiss` | `"ctrl+option+x"` | Dismiss the suggestion. |
+
+A combination that is invalid or reserved by another program is named when the session starts, and the others work.
+macOS does not report every program that also listens to the same keys.
+
 ### `[models.<name>]`
 
 Text models for the copilot.

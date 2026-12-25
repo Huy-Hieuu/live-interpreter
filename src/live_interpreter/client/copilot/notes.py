@@ -55,6 +55,14 @@ def folder(data_dir: Path, name: str) -> Path:
     return data_dir / CONTEXTS / name
 
 
+def names(data_dir: Path) -> list[str]:
+    """The notes folders there are."""
+    root = data_dir / CONTEXTS
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
 def load(data_dir: Path, name: str) -> Notes:
     """All notes of the folder in the order of their names; an empty name means no notes."""
     if not name:

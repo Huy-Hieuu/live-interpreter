@@ -498,9 +498,9 @@ def test_command_failures_are_errors_and_the_next_request_works() -> None:
 def test_the_screen_shows_one_suggestion_at_a_time() -> None:
     async def run() -> list[Shown]:
         screen = Screen()
-        screen.show("one")
+        screen.show("question", "one")
         await asyncio.sleep(1)
-        screen.show("two")
+        screen.show("question", "two")
         await asyncio.sleep(1)
         screen.hide()
         return screen.shown

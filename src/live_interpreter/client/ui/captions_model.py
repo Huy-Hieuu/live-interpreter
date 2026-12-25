@@ -99,6 +99,7 @@ class CaptionsModel:
         self.on_shown = on_shown  # a segment's Vietnamese caption (or its fallback) is visible
         self.status = Status("stopped")
         self.message: str | None = None  # the latest notice, such as a capture warning
+        self.copilot = ""  # its state, while it runs
         self._captions: deque[_Caption] = deque()
         self._by_seg: dict[int, _Caption] = {}
         self._partials: dict[str, Partial] = {}
@@ -131,6 +132,10 @@ class CaptionsModel:
 
     def on_status(self, text: str) -> None:
         self.message = text
+        self.on_change()
+
+    def set_copilot(self, text: str) -> None:
+        self.copilot = text
         self.on_change()
 
     def on_state(self, status: Status) -> None:

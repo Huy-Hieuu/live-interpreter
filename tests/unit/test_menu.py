@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -22,6 +23,10 @@ class FakeController:
         self.source = "system"
         self.mic = False
         self.show_original = False
+        self.copilot_on = False
+        self.notes = ""
+        self.copilot: Any = None
+        self.config = SimpleNamespace(hotkeys={"help": "ctrl+option+h"})
         self.last_transcript: Path | None = Path("/sessions/1/transcript.md")
         self.on_change: Any = None
         self.on_saved: Any = None
@@ -47,6 +52,18 @@ class FakeController:
 
     def set_mic(self, on: bool) -> None:
         self.calls.append(("set_mic", (on,)))
+
+    def set_copilot(self, on: bool) -> None:
+        self.calls.append(("set_copilot", (on,)))
+
+    def note_folders(self) -> list[str]:
+        return ["shop"]
+
+    def set_notes(self, name: str) -> None:
+        self.calls.append(("set_notes", (name,)))
+
+    def open_notes(self) -> None:
+        self.calls.append(("open_notes", ()))
 
     def set_show_original(self, on: bool) -> None:
         self.calls.append(("set_show_original", (on,)))
@@ -102,3 +119,34 @@ def test_each_menu_action_calls_the_controller(app: QApplication) -> None:
     items["Stop session"].trigger()
     assert fake.calls == [("stop", ())]
     assert menu.tray.toolTip() == "live-interpreter: live on gpu (fallback)"
+
+
+class FakeScreen:
+    def __init__(self) -> None:
+        self.pressed: list[str] = []
+
+    def actions(self) -> list[tuple[str, str, Any]]:
+        return [("Help me now", "help", lambda: self.pressed.append("help"))]
+
+
+def test_the_copilot_is_chosen_in_the_menu_and_can_be_asked_there(app: QApplication) -> None:
+    fake, screen = FakeController(), FakeScreen()
+    menu = AppMenu(fake, None, screen)  # type: ignore[arg-type]
+    items = actions(menu.menu)
+    assert not items["Meeting copilot"].isChecked()
+    assert not any("Help me now" in text for text in items)
+    items["Meeting copilot"].trigger()
+    folders = actions(menu.notes)
+    assert folders["None"].isChecked()
+    folders["shop"].trigger()
+    folders["Open the folder with all notes"].trigger()
+    assert fake.calls == [("set_copilot", (True,)), ("set_notes", ("shop",)), ("open_notes", ())]
+
+    fake.copilot_on, fake.notes, fake.copilot, fake.running = True, "shop", object(), True
+    menu.changed()
+    items = actions(menu.menu)
+    microphone = items["Microphone"]
+    assert microphone.isChecked() and not microphone.isEnabled()
+    assert actions(menu.notes)["shop"].isChecked()
+    items["Help me now\t\u2303\u2325H"].trigger()
+    assert screen.pressed == ["help"]

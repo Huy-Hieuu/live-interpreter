@@ -88,7 +88,77 @@ With speakers, the microphone also picks up the other people, and their words en
 Your own words are saved in the transcript with the source `mic`, but they are not shown in the caption window, which is for the other people.
 Set `show_mic = true` under `[captions]` in the configuration to show them too.
 
-## 5. Interpreting a recording
+## 5. The meeting copilot
+
+The copilot suggests one or two short English sentences you can say when somebody asks you something, asks for something risky, or got something wrong.
+The rest of the time it stays silent.
+It is off by default.
+
+**Choose a model.**
+The built-in setting uses the local Ollama model: nothing leaves the Mac, but it misses about four of ten moments.
+A cloud model finds nearly all of them; [configuration.md](configuration.md) shows how to add one.
+Then check it:
+
+```bash
+uv run li copilot check
+```
+
+This names who receives the text of your calls, asks for your agreement, and times one invented question.
+
+**Write notes.**
+Create one folder per person or project under `~/Library/Application Support/live-interpreter/contexts/`; "Open the folder with all notes" in the menu brings you there.
+Put short Markdown or text files into it: who they are, what was agreed, prices, dates, what is not included.
+The copilot takes its facts from these notes and from the call.
+Everything under a heading that ends with `(private)` guides it but is never said, and the figures there never leave the Mac:
+
+```markdown
+# Bike shop
+Me: Minh (Min, Ming)
+Others: Karen (owner), Tom
+First version: product list and repair calendar, 6 weeks, 9500 dollars.
+Not included: card payment.
+
+## Limits (private)
+Lowest price 8800 dollars.
+```
+
+The `Me:` line is your name, with the ways speech recognition may write it in brackets.
+`Others:` lists the other people in the call.
+With two or more of them, the copilot stays silent while they talk to each other: it waits until your name is called or you have just spoken.
+
+**Start.**
+In the menu, choose Meeting copilot, choose the folder under Notes for the copilot, then Start session.
+From the terminal:
+
+```bash
+uv run li start --copilot bike-shop
+```
+
+The microphone is always on with the copilot, so that it knows when you answer.
+Wear headphones.
+The status line shows during the whole session who receives the text.
+
+A suggestion appears above the captions and leaves when you have answered or the talk has moved on.
+A blue edge is an answer to a question; an amber edge warns you about a risk or a misunderstanding.
+Click it to remove it.
+
+![A suggestion with a blue edge above the captions, with its meaning in Vietnamese below](images/copilot-question.png)
+
+| Keys | What they do |
+| --- | --- |
+| Control Option H | Help me now. Again while it is visible: shorter, ask back, decline politely. |
+| Control Option W | What did they just ask? Shows the last question in English and Vietnamese. |
+| Control Option E | Say this in English: type Vietnamese, press Enter. Esc closes the field. |
+| Control Option X | Dismiss the suggestion. |
+
+The keys work in every application, and the menu has the same entries.
+Change them under `[hotkeys]` in the configuration.
+
+The model sometimes gives no words, or declines; the status line then says so.
+A suggestion can be wrong, so say only what you know is true.
+Tell the other side that you use an assistant when your agreement with them, or the law where you are, asks for it.
+
+## 6. Interpreting a recording
 
 A recorded meeting or talk can be interpreted from its audio file, in real time:
 
@@ -98,7 +168,7 @@ uv run li start --file talk.wav
 
 `li` reads WAV, FLAC and other formats that `soundfile` supports, at any sample rate.
 
-## 6. Where transcripts are stored
+## 7. Where transcripts are stored
 
 Every session is saved in its own directory under `~/Library/Application Support/live-interpreter/sessions/`, with the transcript as Markdown (`transcript.md`) and JSON (`transcript.json`).
 A session is saved while it runs, so a crash or a power cut does not lose it.
@@ -119,7 +189,7 @@ uv run li delete <id>
 `li sessions` prints each session's identifier, start time, length and title.
 `li open` opens the Markdown transcript in your default application, and `li delete` asks before it removes a session and all its files.
 
-## 7. Settings
+## 8. Settings
 
 All settings live in one file, `~/.config/live-interpreter/config.toml`, which is optional.
 Print the settings in effect with:

@@ -66,6 +66,7 @@ NOT_TRANSLATED = "not translated"
 # AppKit values: NSStatusWindowLevel; join all spaces, stay put, show over full-screen apps.
 _STATUS_WINDOW_LEVEL = 25
 _ALL_SPACES, _STATIONARY, _IGNORES_CYCLE, _FULL_SCREEN_AUXILIARY = 1, 1 << 4, 1 << 6, 1 << 8
+_NONACTIVATING_PANEL = 1 << 7
 _ACCESSORY_POLICY = 1  # no Dock icon; the app lives in the menu bar
 
 
@@ -122,8 +123,9 @@ def run_as_accessory() -> None:
         objc.set_long(app, objc.sel("setActivationPolicy:"), _ACCESSORY_POLICY)
 
 
-def keep_above_everything(widget: QWidget) -> None:
-    """Above full-screen applications and on every desktop space (macOS only)."""
+def keep_above_everything(widget: QWidget, take_keys: bool = False) -> None:
+    """Above full-screen applications and on every desktop space (macOS only). With `take_keys`
+    it receives the keyboard while the application in front stays in front."""
     if not _is_cocoa():
         return  # other platforms only get Qt's always-on-top hint
     objc = _ObjC()
@@ -134,6 +136,10 @@ def keep_above_everything(widget: QWidget) -> None:
     objc.set_long(window, objc.sel("setLevel:"), _STATUS_WINDOW_LEVEL)
     objc.set_ulong(window, objc.sel("setCollectionBehavior:"), behavior)
     objc.set_bool(window, objc.sel("setHidesOnDeactivate:"), False)
+    if take_keys:
+        style = objc.get(window, objc.sel("styleMask")) or 0
+        objc.set_ulong(window, objc.sel("setStyleMask:"), style | _NONACTIVATING_PANEL)
+        objc.get(window, objc.sel("makeKeyWindow"))
 
 
 def caption_html(lines: list[CaptionLine], font_size: int) -> str:
@@ -328,8 +334,8 @@ class CaptionsWindow(QWidget):
 
     def refresh(self) -> None:
         self.captions.show_lines(self.model.view(), self.settings.font_size)
-        status = self.model.status.describe()
-        self.status.setText(f"{status} · {self.model.message}" if self.model.message else status)
+        parts = (self.model.status.describe(), self.model.copilot, self.model.message)
+        self.status.setText(" · ".join(part for part in parts if part))
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
@@ -435,13 +441,18 @@ def application() -> QApplication:
 
 
 def show_session(
-    config: Config, model: CaptionsModel, session: Session, poster: Poster
+    config: Config,
+    model: CaptionsModel,
+    session: Session,
+    poster: Poster,
+    on_window: Callable[[CaptionsWindow], None] = lambda window: None,
 ) -> tuple[Path | None, str | None]:
     """Run `session` with its captions in the window until its sources end or Ctrl+C: the
     Markdown transcript, and the error that ended the session, if any. The session's sinks
     feed `model` through `poster`, both made after `application()`."""
     app = application()
     window = captions_window(config, model)
+    on_window(window)
     result: dict[str, Path | str | None] = {}
 
     def done(markdown: Path | None, error: str | None) -> None:
@@ -463,13 +474,18 @@ def run_window_session(
     config: Config, config_path: Path | None, file: Path | None, fast: bool, title: str | None
 ) -> int:
     """`li start`: one session with the caption window; ends with the source or Ctrl+C."""
+    from .copilot_window import CopilotScreen  # it builds on this module
+
     application()
     printer = ConsolePrinter(events=False)  # statuses and the transcript location
     poster = Poster()
     model = CaptionsModel(config.caption_lines, config.show_original, config.show_mic)
-    copilot = open_copilot(config, printer, printer.on_status)
+    screen = CopilotScreen(model, poster.post)
+    copilot = open_copilot(config, screen.view, printer.on_status)
     if copilot:
         config = replace(config, mic=True)
+        for line in copilot.summary():
+            printer.on_status(line)
     try:
         sources = session_sources(
             config, file, fast, lambda text: poster.post(lambda: model.on_status(text))
@@ -482,6 +498,12 @@ def run_window_session(
     sinks = [printer, PostingSink(model, poster.post)]
     session = Session(config, config_path, sources, sinks, title, fast, copilot)
     model.on_shown = session.metrics.shown
-    markdown, error = show_session(config, model, session, poster)
+
+    def on_window(window: CaptionsWindow) -> None:
+        if copilot:
+            screen.start(copilot, window, config.hotkeys)
+
+    markdown, error = show_session(config, model, session, poster, on_window)
+    screen.stop()
     printer.saved(markdown)
     return 1 if error else 0

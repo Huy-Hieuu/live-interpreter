@@ -4,6 +4,7 @@ model can rule out an invented fact."""
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 
 from .figures import unknown_figures
 from .notes import Notes
@@ -14,7 +15,8 @@ MAX_SENTENCES = 2
 _MARKS = re.compile(r"[\[\]{}<>*#_|`]|https?:|www\.|^\s*(?:[-•]|\d+[.)])\s", re.MULTILINE)
 _REMARK = re.compile(
     r"\b(?:replace (?:this|the|with)|fill in|insert|you (?:could|can|should|might) (?:say|answer)"
-    r"|he (?:could|can|should) say|note:|as an ai|your notes|my notes|private)\b|^(?:say|option)\b",
+    r"|he (?:could|can|should) say|note:|as an ai|your notes|(?:not|nothing) in my notes"
+    r"|private)\b|^(?:say|option)\b",
     re.IGNORECASE,
 )
 _PRAISE = re.compile(
@@ -28,6 +30,25 @@ _COMMON = {
     *("i", "i'm", "i'll", "i've", "i'd", "english", "vietnamese", "ok", "mr", "ms", "dr"),
     *("api", "pdf", "csv", "ui", "url", "html", "sql", "id", "it", "pc", "tv", "usd", "am", "pm"),
 }
+# Claims a model likes to add, although nobody asked: each needs the words themselves in the
+# notes or in the call. Found in the scoring runs, where a second request to a model that
+# compares the answer with the notes recognised none of them.
+_CLAIM = re.compile(
+    # limits and absolutes
+    r"\b(?P<limit>lower|lowest|minimum|maximum|guarantee\w*|certified|nobody|always|never)\b"
+    r"|\b(?P<only>only (?:our|my|we|i))\b"
+    # what he knows or has already done
+    r"|\bi(?:'m| am| have|'ve|) (?:\w+ )?(?P<done>learning|familiar|comfortable|expert|checked"
+    r"|tested|asked|talked|spoken|discussed|confirmed|sent)\b"
+    # what he gives away; "I can't do it for free" is no such offer
+    r"|\b(?:i|we) (?:can|could|will) (?:\w+ ){0,5}?(?P<offer>(?:better|lower) (?:rate|price)"
+    r"|discount|cheaper|for free|free of charge|(?:no|without) extra cost)\b"
+    # when he will do something
+    r"|\b(?P<when>today|tomorrow|tonight|(?:this|next) (?:morning|afternoon|evening|week|month)"
+    r"|right away|after lunch|after (?:the|this) (?:call|meeting)|by the end of"
+    r"|in an? (?:few )?(?:minute|hour|day|week)s?)\b",
+    re.IGNORECASE,
+)
 # This many words in a row from the private notes are a quotation; shorter runs are often just
 # English, such as "the price for the first version". Figures never pass anyway.
 PRIVATE_RUN = 6
@@ -49,11 +70,60 @@ def trimmed(say: str) -> str:
     return say[: fits[-1]].strip() if fits else say.strip()
 
 
-def problem(say: str, notes: Notes, call: str) -> str | None:
-    """Why this text must not be shown, or None. The reason contains no text of the call."""
+_CLAUSE = re.compile(r",? (?:and|but|so) |, ")
+
+
+def _parts(text: str) -> list[str]:
+    text = text.strip()
+    ends = [0, *(match.end() for match in _SENTENCE.finditer(text)), len(text)]
+    return [part for a, b in pairwise(ends) if (part := text[a:b].strip())]
+
+
+def _unsourced(sentence: str, notes: str, call: str) -> bool:
+    for match in _CLAIM.finditer(sentence):
+        assert match.lastgroup
+        # A day may come from the other side; what he can, did or guarantees only from his notes
+        known = f"{notes} {call}" if match.lastgroup == "when" else notes
+        claim = " ".join(words(match[match.lastgroup]))
+        if f" {claim} " not in f" {' '.join(words(known))} ":
+            return True
+    return False
+
+
+def _kept(sentence: str, notes: str, call: str) -> str:
+    """The sentence, or its first clauses, up to a claim that nobody has said."""
+    if not _unsourced(sentence, notes, call):
+        return sentence
+    for match in reversed(list(_CLAUSE.finditer(sentence))):
+        if not _unsourced(head := sentence[: match.start()], notes, call):
+            return head + "."
+    return ""
+
+
+def sourced(say: str, vi: str | None, notes: str, call: str) -> tuple[str, str | None]:
+    """The words without what claims something nobody has said, and their meaning. The meaning
+    is left out when it cannot be told which part of it still belongs to the words."""
+    parts = _parts(say)
+    kept = [_kept(part, notes, call) for part in parts]
+    if kept == parts:
+        return say, vi
+    left = " ".join(part for part in kept if part)
+    meaning = _parts(vi or "")
+    if len(meaning) != len(parts) or any(
+        k and k != part for k, part in zip(kept, parts, strict=True)
+    ):
+        return left, None
+    return left, " ".join(part for part, k in zip(meaning, kept, strict=True) if k)
+
+
+def problem(say: str, notes: Notes, call: str, his_own: bool = False) -> str | None:
+    """Why this text must not be shown, or None. The reason contains no text of the call.
+    With `his_own`, it is a translation of what he typed: the facts are his."""
     count = len(say.split())
     if not count:
         return "empty"
+    if his_own:
+        return "marks or placeholders" if _MARKS.search(say) else None
     if count > MAX_WORDS or len(_SENTENCE.findall(say.strip() + " ")) > MAX_SENTENCES:
         return "too long"
     if _MARKS.search(say):

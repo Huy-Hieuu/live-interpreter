@@ -8,10 +8,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QAction, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QMenu, QMessageBox, QSystemTrayIcon
 
 from live_interpreter.config import Config
 
+from ..copilot.runner import Copilot
+from . import hotkeys
 from .app import AppController
 from .captions_model import CaptionsModel
 from .captions_window import (
@@ -23,6 +25,7 @@ from .captions_window import (
     quit_on_interrupt,
     run_as_accessory,
 )
+from .copilot_window import CopilotScreen
 
 
 def _icon() -> QIcon:
@@ -45,13 +48,20 @@ class AppMenu:
     """The menu bar item. The menu is rebuilt from the controller whenever it opens or the
     controller changes; the caption window shows while a session runs."""
 
-    def __init__(self, controller: AppController, window: CaptionsWindow | None) -> None:
+    def __init__(
+        self,
+        controller: AppController,
+        window: CaptionsWindow | None,
+        screen: CopilotScreen | None = None,
+    ) -> None:
         self.controller = controller
         self.window = window
+        self.screen = screen
         self.menu = QMenu()
         self.menu.aboutToShow.connect(self.rebuild)
         self.sources = QMenu("Source")
         self.sources.aboutToShow.connect(self._fill_sources)
+        self.notes = QMenu("Notes for the copilot")
         self.recent = QMenu("Recent sessions")
         self.tray = QSystemTrayIcon(_icon())
         self.tray.setToolTip("live-interpreter")
@@ -102,8 +112,18 @@ class AppMenu:
 
         menu.addMenu(self.sources)
         self._fill_sources(with_apps=False)
-        self._check(menu, "Microphone", c.mic, c.set_mic)
+        microphone = self._check(menu, "Microphone", c.mic or c.copilot_on, c.set_mic)
+        microphone.setEnabled(not c.copilot_on)  # the copilot has to hear when he answers
         self._check(menu, "Show original", c.show_original, c.set_show_original)
+        menu.addSeparator()
+
+        self._check(menu, "Meeting copilot", c.copilot_on, c.set_copilot)
+        menu.addMenu(self.notes)
+        self._fill_notes()
+        if c.copilot and self.screen:
+            for text, name, action in self.screen.actions():
+                keys = c.config.hotkeys[name]
+                menu.addAction(f"{text}\t{hotkeys.label(keys)}" if keys else text, action)
         menu.addSeparator()
 
         if c.last_transcript is not None:
@@ -116,6 +136,16 @@ class AppMenu:
         menu.addMenu(self.recent)
         menu.addSeparator()
         menu.addAction("Quit", c.quit)
+
+    def _fill_notes(self) -> None:
+        c = self.controller
+        menu = self.notes
+        menu.clear()
+        self._check(menu, "None", not c.notes, lambda *_: c.set_notes(""))
+        for name in c.note_folders():
+            self._check(menu, name, c.notes == name, lambda *_, n=name: c.set_notes(n))
+        menu.addSeparator()
+        menu.addAction("Open the folder with all notes", c.open_notes)
 
     def _fill_sources(self, with_apps: bool = True) -> None:
         """System audio, then the running applications (asked when the submenu opens)."""
@@ -133,6 +163,18 @@ class AppMenu:
             self._check(menu, name, c.source == source, lambda *_, s=source: c.set_source(s))
 
 
+def _agree(text: str) -> bool:
+    """Asks once per recipient before any text of a call leaves this Mac."""
+    box = QMessageBox(QMessageBox.Icon.Question, "Meeting copilot", "Use the meeting copilot?")
+    box.setInformativeText(text)
+    yes = box.addButton("I agree", QMessageBox.ButtonRole.AcceptRole)
+    box.setDefaultButton(box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole))
+    box.raise_()
+    box.activateWindow()
+    box.exec()
+    return box.clickedButton() is yes
+
+
 def run_app(config: Config, config_path: Path | None) -> int:
     """`li app`: the menu bar item; the caption window shows while a session runs."""
     app = application()
@@ -145,7 +187,18 @@ def run_app(config: Config, config_path: Path | None) -> int:
     controller = AppController(config, config_path, model, poster.post)
     controller.show_original = window.settings.show_original
     controller.on_show_original = window.set_show_original
-    menu = AppMenu(controller, window)
+    screen = CopilotScreen(model, poster.post)
+    controller.view = screen.view
+    controller.confirm = _agree
+
+    def on_copilot(copilot: Copilot | None) -> None:
+        if copilot:
+            screen.start(copilot, window, config.hotkeys)
+        else:
+            screen.stop()
+
+    controller.on_copilot = on_copilot
+    menu = AppMenu(controller, window, screen)
     controller.on_quit = app.quit
     menu.tray.show()
     quit_on_interrupt(app, controller.quit)

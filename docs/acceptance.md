@@ -45,6 +45,16 @@ Use `uv run li start --mic`, or switch on the microphone in the menu bar app (`u
 - [ ] The status line reads `live on <endpoint>` while captions run.
 - [ ] Take one screenshot above a full-screen application, showing a public video only, and attach it to the pull request.
 
+## Meeting copilot
+
+Use invented notes and a public video with questions, or a test call with someone who agreed to it.
+
+- [ ] With a meeting application in full screen and the cursor in its chat, a suggestion appears above it, and every key still goes to the chat.
+- [ ] Each hotkey works while the meeting application is in front, and it stays in front.
+- [ ] "Say this in English": typing with a Vietnamese input method reaches the field; after Enter or Esc the next key goes to the meeting application.
+- [ ] The status line names who receives the text during the whole session.
+- [ ] Your own answer removes the suggestion.
+
 ## Menu bar app
 
 - [ ] `uv run li app` shows the menu bar item and no Dock icon.

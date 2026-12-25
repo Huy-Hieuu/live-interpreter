@@ -23,11 +23,17 @@ class Copilot:
     def __init__(self, config: Config, view: View) -> None:
         self.notes = notes.load(config.data_dir, config.copilot.notes)
         self.gateway = open_gateway(config)
+        self.on_request = open_gateway(config)  # for his keys, with instructions of its own
         self.view = view
         self.recipient = self.gateway.recipient
         self.coach: Coach | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._warming: asyncio.Task[None] | None = None
+
+    def label(self) -> str:
+        """The state for the caption window: who receives the text, and the microphone."""
+        where = f"text goes to {self.recipient}" if self.recipient else "stays on this Mac"
+        return f"copilot: {where}, microphone on"
 
     def summary(self) -> list[str]:
         """What the user should know when the session starts."""
@@ -41,14 +47,15 @@ class Copilot:
 
     async def start(self, log: Callable[[dict[str, Any]], None]) -> None:
         self._loop = asyncio.get_running_loop()
-        self.coach = Coach(self.gateway, self.notes, self.view, log)
-        self._warming = asyncio.create_task(self._warm_up(self.coach.system))
+        self.coach = Coach(self.gateway, self.notes, self.view, log, self.on_request)
+        self._warming = asyncio.create_task(self._warm_up(self.coach))
 
-    async def _warm_up(self, system: str) -> None:
-        try:
-            await self.gateway.warm_up(system)
+    async def _warm_up(self, coach: Coach) -> None:
+        try:  # the one that has to be quick comes last: a local model remembers only one
+            await self.on_request.warm_up(coach.request_system)
+            await self.gateway.warm_up(coach.system)
         except ModelError as exc:  # each request tries again
-            self.view.notice(f"Copilot not available: {exc}")
+            self.view.notice(f"copilot not available: {exc}")
 
     def call(self, action: Callable[[Coach], None]) -> None:
         """Runs an action of the user in the loop of the session; callable from any thread."""
@@ -61,7 +68,7 @@ class Copilot:
         try:
             action(self.coach)
         except Exception as exc:  # a mistake here must not end the session
-            self.view.notice(f"Copilot error: {type(exc).__name__}")
+            self.view.notice(f"copilot error: {type(exc).__name__}")
 
     async def aclose(self) -> None:
         if self._warming:
@@ -71,7 +78,7 @@ class Copilot:
             if self.coach:
                 await self.coach.aclose()
         except Exception as exc:
-            self.view.notice(f"Copilot error: {type(exc).__name__}")
+            self.view.notice(f"copilot error: {type(exc).__name__}")
 
     def report(self) -> dict[str, Any]:
         return self.coach.report() if self.coach else {}
@@ -97,10 +104,7 @@ def open_copilot(config: Config, view: View, status: Callable[[str], None]) -> C
     if not config.copilot.enabled:
         return None
     try:
-        copilot = Copilot(config, view)
+        return Copilot(config, view)
     except (ModelError, notes.NotesError) as exc:
         status(f"The copilot is off: {exc}")
         return None
-    for line in copilot.summary():
-        status(line)
-    return copilot
