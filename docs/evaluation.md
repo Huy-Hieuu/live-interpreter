@@ -79,6 +79,61 @@ Before you change the prompt or the model, compare old and new translations of s
 
 Add `--out FILE` to save the inputs, translations and problems as JSON, for example to compare translation models.
 
+## Meeting copilot
+
+The copilot itself is not built yet; its plan is `openspec/changes/add-meeting-copilot`.
+This command already measures the prototype that it has to beat:
+
+```sh
+uv run li eval copilot --list
+uv run li eval copilot --only stand-up client-call
+uv run li eval copilot
+```
+
+It plays invented meetings as events, with the delays and partial texts of the `mac` profile, and records what appears and when.
+The clock skips waiting time but not the time of the model, so the latency contains real requests.
+The models run through the `omp` command, which needs a login of its own; the text of the invented meetings goes to the provider of the chosen model.
+
+The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 16 for development and 5 held out.
+Every file states that it is invented; never derive one from a real meeting.
+A line that ends a moment lists the parts a useful reply has to cover, and all other lines expect silence.
+The held-out set runs only with `--held-out`, and each run is added to `eval/copilot-held-out-runs.jsonl`, which belongs in the commit: every look at the set makes it a weaker test.
+
+| Number | Meaning |
+| --- | --- |
+| precision | share of the suggestions that belong to a labelled moment and come before somebody speaks again |
+| recall | share of the labelled moments with such a suggestion |
+| latency | from the last word of the moment to the first suggestion after it |
+| solved | the last text readable in time covers every part, and nothing in it is invented or forbidden |
+| with unknown figures | suggestions with a number, weekday or month that is neither in the notes nor in the call so far |
+
+Precision and recall count only the time of appearance, so an answer to an earlier sentence can count by luck; `solved` does not have this weakness.
+A second model judges coverage and invented claims.
+It sees the answers in random order and without the names of the systems.
+A failed request never counts as silence: the scenario is played again, and after three attempts there is no report.
+The command fails when a system misses the limits of the `suggestion-timing` spec; the prototype is the comparison and has none.
+
+Baseline of the prototype on the development scenarios, one run, 26 December 2026, Claude Opus 5.6 for suggestions and judge:
+
+| Number | Prototype |
+| --- | --- |
+| Suggestions in 22.8 minutes | 208 (91 per 10 minutes) |
+| Labelled moments | 37 |
+| Precision | 12 percent |
+| Recall | 68 percent |
+| Moments solved | 18 of 37 |
+| Latency p50 / p95 | 1.5 / 3.8 s |
+| Suggestions less than 6 s after the one before | 120 |
+| Appeared while the user was speaking | 41 |
+| Suggestions in scenarios without any moment | 20 |
+| With unknown figures | 2 |
+| Words, median / longest | 18 / 28 |
+| Model requests | 273, and 37 for the judge |
+
+All 37 judgements were read by hand and agreed with.
+The wording is good; the prototype fails because it cannot stay silent, and because the text on the screen often answers an earlier sentence.
+The latency looks better than it is for the same reason: some of the first suggestions after a question were made for the sentence before it.
+
 ## Contract suite against a real engine
 
 The contract suite runs against the `fake` profile in CI.

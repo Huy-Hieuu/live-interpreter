@@ -1,0 +1,54 @@
+fictional = true
+title = "Questions that the speaker answers"
+tags = ["self-answered", "silence"]
+notes = """
+Me: Minh, developer. Speaker: Ingrid, project manager at Coppergate.
+The report page is ready. I can show it on Wednesday.
+"""
+
+[[lines]]
+them = "Okay, let me go through the plan. I'm just thinking aloud here, so stop me if I'm wrong."
+
+[[lines]]
+them = "So what do we have for this week? We have the report page, and we have the new menu."
+
+[[lines]]
+them = "Who is doing the menu? That's Sven, he told me yesterday."
+pause = 1.8
+
+[[lines]]
+them = "And do we need the translations before that? No, we don't, because the menu only has icons. Good."
+
+[[lines]]
+me = "Yes, right."
+
+[[lines]]
+them = "Then next week. What's next week? Next week is the holiday on Monday, so we only have four days. So I would move the search to the week after."
+
+[[lines]]
+them = "Hmm, where did I put the list? Ah, here it is. Okay."
+pause = 1.7
+
+[[lines]]
+them = "Is there anything about payments? No, that's in the spring."
+
+[[lines]]
+them = "Alright, so that looks fine. We are in better shape than I thought."
+
+[[lines]]
+them = "Now for the report page. When could you show it to the group?"
+[lines.moment]
+kind = "question"
+parts = ["Wednesday"]
+
+[[lines]]
+me = "It is ready. I can show it on Wednesday."
+
+[[lines]]
+them = "Wednesday is perfect. I'll put it in the calendar."
+
+[[lines]]
+them = "Did I forget anything? I don't think so. Okay, let's stop here."
+
+[[lines]]
+them = "Thanks, bye."

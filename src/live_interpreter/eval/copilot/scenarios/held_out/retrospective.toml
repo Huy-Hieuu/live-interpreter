@@ -1,0 +1,53 @@
+fictional = true
+title = "A team looks back while he listens"
+tags = ["silence", "stand-up", "self-answered"]
+notes = """
+Me: Minh, developer. Others: Greta (lead), Tomas, Yuki.
+"""
+
+[[lines]]
+them = "Okay, everybody has written their notes. Let me read a few of them aloud."
+
+[[lines]]
+them = "The first one says, the release was calm. I agree. When was the last time we could say that? I think two years ago."
+
+[[lines]]
+them = "I'd say it was calm because we finally had the checklist."
+
+[[lines]]
+them = "Yes, and because Yuki said no to the last change on Thursday evening."
+
+[[lines]]
+them = "I was very close to saying yes, to be honest."
+pause = 1.8
+
+[[lines]]
+them = "The next one. Too many meetings on Wednesday. Who wrote that? Oh, that was me."
+
+[[lines]]
+them = "Can we move the planning to Tuesday, Tomas?"
+
+[[lines]]
+them = "Tuesday is fine for me. The afternoon is better, though."
+
+[[lines]]
+them = "Good, Tuesday afternoon. I'll change it."
+
+[[lines]]
+me = "Sounds good."
+
+[[lines]]
+them = "Then somebody wrote, more cake. There's not much to discuss, I think. More cake it is."
+
+[[lines]]
+them = "What's this one? I can't read my own writing. Something with tests. Ah yes, the tests are slow, twenty minutes now."
+pause = 1.9
+
+[[lines]]
+them = "I can look at that. Half of the time is just the database starting up."
+
+[[lines]]
+them = "That would be great, thank you."
+
+[[lines]]
+them = "Okay, that's the list. Short and sweet. Let's all go home on time today."

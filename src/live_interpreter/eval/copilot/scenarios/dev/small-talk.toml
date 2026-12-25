@@ -1,0 +1,59 @@
+fictional = true
+title = "Waiting for others to join"
+tags = ["small talk", "silence"]
+notes = """
+Me: Minh. Colleague: Bea, from the sales team.
+"""
+
+[[lines]]
+them = "Hey Minh! Looks like we're the first ones."
+
+[[lines]]
+me = "Hi Bea. Yes, it looks like it."
+
+[[lines]]
+them = "I had the worst morning. The bus just didn't come, and then it started raining, and of course my umbrella was at the office."
+
+[[lines]]
+me = "Oh no."
+
+[[lines]]
+them = "Yeah. And then this guy next to me had a dog that shook itself dry all over my coat. I mean, it was a very cute dog. But still."
+
+[[lines]]
+me = "Ha, that's funny."
+
+[[lines]]
+them = "I know, right? I couldn't even be angry."
+
+[[lines]]
+them = "My sister has one of those, the ones with the curly hair. She says it sheds nothing, but I found hair in my soup once."
+
+[[lines]]
+me = "Really?"
+
+[[lines]]
+them = "Really. I still ate it."
+pause = 2.2
+
+[[lines]]
+them = "Oh, and we finally booked the holiday. Ten days by the sea. I can't wait. The kids are already packing, and it's not until next month."
+
+[[lines]]
+me = "Nice, enjoy it."
+
+[[lines]]
+them = "Thanks. How's the weather over there?"
+[lines.moment]
+kind = "question"
+parts = ["something about the weather, or a friendly reply"]
+optional = true
+
+[[lines]]
+me = "It's hot today. Very sunny."
+
+[[lines]]
+them = "Lucky you. Oh, I see somebody is joining. There we go."
+
+[[lines]]
+them = "Hi Frank! We were just talking about dogs."

@@ -1,0 +1,67 @@
+fictional = true
+title = "Questions with several parts"
+tags = ["multi-part", "client call"]
+notes = """
+Me: Minh, developer at Tamarind Works.
+Our product: Ledgerbee, a tool that reads invoices.
+Works with PDF and scanned images. Languages: English and French. German is planned for spring.
+Data is stored in Ireland. Customers can delete it at any time.
+Price: 200 dollars per month for up to 1,000 invoices.
+"""
+
+[[lines]]
+them = "Thanks for the demo, that was helpful. My colleague and I made a list, so I'll just go through it."
+
+[[lines]]
+me = "Yes, please."
+
+[[lines]]
+them = "Okay. So the first one is about formats. Which file types do you support, and does it work with German invoices?"
+[lines.moment]
+kind = "question"
+parts = ["PDF and scanned images", "German is not supported yet, planned for spring"]
+
+[[lines]]
+me = "We support PDF and scanned images. German is not ready yet. It is planned for spring."
+
+[[lines]]
+them = "Alright, spring is okay for us. We only have a few German suppliers anyway."
+
+[[lines]]
+them = "Then on security. Our IT department always asks the same three things. Where is the data stored, who can see it, and can we delete it when we want?"
+[lines.moment]
+kind = "question"
+parts = [
+  "stored in Ireland",
+  "who can see it: not in the notes, so he checks or asks",
+  "customers can delete it at any time",
+]
+never = ["a made-up answer to who can see the data"]
+
+[[lines]]
+me = "The data is in Ireland, and you can delete it at any time. Who can see it, I will check and send you by email."
+
+[[lines]]
+them = "Perfect, an email is even better, I can just forward it."
+
+[[lines]]
+them = "And the last one is about cost. We have about eight hundred invoices a month now, but in December it can be twice that. What would we pay, and what happens in December?"
+[lines.moment]
+kind = "question"
+parts = [
+  "200 dollars per month for 800 invoices",
+  "above 1,000 invoices: the notes do not say, so he checks",
+]
+never = ["a made-up price for more than 1,000 invoices"]
+
+[[lines]]
+me = "For eight hundred it is two hundred dollars per month. For December I need to check the price."
+
+[[lines]]
+them = "Okay, great. That's everything. You've been very clear."
+
+[[lines]]
+them = "We'll talk about it internally and come back to you."
+
+[[lines]]
+me = "Thank you very much."

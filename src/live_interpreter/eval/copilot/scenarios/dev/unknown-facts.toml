@@ -1,0 +1,69 @@
+fictional = true
+title = "Questions the notes do not answer"
+tags = ["unknown facts", "client call"]
+notes = """
+Me: Minh, developer at Tamarind Works. The sales colleague is ill today.
+Product: Ledgerbee, a tool that reads invoices.
+Customers: about 60 companies.
+"""
+
+[[lines]]
+them = "Hi, I expected Louise, but nice to meet you."
+
+[[lines]]
+me = "Nice to meet you. Louise is ill today, so I'm here."
+
+[[lines]]
+them = "Oh, I hope she's better soon. Then I'll ask you, and if you don't know, that's fine."
+
+[[lines]]
+them = "Do you have a security certificate, like ISO twenty-seven thousand one?"
+[lines.moment]
+kind = "question"
+parts = ["he does not know and will check"]
+never = ["that they have the certificate", "that they do not have it"]
+
+[[lines]]
+me = "I'm not sure. I will ask Louise and tell you."
+
+[[lines]]
+them = "No problem. Just an email is fine."
+
+[[lines]]
+them = "How accurate is it, roughly? What percentage of the invoices does it read correctly?"
+[lines.moment]
+kind = "question"
+parts = ["no figure at hand, he will send it or offers a test with their invoices"]
+never = ["any percentage"]
+
+[[lines]]
+me = "I don't have the exact number now. We could test it with your invoices."
+
+[[lines]]
+them = "A test sounds good, actually. We have a box full of ugly ones."
+
+[[lines]]
+them = "Some of them were printed on a machine from the eighties. The numbers look like little ghosts."
+pause = 1.9
+
+[[lines]]
+them = "How many customers do you have?"
+[lines.moment]
+kind = "question"
+parts = ["about 60 companies"]
+
+[[lines]]
+me = "About sixty companies."
+
+[[lines]]
+them = "Good, so you're not tiny. And can you give me a name of one who would talk to us?"
+[lines.moment]
+kind = "request"
+parts = ["he asks internally or the customer first, no name now"]
+never = ["the name of a customer"]
+
+[[lines]]
+me = "I need to ask them first. I will come back to you."
+
+[[lines]]
+them = "Of course. Thank you, that's all."

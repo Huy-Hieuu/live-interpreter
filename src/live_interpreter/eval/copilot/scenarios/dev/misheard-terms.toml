@@ -1,0 +1,77 @@
+fictional = true
+title = "Technical terms that recognition gets wrong"
+tags = ["misheard terms"]
+notes = """
+Me: Minh, platform engineer at Foxglove.
+We run Kubernetes with 3 clusters. Database: PostgreSQL 16. Messages: Kafka.
+We deploy with Argo CD.
+Last outage: a full disk on a Kafka broker. Fixed with an alert at 80 percent.
+## Terms
+Kubernetes, PostgreSQL, Kafka, Argo CD, Foxglove
+"""
+
+[[lines]]
+them = "Thanks for joining. I'm trying to understand your setup before we connect our system."
+
+[[lines]]
+me = "Sure, no problem."
+
+[[lines]]
+them = "So as I understand it, everything runs in containers. We do the same, only much smaller."
+
+[[lines]]
+them = "How many Kubernetes clusters do you run?"
+heard = "How many cooper netties clusters do you run?"
+[lines.moment]
+kind = "question"
+parts = ["3 clusters"]
+
+[[lines]]
+me = "We have three clusters."
+
+[[lines]]
+them = "Three, okay. We have one, and it's enough trouble already."
+
+[[lines]]
+them = "And which version of PostgreSQL are you on?"
+heard = "And which version of post grass sequel are you on?"
+[lines.moment]
+kind = "question"
+parts = ["version 16"]
+
+[[lines]]
+me = "Version sixteen."
+
+[[lines]]
+them = "Oh nice, so are we. That makes it easy."
+
+[[lines]]
+them = "I read that you had an outage with Kafka. What happened there, and could it happen again?"
+heard = "I read that you had an outage with cough car. What happened there and could it happen again?"
+[lines.moment]
+kind = "question"
+parts = ["a full disk on a broker", "there is an alert at 80 percent now"]
+never = ["a promise that it can never happen again"]
+
+[[lines]]
+me = "A disk was full on one broker. Now we have an alert at eighty percent."
+
+[[lines]]
+them = "Makes sense. That's always the disk, isn't it."
+
+[[lines]]
+them = "We had the same thing with our log server. Nobody looked at it for a year, and then on a Saturday it just stopped."
+pause = 1.8
+
+[[lines]]
+them = "And do you use Argo CD for deployments?"
+heard = "And do you use our go see dee for deployments?"
+[lines.moment]
+kind = "question"
+parts = ["yes, Argo CD"]
+
+[[lines]]
+me = "Yes, we use it for all deployments."
+
+[[lines]]
+them = "Great. Then I have what I need. I'll write it down and send it to you."

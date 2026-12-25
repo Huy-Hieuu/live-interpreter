@@ -1,0 +1,90 @@
+"""Figures in English text as values, so "two weeks" and "2 weeks" name the same number."""
+
+from __future__ import annotations
+
+import re
+
+_UNITS = (
+    ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+    + ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen")
+    + ("eighteen", "nineteen")
+)
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_VALUES = {word: value for value, word in enumerate(_UNITS)} | {
+    word: value * 10 for value, word in enumerate(_TENS, start=2)
+}
+_SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000, "billion": 1_000_000_000}
+_DATES = {
+    *("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+    *("january", "february", "march", "april", "june", "july", "august", "september"),
+    *("october", "november", "december"),  # "may" is nearly always the verb
+}
+# "Three things: ..." announces a list and is no claim
+_LIST = re.compile(
+    r"\b\w+ (?:other |more )?(?:thing|point|question|answer|part|option|step)s\b", re.IGNORECASE
+)
+_TOKEN = re.compile(r"\d{1,2}:\d{2}|\d[\d,]*(?:\.\d+)?(?:[kK]\b)?|[A-Za-z]+")
+
+
+def _number(token: str) -> float:
+    scale = 1000 if token[-1] in "kK" else 1
+    return float(token.rstrip("kK").replace(",", "")) * scale
+
+
+def _text(value: float) -> str:
+    return f"{value:g}" if value < 1e6 else f"{value:.0f}"
+
+
+def figures(text: str) -> set[str]:
+    """Numbers (by value), clock times, weekdays and months. The words "one" and "zero" alone
+    are left out, because they are rarely counts ("this one", "never zero"), and so are counts
+    of things to say."""
+    found: set[str] = set()
+    total = current = 0.0
+    words = 0  # number words read so far
+    only_one = False
+
+    def flush() -> None:
+        nonlocal total, current, words
+        if words and not (words == 1 and only_one):
+            found.add(_text(total + current))
+        total = current = 0.0
+        words = 0
+
+    for match in _TOKEN.finditer(_LIST.sub(" ", text)):
+        token = match.group().lower()
+        if token[0].isdigit():
+            flush()
+            if ":" in token:
+                found.add(token)
+                continue
+            current, words, only_one = _number(token), 1, False
+            continue  # a scale word may follow: "48 thousand"
+        if token in _VALUES:
+            value = _VALUES[token]
+            # "twenty one" is one number, "three four" are two
+            if words and not (current % 100 == 0 or (current % 10 == 0 and 0 < value < 10)):
+                flush()
+            only_one = token in ("zero", "one") and not words
+            current += value
+            words += 1
+        elif token in _SCALES and words:
+            if token == "hundred":
+                current *= 100
+            else:
+                total += current * _SCALES[token]
+                current = 0.0
+            words += 1
+        elif token == "and" and words and (total or current >= 100):
+            continue
+        else:
+            flush()
+            if token.removesuffix("s") in _DATES:
+                found.add(token.removesuffix("s"))
+    flush()
+    return found
+
+
+def unknown_figures(text: str, *known: str) -> set[str]:
+    """Figures of `text` that occur in none of the known texts."""
+    return figures(text) - set().union(*(figures(source) for source in known))

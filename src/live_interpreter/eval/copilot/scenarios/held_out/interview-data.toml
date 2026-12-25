@@ -1,0 +1,73 @@
+fictional = true
+title = "Job interview for a data role"
+tags = ["interview", "multi-part"]
+notes = """
+Me: Minh, data engineer, 5 years of experience.
+Now at Pinecrest Energy since 2021: pipelines with Python and Spark.
+Best result: cut the nightly run from 6 hours to 50 minutes.
+Never managed a team. Mentored 2 junior engineers.
+Salary wish: 3,200 dollars per month.
+"""
+
+[[lines]]
+them = "Hello Minh, welcome. I'm Victor and I run the data team at Saltmarsh. We'll keep it relaxed."
+
+[[lines]]
+me = "Hello Victor, thank you for the invitation."
+
+[[lines]]
+them = "We are a small team, five people. We collect data from wind turbines, which sounds romantic, but it's mostly broken sensors."
+pause = 1.7
+
+[[lines]]
+them = "How long have you worked with data, and which tools do you use every day?"
+[lines.moment]
+kind = "question"
+parts = ["5 years", "Python and Spark"]
+
+[[lines]]
+me = "Five years. I use Python and Spark every day."
+
+[[lines]]
+them = "Good. Spark is what we have too, for better or worse."
+
+[[lines]]
+them = "Tell me about a time when you made something faster."
+[lines.moment]
+kind = "request"
+parts = ["the nightly run went from 6 hours to 50 minutes"]
+never = ["other figures"]
+
+[[lines]]
+me = "Our nightly run took six hours. I changed it and now it takes fifty minutes."
+
+[[lines]]
+them = "That's impressive. Our nightly run is also a sad story. It starts at midnight, and when I come in with my coffee it is still going. What do we do about it? We drink more coffee."
+
+[[lines]]
+me = "Haha."
+
+[[lines]]
+them = "Have you ever managed people?"
+[lines.moment]
+kind = "question"
+parts = ["no team lead experience", "mentored 2 junior engineers"]
+never = ["that he managed a team"]
+
+[[lines]]
+me = "Not as a manager. But I mentored two junior engineers."
+
+[[lines]]
+them = "Mentoring counts for a lot here."
+
+[[lines]]
+them = "And what are your salary expectations?"
+[lines.moment]
+kind = "question"
+parts = ["3,200 dollars per month"]
+
+[[lines]]
+me = "Three thousand two hundred dollars per month."
+
+[[lines]]
+them = "Okay, noted. That's inside our range. We'll write to you on Monday. Thanks, Minh."

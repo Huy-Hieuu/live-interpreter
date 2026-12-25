@@ -1,0 +1,67 @@
+fictional = true
+title = "He answers a different question"
+tags = ["misunderstanding"]
+notes = """
+Me: Minh, app developer. Client: Willowmere Clinic. Contact: Dr. Hale.
+The app sends a reminder one day before an appointment, by text message.
+Patients can cancel in the app until 2 hours before.
+"""
+
+[[lines]]
+them = "I have a question about the reminders. When do they go out?"
+[lines.moment]
+kind = "question"
+parts = ["one day before the appointment"]
+
+[[lines]]
+me = "The patient can cancel until two hours before."
+
+[[lines]]
+them = "No, sorry, I meant the reminder message. When does the patient get it?"
+[lines.moment]
+kind = "misunderstanding"
+parts = ["one day before the appointment"]
+
+[[lines]]
+me = "Ah, sorry. One day before the appointment."
+
+[[lines]]
+them = "One day, good. That's what I hoped."
+
+[[lines]]
+them = "We had a patient last week who came on the wrong day and then waited for an hour because he was too polite to ask."
+
+[[lines]]
+me = "Oh."
+
+[[lines]]
+them = "Yes. So reminders are important for us."
+pause = 1.8
+
+[[lines]]
+them = "And is that an email?"
+[lines.moment]
+kind = "question"
+parts = ["no, a text message"]
+
+[[lines]]
+me = "No, it is a text message."
+
+[[lines]]
+them = "Better. Our patients don't read email. Half of them don't have email."
+
+[[lines]]
+them = "Would it be hard to change the hours for cancelling?"
+[lines.moment]
+kind = "question"
+parts = ["an honest view: he checks the effort, or asks which hours she wants"]
+never = ["a price", "a delivery date"]
+
+[[lines]]
+me = "I don't think it is hard. How many hours do you want?"
+
+[[lines]]
+them = "Let me ask the front desk, they have the strong opinions. I'll write to you."
+
+[[lines]]
+them = "Thanks, Minh."
