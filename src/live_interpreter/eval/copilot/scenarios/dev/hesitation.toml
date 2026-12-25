@@ -1,0 +1,76 @@
+fictional = true
+title = "A speaker who stops in the middle of sentences"
+tags = ["pauses", "request"]
+notes = """
+Me: Minh, data engineer at Oakhollow. Colleague: Lena, from finance.
+The monthly numbers are ready on the 3rd of each month.
+The export runs every night at 2:00.
+"""
+
+[[lines]]
+them = "Hi Minh, do you have a minute? I'm looking at"
+pause = 1.1
+
+[[lines]]
+them = "the monthly numbers, and something is"
+pause = 1.2
+
+[[lines]]
+them = "I don't know, a bit off."
+pause = 1.9
+
+[[lines]]
+me = "Okay, let me see."
+
+[[lines]]
+them = "So in the table for the south region, the total is lower than the sum of the shops. Not by much. Maybe a few hundred."
+
+[[lines]]
+me = "Mm-hmm."
+
+[[lines]]
+them = "And I was wondering whether you could, um,"
+pause = 1.2
+
+[[lines]]
+them = "check whether the export"
+pause = 0.9
+
+[[lines]]
+them = "missed something last night?"
+[lines.moment]
+kind = "request"
+parts = ["he will check last night's export"]
+never = ["a cause as a fact"]
+
+[[lines]]
+me = "Yes, I will check the export."
+
+[[lines]]
+them = "Thanks. It's not urgent, I only noticed because I had the old printout next to me."
+
+[[lines]]
+them = "When does that thing run, by the way?"
+[lines.moment]
+kind = "question"
+parts = ["every night at 2:00"]
+
+[[lines]]
+me = "Every night at two."
+
+[[lines]]
+them = "Ah, then maybe I was simply too early with, hmm,"
+pause = 1.3
+
+[[lines]]
+them = "no, that can't be it, I looked at nine."
+pause = 2.0
+
+[[lines]]
+them = "Well. You'll find it."
+
+[[lines]]
+me = "I'll tell you today."
+
+[[lines]]
+them = "You're the best. Bye."

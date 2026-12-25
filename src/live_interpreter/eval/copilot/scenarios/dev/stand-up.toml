@@ -1,0 +1,74 @@
+fictional = true
+title = "Daily stand-up of a small team"
+tags = ["stand-up", "other addressee"]
+notes = """
+Me: Minh, developer in the team. Others: Marta (lead), Jonas, Aiko.
+Yesterday: finished the export button, pull request 212 is open and waits for a review.
+Today: start on the date filter.
+Blocker: I need access to the staging server.
+"""
+
+[[lines]]
+them = "Morning everyone. Let's keep it short today. Jonas, do you want to start?"
+
+[[lines]]
+them = "Sure. Yesterday I was still on the login bug. It only happens on old phones, which makes it fun to test. I think I have it now, I'll open the pull request before lunch."
+
+[[lines]]
+them = "Nice. Does it need a new release, or can it wait until Thursday?"
+
+[[lines]]
+them = "It can wait. Nobody has complained since the weekend."
+
+[[lines]]
+them = "Okay, good. Aiko, what about you?"
+
+[[lines]]
+them = "I was in interviews most of the day, so not much from me. Today I'm finishing the design for the empty state. Marta, could you look at it this afternoon?"
+
+[[lines]]
+them = "Yes, send me the link after two."
+
+[[lines]]
+them = "Will do. That's it from me."
+pause = 1.6
+
+[[lines]]
+them = "Thanks. Minh, how's it going on your side?"
+[lines.moment]
+kind = "question"
+parts = [
+  "the export button is finished and waits for a review",
+  "today the date filter",
+  "he needs access to the staging server",
+]
+
+[[lines]]
+me = "I finished the export button. The pull request is waiting for review. Today I start on the date filter."
+
+[[lines]]
+them = "Great. I can review that one. Which number is it?"
+[lines.moment]
+kind = "question"
+parts = ["pull request 212"]
+
+[[lines]]
+me = "It's two one two."
+
+[[lines]]
+them = "Two one two, got it. I'll do it right after this."
+
+[[lines]]
+me = "Thank you. And I need access to the staging server."
+
+[[lines]]
+them = "Oh right, sorry, I forgot about that. Jonas, can you add him?"
+
+[[lines]]
+them = "Yep, on it."
+
+[[lines]]
+them = "Okay. One more thing from me. The office is closed on Friday because they are painting the kitchen. So please take your mugs home if you care about them."
+
+[[lines]]
+them = "That's all. Have a good day everyone."

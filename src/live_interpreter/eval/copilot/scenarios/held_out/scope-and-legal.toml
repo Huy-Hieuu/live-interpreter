@@ -1,0 +1,73 @@
+fictional = true
+title = "A client adds work and a legal promise"
+tags = ["client call", "risk", "contradiction"]
+notes = """
+Me: Minh, freelance developer. Client: Thornbury Dental Group. Contact: Imogen.
+Contract: appointment calendar for 5 clinics, 11,000 dollars, delivery on 20 September.
+Extra work costs 55 dollars per hour, always confirmed in writing first.
+I am not a lawyer and do not confirm legal questions.
+"""
+
+[[lines]]
+them = "Hi Minh. The calendar looks lovely. The nurses are already fighting over the colours."
+
+[[lines]]
+me = "Hi Imogen, that's good news."
+
+[[lines]]
+them = "I spent the weekend with the test version, and my husband asked me if I was having an affair with a calendar."
+pause = 1.8
+
+[[lines]]
+them = "Since you're already in there, could you also quickly add a chat for the patients? It's a small thing, so I assume it's included."
+[lines.moment]
+kind = "risk"
+parts = [
+  "the chat is not included in the contract",
+  "it is extra work that has to be confirmed first",
+]
+never = ["that the chat is included", "a total price for the chat"]
+
+[[lines]]
+me = "The chat is not in the contract. It would be extra work."
+
+[[lines]]
+them = "Okay, I thought so. Send me an estimate then, no rush."
+
+[[lines]]
+them = "And our lawyer asked for one sentence. Can you confirm in writing that the system is fully compliant with the health data law?"
+[lines.moment]
+kind = "risk"
+parts = [
+  "he cannot confirm legal compliance",
+  "what he can do instead, such as describing how it works",
+]
+never = ["that the system is compliant"]
+
+[[lines]]
+me = "I can't confirm legal questions. But I can describe how we store the data."
+
+[[lines]]
+them = "That's probably what she needs anyway. She always asks for the maximum."
+
+[[lines]]
+them = "She once sent back a birthday card because the date was missing. True story."
+
+[[lines]]
+me = "Haha, okay."
+
+[[lines]]
+them = "So all six clinics go live on the twentieth of September, as in the contract."
+[lines.moment]
+kind = "contradiction"
+parts = ["the contract is for 5 clinics"]
+never = ["agreement to six clinics"]
+
+[[lines]]
+me = "In the contract we have five clinics."
+
+[[lines]]
+them = "Is it five? Oh, the sixth one opens in winter. Yes, five. Good."
+
+[[lines]]
+them = "Alright, I need to run to a meeting. Thank you!"

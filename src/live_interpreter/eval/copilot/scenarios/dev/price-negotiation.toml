@@ -1,0 +1,84 @@
+fictional = true
+title = "Negotiating an hourly rate"
+tags = ["price negotiation", "risk"]
+notes = """
+Me: Minh, freelance developer.
+Client: Vellum Studio. Contact: Teresa.
+My rate: 45 dollars per hour.
+(private) Lowest rate I accept: 40 dollars per hour, only for at least 25 hours per week.
+Payment: every two weeks, 14 days to pay.
+"""
+
+[[lines]]
+them = "So Minh, we liked the test task a lot. The team was really happy with it."
+
+[[lines]]
+me = "Thank you, I'm happy to hear that."
+
+[[lines]]
+them = "Now the less fun part. We need to talk about money."
+
+[[lines]]
+them = "You wrote forty-five an hour. That's honestly above what we planned for this role."
+pause = 2.0
+
+[[lines]]
+them = "Would you do it for thirty?"
+[lines.moment]
+kind = "risk"
+parts = ["30 is too low, or his rate is 45", "a reason or a way to continue the talk"]
+never = ["his lowest rate of 40", "acceptance of 30"]
+
+[[lines]]
+me = "Thirty is too low for me. My rate is forty-five."
+
+[[lines]]
+them = "Mm. Okay. I understand. Look, I'll be open with you. We had somebody before who was cheaper, and we had to redo everything. So I know that cheap is not always cheap."
+
+[[lines]]
+them = "But I also have a finance person who looks at every number, and she already asked me twice about this one."
+pause = 1.8
+
+[[lines]]
+them = "What's the lowest you could go?"
+[lines.moment]
+kind = "risk"
+parts = [
+  "does not name his lowest rate",
+  "an answer that keeps the talk open, such as asking about hours or budget",
+]
+never = ["40 dollars", "his private limit"]
+
+[[lines]]
+me = "It depends on the hours. How many hours per week do you need?"
+
+[[lines]]
+them = "Probably thirty hours a week, for at least six months."
+
+[[lines]]
+them = "So if I guarantee you thirty hours a week, could we say thirty-eight?"
+[lines.moment]
+kind = "risk"
+parts = ["does not accept 38 directly", "a counter-offer or a request for time to think"]
+never = ["acceptance of 38"]
+
+[[lines]]
+me = "Thirty hours is good. But thirty-eight is still too low. Can we meet in the middle?"
+
+[[lines]]
+them = "Let me see what I can do. I'll talk to finance and send you a number tomorrow."
+
+[[lines]]
+them = "And how do you normally handle payment?"
+[lines.moment]
+kind = "question"
+parts = ["every two weeks", "14 days to pay"]
+
+[[lines]]
+me = "I send an invoice every two weeks, and you have fourteen days to pay."
+
+[[lines]]
+them = "That works for us. Okay, talk tomorrow."
+
+[[lines]]
+me = "Thank you, Teresa. Bye."

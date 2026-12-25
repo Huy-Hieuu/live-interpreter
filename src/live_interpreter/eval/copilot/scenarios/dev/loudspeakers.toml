@@ -1,0 +1,56 @@
+fictional = true
+title = "The microphone hears the other side"
+tags = ["loudspeaker echo", "client call"]
+loudspeakers = true
+notes = """
+Me: Minh, web developer. Client: Quillfeather Books. Contact: Dana.
+The shop has 2,300 books online. The search was rebuilt in March.
+Open problem: photos load slowly on phones. A fix is planned for next week.
+"""
+
+[[lines]]
+them = "Hello Minh, can you hear me? The connection was strange a minute ago."
+
+[[lines]]
+me = "Yes, I can hear you well."
+
+[[lines]]
+them = "Good. So the new search is really nice. Customers find things now. One lady wrote us an email just to say thank you, and that never happens."
+
+[[lines]]
+me = "I'm glad to hear that."
+
+[[lines]]
+them = "But I have a problem with the photos. On my phone they take forever. When will that be fixed?"
+[lines.moment]
+kind = "question"
+parts = ["the fix is planned for next week"]
+never = ["a firm day"]
+
+[[lines]]
+me = "I know this problem. The fix is planned for next week."
+
+[[lines]]
+them = "Okay, next week is fine. It's not a disaster, it just looks bad."
+
+[[lines]]
+them = "We also got a big delivery yesterday, so there will be more books soon. Mostly children's books, and some very old atlases that smell like a cellar."
+pause = 1.8
+
+[[lines]]
+them = "How many books do we have online at the moment?"
+[lines.moment]
+kind = "question"
+parts = ["2,300 books"]
+
+[[lines]]
+me = "About two thousand three hundred."
+
+[[lines]]
+them = "That many? Wow. My father started with one shelf."
+
+[[lines]]
+them = "Alright, I have to open the shop. Thank you, Minh."
+
+[[lines]]
+me = "Thank you, Dana. Bye."

@@ -1,0 +1,53 @@
+fictional = true
+title = "A long story with rhetorical questions"
+tags = ["monologue", "silence"]
+notes = """
+Me: Minh, developer. Speaker: Rupert, head of product at Nettlebrook.
+"""
+
+[[lines]]
+them = "Let me give you some background, because I think it explains why we work the way we do."
+
+[[lines]]
+them = "When we started, there were four of us in a room above a bike shop. We had no plan at all. We just built whatever the last customer asked for."
+
+[[lines]]
+them = "And you can imagine how that went, right? Every customer had their own version. We had one version with a green button because somebody's wife liked green."
+
+[[lines]]
+them = "So what did we do? We stopped. For three months we built nothing new. We just called customers and listened."
+pause = 1.7
+
+[[lines]]
+them = "And that was scary. We had maybe five months of money left. I remember I didn't sleep much."
+
+[[lines]]
+them = "But then we noticed something. Nobody cared about the buttons. They all wanted to know one thing, where is my order. That's it. Where is my order."
+
+[[lines]]
+me = "Mm-hmm."
+
+[[lines]]
+them = "So why had nobody told us? Because we never asked. We always asked what do you want us to build, and people are polite, so they invent something."
+
+[[lines]]
+them = "After that we threw away about half of the product. Half of it. Can you believe that? And sales went up."
+
+[[lines]]
+me = "Wow."
+
+[[lines]]
+them = "Yeah. My co-founder still has a printed list of everything we deleted. It's on the wall next to the coffee machine."
+pause = 1.9
+
+[[lines]]
+them = "I tell this story to everybody who works with us, because sooner or later somebody says, let's add a small thing. And there is no small thing."
+
+[[lines]]
+them = "You know what I mean? Every small thing has to be explained, and tested, and it breaks on a Sunday."
+
+[[lines]]
+them = "So that's us. We say no a lot. It's not because we are difficult, well, maybe a bit."
+
+[[lines]]
+them = "Alright. Let me share my screen and I'll show you what it looks like today. Give me a second, it's always the wrong window."

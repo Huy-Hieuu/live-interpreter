@@ -324,6 +324,52 @@ def cmd_eval_cases(args: argparse.Namespace) -> int:
     return 1 if any(result.problems for result in results) else 0
 
 
+def cmd_eval_copilot(args: argparse.Namespace) -> int:
+    import json
+    from datetime import datetime
+
+    from live_interpreter.client.copilot.models import ModelError
+    from live_interpreter.eval.copilot.run import SYSTEMS, evaluate, note_held_out_run
+    from live_interpreter.eval.copilot.scenario import DEV, HELD_OUT, load, set_summary
+
+    held_out = load(HELD_OUT)
+    scenarios = held_out if args.held_out else load(DEV)
+    if args.only:
+        names = {scenario.name for scenario in scenarios}
+        for name in args.only:
+            if not args.held_out and name in {scenario.name for scenario in held_out}:
+                raise UsageError(f"{name} is held out; run the held-out set with --held-out")
+            if name not in names:
+                raise UsageError(f"no scenario {name!r}; there are {', '.join(sorted(names))}")
+        scenarios = [scenario for scenario in scenarios if scenario.name in args.only]
+    print(", ".join(f"{k.replace('_', ' ')} {v}" for k, v in set_summary(scenarios).items()))
+    if args.list:
+        for scenario in scenarios:
+            print(f"  {scenario.name}: {scenario.title}")
+        return 0
+    judge_model = None if args.no_judge else args.judge_model
+    try:
+        report = evaluate(args.system or list(SYSTEMS), scenarios, args.model, judge_model, print)
+    except ModelError as exc:
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
+        return 1
+    if args.held_out:
+        note_held_out_run(report)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = args.out or Path("eval/reports") / f"copilot-{stamp}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for name, totals in report["systems"].items():
+        print(f"\n{name}")
+        for key, value in totals.items():
+            print(f"  {key.replace('_', ' ')}: {value}")
+    print(f"\nmodel requests {report['usage']}, judge {report.get('judge_usage')}")
+    print(f"report saved: {out}")
+    for name, missed in report["missed_limits"].items():
+        print(f"FAIL  {name}: {'; '.join(missed)}")
+    return 1 if report["missed_limits"] else 0
+
+
 def cmd_eval_check(args: argparse.Namespace) -> int:
     import json
 
@@ -447,6 +493,32 @@ def build_parser() -> argparse.ArgumentParser:
     cases.add_argument("--profile", required=True, help="engine profile whose translator to use")
     cases.add_argument("--out", type=Path, help="also save the results as JSON")
     cases.set_defaults(func=cmd_eval_cases)
+    copilot = eval_commands.add_parser(
+        "copilot", help="play invented meetings to the meeting copilot and score its suggestions"
+    )
+    copilot.add_argument(
+        "--system", action="append", choices=["prototype"], help="what to measure (default: all)"
+    )
+    copilot.add_argument("--only", nargs="+", metavar="NAME", help="only these scenarios")
+    copilot.add_argument(
+        "--held-out",
+        action="store_true",
+        help="use the held-out scenarios instead; every such run is written down",
+    )
+    copilot.add_argument("--list", action="store_true", help="show the set and stop")
+    copilot.add_argument(
+        "--model",
+        default="anthropic/claude-opus-5-6",
+        help="model for the suggestions, through the omp command (default: %(default)s)",
+    )
+    copilot.add_argument(
+        "--judge-model",
+        default="anthropic/claude-opus-5-6",
+        help="model that judges the wording (default: %(default)s)",
+    )
+    copilot.add_argument("--no-judge", action="store_true", help="measure timing only")
+    copilot.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
+    copilot.set_defaults(func=cmd_eval_copilot)
     return parser
 
 

@@ -1,14 +1,17 @@
 import asyncio
 import json
 import time
+from collections.abc import Iterator, Sequence
+from types import SimpleNamespace
 
 import pytest
-from support import LLMStub
+from support import LLMStub, VirtualLoop
 
+from live_interpreter.engine.adapters import mt_openai
 from live_interpreter.engine.adapters.mt_openai import OpenAITranslator, clean, load_translator
 from live_interpreter.engine.pipeline import translation
 from live_interpreter.engine.pipeline.translation import TranslationBackend, TranslationQueue
-from live_interpreter.engine.ports import SegmentPair
+from live_interpreter.engine.ports import OnText, SegmentPair
 from live_interpreter.protocol import Translation, TranslationDelta
 
 CONTEXT = [
@@ -122,38 +125,91 @@ def test_words_are_shown_as_they_arrive() -> None:
     assert words(["Xin chào \n\n", "Note: a", " greeting"]) == (["Xin chào"], "Xin chào")
 
 
-@pytest.mark.parametrize(
-    ("words", "error", "at_least", "at_most"),
-    [
-        (6, None, 0.4, 1.3),  # begun in time, so it may finish after the limit of 0.3 s
-        (60, "timeout", 1.2, 3.0),  # 4 s of words, stopped one second after the limit
-    ],
-)
+WORD_S = 0.0625  # exact in binary, as are the sums below
+BEGUN = [
+    (6, None, 6 * WORD_S),  # begun in time, so it may finish after the limit of 0.25 s
+    (60, "timeout", 1.25),  # 3.75 s of words, stopped one second after the limit
+]
+
+
+@pytest.mark.parametrize(("words", "error", "ends"), BEGUN)
 def test_translation_that_has_begun_may_finish_within_the_hard_limit(
-    words: int, error: str | None, at_least: float, at_most: float
+    words: int, error: str | None, ends: float, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def translate(url: str) -> tuple[Translation, float]:
-        done: asyncio.Future[Translation] = asyncio.get_running_loop().create_future()
+    class WordByWord:
+        async def translate(
+            self, text: str, context: Sequence[SegmentPair], on_text: OnText | None = None
+        ) -> str:
+            assert on_text is not None
+            for word in text.split():
+                await on_text(word)
+                await asyncio.sleep(WORD_S)
+            return text
+
+        async def available(self) -> bool:
+            return True
+
+    async def translate() -> tuple[Translation, float]:
+        loop = asyncio.get_running_loop()
+        clock = SimpleNamespace(monotonic=loop.time, perf_counter=loop.time)
+        monkeypatch.setattr(translation, "time", clock)
+        done: asyncio.Future[tuple[Translation, float]] = loop.create_future()
 
         async def send(msg: Translation | TranslationDelta) -> None:
             if isinstance(msg, Translation):
-                done.set_result(msg)
+                done.set_result((msg, loop.time()))
 
-        backend = TranslationBackend(
-            load_translator({"base_url": url, "model": "stub", "timeout_ms": 300}), 0.3
-        )
-        queue = TranslationQueue(backend, send, [])
-        await asyncio.sleep(0.2)  # the check at the start is not what is timed
-        started = time.monotonic()
+        queue = TranslationQueue(TranslationBackend(WordByWord(), 0.25), send, [])
         queue.put(1, " ".join(["word"] * words))
-        event = await done
-        elapsed = time.monotonic() - started
+        event, at = await done
         await queue.finish(5)
-        return event, elapsed
+        return event, at
 
-    with LLMStub(pause_s=0.07) as stub:
-        event, elapsed = asyncio.run(translate(stub.url))
-    assert event.error == error and at_least < elapsed < at_most
+    with asyncio.Runner(loop_factory=VirtualLoop) as runner:
+        event, at = runner.run(translate())
+    assert (event.error, at) == (error, ends)
+
+
+@pytest.mark.parametrize(("words", "error", "ends"), BEGUN)
+def test_an_answer_that_has_begun_is_read_until_the_hard_limit(
+    words: int, error: str | None, ends: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 0.0
+    monkeypatch.setattr(mt_openai, "time", SimpleNamespace(monotonic=lambda: now))
+
+    def answer() -> Iterator[bytes]:
+        nonlocal now
+        for _ in range(words):
+            yield f"data: {json.dumps({'choices': [{'delta': {'content': 'word '}}]})}\n".encode()
+            now += WORD_S
+        yield b"data: [DONE]\n"
+
+    def read() -> str:
+        return OpenAITranslator._read(answer(), 0.25, lambda words: None)
+
+    if error:
+        with pytest.raises(TimeoutError):
+            read()
+        assert now == ends + WORD_S  # noticed with the first piece after the limit
+    else:
+        assert read().split() == ["word"] * words
+        assert now == ends
+
+
+def test_words_from_the_server_reach_the_event_loop_in_order() -> None:
+    async def translate(url: str) -> tuple[list[str], str]:
+        shown: list[str] = []
+
+        async def on_text(words: str) -> None:
+            shown.append(words)
+
+        translator = load_translator({"base_url": url, "model": "stub", "timeout_ms": 30_000})
+        return shown, await translator.translate("It ships in May.", [], on_text)
+
+    with LLMStub() as stub:
+        shown, text = asyncio.run(translate(stub.url))
+    assert text == "vi It ships in May."
+    assert shown and text.startswith("".join(shown))
 
 
 @pytest.mark.parametrize("mode", ["stall", "error", "empty", "cut"])

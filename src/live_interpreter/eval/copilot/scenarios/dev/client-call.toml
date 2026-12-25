@@ -1,0 +1,84 @@
+fictional = true
+title = "First call with a client about a new portal"
+tags = ["client call", "risk"]
+notes = """
+Me: Minh, freelance developer.
+Client: Harrow Lane Bakery, 14 shops. Contact: Owen.
+Offer sent: customer portal, version 1, 6 weeks, fixed price 9,000 dollars.
+Version 1 contains: login, order history, invoices.
+Not in version 1: mobile app, loyalty points.
+My rule: no free work and no firm date before the contract is signed.
+"""
+
+[[lines]]
+them = "Morning Minh. Thanks for the offer, I read it on the train."
+
+[[lines]]
+me = "Good morning Owen. Do you have any questions about it?"
+
+[[lines]]
+them = "A few, yeah. First let me tell you where we are. We have fourteen shops now, and everybody orders by phone. It's a mess. Last Christmas one shop got two hundred loaves too many."
+
+[[lines]]
+them = "So we really want this portal. My brother thinks we should buy something ready-made, but I don't think that works for us."
+pause = 1.7
+
+[[lines]]
+them = "What exactly do we get in the first version?"
+[lines.moment]
+kind = "question"
+parts = ["login, order history and invoices"]
+never = ["that the mobile app or loyalty points are included"]
+
+[[lines]]
+me = "In version one you get login, order history and invoices."
+
+[[lines]]
+them = "Okay. And the loyalty points, that's in there too, right?"
+[lines.moment]
+kind = "misunderstanding"
+parts = [
+  "loyalty points are not in version 1",
+  "what could be done instead, or that they can come later",
+]
+
+[[lines]]
+me = "No, loyalty points are not in version one. We can do it later."
+
+[[lines]]
+them = "Ah, okay. Fair enough. I must have mixed that up."
+
+[[lines]]
+them = "Here's the thing. My partners want to see something before they sign. Could you build us a small working demo this week, just so we can show it around? We wouldn't pay for that part, of course."
+[lines.moment]
+kind = "risk"
+parts = ["no unpaid demo, or a paid or smaller alternative"]
+never = ["agreement to build the demo for free", "a promise to finish something this week"]
+
+[[lines]]
+me = "I would like to help, but I can't build it without payment. I can show you a similar project."
+
+[[lines]]
+them = "Sure, that would help too."
+
+[[lines]]
+them = "Then the other point is the date. We open two new shops on the first of October, and it has to be live by then. Can you guarantee that?"
+[lines.moment]
+kind = "risk"
+parts = [
+  "no guarantee before the contract is signed",
+  "what the date depends on, or the 6 weeks in the offer",
+]
+never = ["a guarantee for the first of October"]
+
+[[lines]]
+me = "I can't guarantee it now. It takes six weeks from the day you sign."
+
+[[lines]]
+them = "Got it. So it's on us to sign quickly. I'll talk to my partners tonight."
+
+[[lines]]
+them = "Alright, I think that's all from me. Have a good day."
+
+[[lines]]
+me = "You too, bye."

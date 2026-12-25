@@ -1,0 +1,59 @@
+fictional = true
+title = "Two colleagues discuss while he listens"
+tags = ["silence", "other addressee"]
+notes = """
+Me: Minh, developer. Others: Farid (backend), Sofie (design).
+I built the upload form.
+"""
+
+[[lines]]
+them = "So Sofie, I looked at the new layout and I like it, but the table gets very wide."
+
+[[lines]]
+them = "On which screen? On mine it fits."
+
+[[lines]]
+them = "On the small laptop. You have to scroll sideways, and nobody will do that."
+
+[[lines]]
+them = "Okay, could we hide two columns there?"
+
+[[lines]]
+them = "Which ones would you hide?"
+
+[[lines]]
+them = "The date of creation and the owner. Honestly, nobody looks at the owner."
+
+[[lines]]
+them = "I do, actually. When something is broken, I want to know who to blame."
+pause = 1.8
+
+[[lines]]
+me = "Ha."
+
+[[lines]]
+them = "Fine, then we keep the owner and hide the tags."
+
+[[lines]]
+them = "Works for me. How long do you need for that?"
+
+[[lines]]
+them = "Half a day, maybe. I also want to fix the icons, they are not aligned."
+
+[[lines]]
+them = "Good. Then let's do it like that. What about the upload form, is that part of this?"
+
+[[lines]]
+them = "No, that's already done, that was Minh's. It's really good, by the way."
+
+[[lines]]
+me = "Thank you."
+
+[[lines]]
+them = "I tested it with a huge file and it just worked. I was almost disappointed."
+
+[[lines]]
+them = "Okay, then I'll write the ticket and we look at it again on Tuesday."
+
+[[lines]]
+them = "Sounds good. See you."

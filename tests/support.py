@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import selectors
 import socket
 import subprocess
 import sys
@@ -48,6 +49,28 @@ DRAIN = CONTRACT_SAMPLES is not None
 own_engine_only = pytest.mark.skipif(
     EXTERNAL_ENGINE_URL is not None, reason="needs an engine started by the test"
 )
+
+
+class VirtualLoop(asyncio.SelectorEventLoop):
+    """An event loop whose clock moves only when everything waits: a sleep takes no real time
+    and ends at an exact time. Only for code without threads, sockets or processes."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        loop = self
+
+        class Selector(selectors.DefaultSelector):
+            def select(
+                self, timeout: float | None = None
+            ) -> list[tuple[selectors.SelectorKey, int]]:
+                assert timeout is not None, "nothing left to wait for"
+                loop.now += max(0.0, timeout)
+                return super().select(0)
+
+        super().__init__(Selector())
+
+    def time(self) -> float:
+        return self.now
 
 
 def tone(seconds: float, amplitude: float = 0.5, freq: float = 440.0) -> bytes:
@@ -151,11 +174,10 @@ class LLMStub:
 
     `mode` is `ok` (answers `vi <text>`), `stall` (answers only after `release`), `error`
     (HTTP 500), `empty` (an empty answer) or `cut` (the answer breaks off after two words);
-    `pause_s` is the time it takes for each word; `requests` records each request body.
+    `requests` records each request body.
     """
 
     mode: str = "ok"
-    pause_s: float = 0
     port: int = 0
     models: list[str] = field(default_factory=lambda: ["stub"])
     requests: list[dict[str, Any]] = field(default_factory=list)
@@ -210,7 +232,6 @@ class LLMStub:
                 for word in text.split(" ")[: 2 if stub.mode == "cut" else None]:
                     piece = {"choices": [{"delta": {"content": f"{word} "}}]}
                     self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
-                    time.sleep(stub.pause_s)
                 if stub.mode != "cut":
                     self.wfile.write(b"data: [DONE]\n\n")
 

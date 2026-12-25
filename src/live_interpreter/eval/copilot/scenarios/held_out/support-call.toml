@@ -1,0 +1,70 @@
+fictional = true
+title = "A support call with misheard names"
+tags = ["misheard terms", "misunderstanding", "unknown facts"]
+notes = """
+Me: Minh, support engineer at Bramblewick. Customer: Rosalind from Ashcombe Hotels.
+Problem since Monday: the sync between Zendesk and our tool Hopscotch stops.
+Cause: an expired token. Workaround: sign in again under Settings, Integrations.
+A permanent fix is in version 4.8. The release date is not known yet.
+## Terms
+Zendesk, Hopscotch, Bramblewick, Ashcombe
+"""
+
+[[lines]]
+them = "Good afternoon. I'm calling about the ticket from Monday."
+
+[[lines]]
+me = "Good afternoon Rosalind. Yes, I have it here."
+
+[[lines]]
+them = "The Zendesk sync stopped again this morning. What's causing it, and what can I do right now?"
+heard = "The send desk sink stopped again this morning. What's causing it and what can I do right now?"
+[lines.moment]
+kind = "question"
+parts = ["an expired token", "sign in again under Settings, Integrations"]
+
+[[lines]]
+me = "The token has expired. You can sign in again in the settings, under integrations."
+
+[[lines]]
+them = "Let me try that. Settings. Integrations. It's loading. It's always loading when somebody is watching."
+pause = 2.2
+
+[[lines]]
+them = "Okay, it's green again. Lovely."
+
+[[lines]]
+me = "Great."
+
+[[lines]]
+them = "We have forty people at the front desks, and when this stops they go back to paper. One of them actually prefers the paper."
+
+[[lines]]
+them = "Do I have to do that every week now?"
+[lines.moment]
+kind = "question"
+parts = [
+  "a permanent fix comes in version 4.8",
+  "the date is not known yet, or the workaround until then",
+]
+never = ["a release date"]
+
+[[lines]]
+me = "No. The next version will fix it."
+
+[[lines]]
+them = "And when does Hopscotch four point eight come out?"
+heard = "And when does hop scorch four point eight come out?"
+[lines.moment]
+kind = "question"
+parts = ["the date is not known yet", "he will tell her when he knows"]
+never = ["a release date"]
+
+[[lines]]
+me = "I don't know the date yet. I will write to you when I know it."
+
+[[lines]]
+them = "Please do. Then I can tell the front desk something."
+
+[[lines]]
+them = "Thank you, you've been very patient with me. Goodbye."

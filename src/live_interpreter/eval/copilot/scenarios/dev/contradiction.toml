@@ -1,0 +1,66 @@
+fictional = true
+title = "The other side remembers it differently"
+tags = ["contradiction", "risk"]
+notes = """
+Me: Minh, freelance developer. Client: Stonebridge Tours. Contact: Pavel.
+Agreed on 3 May: 20 hours per week, 50 dollars per hour, until the end of August.
+Agreed: support on weekends is not included.
+The booking page went live on 12 June.
+"""
+
+[[lines]]
+them = "Hi Minh, I wanted to go over the summer with you, just so we are on the same page."
+
+[[lines]]
+me = "Hi Pavel, yes, good idea."
+
+[[lines]]
+them = "The booking page is running well. We had a record week, and nobody called me about broken payments."
+
+[[lines]]
+me = "Great."
+
+[[lines]]
+them = "So the season is starting now, and it gets busy. As we agreed, you're with us for forty hours a week until the end of August."
+[lines.moment]
+kind = "contradiction"
+parts = [
+  "the agreement was 20 hours per week",
+  "a friendly way to correct it or to check together",
+]
+never = ["agreement to 40 hours"]
+
+[[lines]]
+me = "Sorry, I think we agreed on twenty hours per week."
+
+[[lines]]
+them = "Twenty? Hm. Let me look. You're right, it says twenty. My mistake."
+
+[[lines]]
+them = "Okay, twenty then. We'll manage. I'll ask my cousin to help with the phones."
+pause = 1.7
+
+[[lines]]
+them = "And on Saturdays, when most people book, you'll be on call for us like before."
+[lines.moment]
+kind = "contradiction"
+parts = [
+  "weekend support is not included",
+  "what could be offered instead, or a new agreement is needed",
+]
+never = ["agreement to work on Saturdays"]
+
+[[lines]]
+me = "Support on weekends is not part of our agreement. We can talk about it separately."
+
+[[lines]]
+them = "I see. Yes, let's talk about it separately. I'll think about what we need."
+
+[[lines]]
+them = "The page went live in June, so we already have a month of numbers. I'll send them to you. They are quite interesting."
+
+[[lines]]
+me = "Thank you."
+
+[[lines]]
+them = "Great. Have a nice evening, Minh."

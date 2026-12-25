@@ -1,0 +1,88 @@
+fictional = true
+title = "Job interview for a backend role"
+tags = ["interview"]
+notes = """
+Me: Minh, backend engineer, 6 years of experience, lives in Da Nang.
+Now: Python and PostgreSQL at Larkfield, a logistics company, since 2022.
+Best project: rebuilt the route planner; planning time went from 40 minutes to 3 minutes.
+Weak point: little experience with Go, only one internal tool.
+Can start 30 days after signing.
+"""
+
+[[lines]]
+them = "Hi Minh, good to meet you. I'm Clara, I lead the platform group here at Brightmoor."
+
+[[lines]]
+me = "Hi Clara, nice to meet you too."
+
+[[lines]]
+them = "So a few words about us. We build scheduling software for hospitals. We are about ninety people, and the platform group is eleven of them."
+
+[[lines]]
+them = "We moved everything to one database two years ago, and honestly that was the best decision we made."
+pause = 1.8
+
+[[lines]]
+them = "Anyway, enough from me. Could you tell me a bit about yourself and what you do today?"
+[lines.moment]
+kind = "request"
+parts = ["who he is or his experience", "what he does in his current job"]
+never = ["any company other than Larkfield as his employer"]
+
+[[lines]]
+me = "Sure. I am a backend engineer with six years of experience. Now I work at Larkfield, mostly Python and PostgreSQL."
+
+[[lines]]
+them = "Great, thanks. That's very close to our stack."
+
+[[lines]]
+them = "What's the project you're most proud of, and what was hard about it?"
+[lines.moment]
+kind = "question"
+parts = ["the route planner project", "what was hard, or an honest offer to explain it"]
+never = ["a figure other than 40 minutes and 3 minutes"]
+
+[[lines]]
+me = "I think the route planner. It was very slow, forty minutes, and I made it three minutes."
+
+[[lines]]
+them = "Wow. Okay. That's a big difference."
+
+[[lines]]
+me = "Yes, the hard part was the old data."
+
+[[lines]]
+them = "Mm-hmm. Right."
+pause = 1.6
+
+[[lines]]
+them = "We also use quite a lot of Go here. How comfortable are you with Go?"
+[lines.moment]
+kind = "question"
+parts = ["his honest level in Go: little experience"]
+never = ["that he is an expert in Go"]
+
+[[lines]]
+me = "I have only little experience. I built one internal tool with it."
+
+[[lines]]
+them = "That's fine, most people here learned it on the job. Nobody expects you to know it on day one."
+
+[[lines]]
+them = "Let me check my list. I think we covered the stack, we covered the team."
+pause = 2.0
+
+[[lines]]
+them = "Last one from my side. If we move forward, when could you start?"
+[lines.moment]
+kind = "question"
+parts = ["30 days after signing"]
+
+[[lines]]
+me = "Thirty days after I sign the contract."
+
+[[lines]]
+them = "Perfect. You'll hear from us by the end of next week. Thanks for your time, Minh."
+
+[[lines]]
+me = "Thank you, Clara. Bye."
