@@ -1,0 +1,154 @@
+"""What both sides said: complete lines, the words of the other side that nobody has reacted to
+yet, and the echo of the loudspeakers in the microphone. Pure: no clock, no input or output."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from live_interpreter.protocol import Final, Partial
+
+THEM, ME = "them", "me"
+ECHO_WORDS = 4  # shorter matches may be a person who repeats the other's words
+ECHO_SHARE = 0.8
+ECHO_WINDOW_MS = 3000
+EARLY_ECHO_MS = 1000  # one decode step
+KEPT_CHARS = 3000  # of the call, word for word, in a request
+
+_WORD = re.compile(r"[\w']+")
+# Words that keep the listener's place but answer nothing
+_FILLER = re.compile(
+    r"\b(?:yeah|yes|yep|yup|no|nope|ok|okay|right|sure|fine|cool|great|nice|good|perfect|alright"
+    r"|exactly|absolutely|wow|oh|ah|uh|um|hm+|mm+|uh-huh|mm-hmm|hmm+|ha|haha|well|so|and|but|i see"
+    r"|got it|of course|thanks|thank you|let me (?:see|think)|good question|really|you know"
+    r"|one (?:moment|second))\b",
+    re.IGNORECASE,
+)
+_UNFINISHED = re.compile(
+    r"(?:[,;:-]|\b(?:and|or|but|so|because|if|when|that|the|a|an|to|of|for|with|about|is|are|was"
+    r"|i|we|you|um|uh|hmm|my|your|our|in|on|at|from|whether|like))[.\s…]*$",
+    re.IGNORECASE,
+)
+QUIET_S = {"question": 0.0, "complete": 0.7, "unfinished": 1.5}
+
+
+def words(text: str) -> list[str]:
+    return _WORD.findall(text.lower())
+
+
+def substance(text: str) -> int:
+    """How many words are left without fillers and acknowledgements."""
+    return len(words(_FILLER.sub(" ", text.replace("-", " "))))
+
+
+def quiet_needed(text: str) -> float:
+    """Seconds without speech after which the speaker has finished."""
+    text = text.rstrip()
+    if text.endswith("?"):
+        return QUIET_S["question"]
+    if _UNFINISHED.search(text) or text[-1:] not in ".!":
+        return QUIET_S["unfinished"]
+    return QUIET_S["complete"]
+
+
+def _common(short: list[str], long: list[str]) -> int:
+    """Length of the longest common subsequence: the words that appear in the same order."""
+    row = [0] * (len(long) + 1)
+    for word in short:
+        before = 0
+        for i, other in enumerate(long, 1):
+            before, row[i] = row[i], before + 1 if word == other else max(row[i], row[i - 1])
+    return row[-1]
+
+
+@dataclass(frozen=True)
+class Line:
+    who: str
+    text: str
+    start_ms: int
+    end_ms: int
+
+
+class Turns:
+    def __init__(self) -> None:
+        self.lines: list[Line] = []
+        self.fresh: list[str] = []  # finals of the other side since the last turn
+        self.open = ""  # what the other side is saying right now
+        self.echoes = 0
+        self._partial: Line | None = None
+
+    def heard(self, msg: Partial | Final) -> None:
+        """Speech of the other side."""
+        line = Line(THEM, msg.text, msg.start_ms, msg.end_ms)
+        if isinstance(msg, Partial):
+            self.open, self._partial = msg.text, line
+        else:
+            self.open, self._partial = "", None
+            self.lines.append(line)
+            self.fresh.append(msg.text)
+
+    def text(self) -> str:
+        """What the other side said in this turn, up to the last recognised word."""
+        return " ".join([*self.fresh, self.open]).strip()
+
+    def next_turn(self) -> None:
+        self.fresh.clear()
+
+    def spoken(self, msg: Partial | Final) -> bool:
+        """Speech in the microphone; True when the user himself says something of substance."""
+        if self._echo(msg):
+            self.echoes += isinstance(msg, Final)
+            return False
+        if self.echoes and isinstance(msg, Partial) and self._may_be_early_echo(msg):
+            return False
+        if isinstance(msg, Final):
+            self.lines.append(Line(ME, msg.text, msg.start_ms, msg.end_ms))
+        return substance(msg.text) >= 3
+
+    def _may_be_early_echo(self, msg: Partial) -> bool:
+        """With loudspeakers, the microphone can be recognised before the words that it picked
+        up. The next partial or the final then tells which it was."""
+        heard = max((line.end_ms for line in self.lines if line.who == THEM), default=0)
+        if self._partial:
+            heard = max(heard, self._partial.end_ms)
+        return msg.start_ms <= heard + EARLY_ECHO_MS
+
+    def _echo(self, msg: Partial | Final) -> bool:
+        mine = words(msg.text)
+        near = [line for line in (*self.lines[-20:], self._partial) if line and line.who == THEM]
+        # Only what was said at the same moment: people do repeat each other's words afterwards
+        near = [
+            line
+            for line in near
+            if line.start_ms <= msg.end_ms and msg.start_ms <= line.end_ms + ECHO_WINDOW_MS
+        ]
+        while_speaking = any(line.start_ms <= msg.start_ms < line.end_ms for line in near)
+        if not mine or not while_speaking:
+            return False
+        theirs = [word for line in near for word in words(line.text)]
+        needed = ECHO_SHARE if len(mine) >= ECHO_WORDS else 1.0
+        return _common(mine, theirs) >= needed * len(mine)
+
+    def recent(self, limit: int = KEPT_CHARS) -> list[Line]:
+        """The latest lines before the current turn; lines of one speaker are joined."""
+        end = len(self.lines)
+        for _ in self.fresh:  # they are the last lines of the other side
+            end -= 1
+            while end > 0 and self.lines[end].who != THEM:
+                end -= 1
+        joined: list[Line] = []
+        size = 0
+        for line in reversed(self.lines[:end]):
+            size += len(line.text)
+            if size > limit:
+                break
+            if joined and joined[-1].who == line.who:
+                last = joined[-1]
+                joined[-1] = Line(line.who, f"{line.text} {last.text}", line.start_ms, last.end_ms)
+            else:
+                joined.append(line)
+        return joined[::-1]
+
+    def said(self) -> str:
+        """The whole call as text, to look up what is already known."""
+        return " ".join([*(line.text for line in self.lines), self.open])

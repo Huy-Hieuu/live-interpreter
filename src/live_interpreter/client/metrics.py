@@ -54,6 +54,7 @@ class SessionMetrics:
         self.failovers = 0  # changes of the endpoint in use
         self.reconnects = 0
         self._endpoint: str | None = None
+        self.copilot: dict[str, Any] | None = None  # its own numbers, when it ran
 
     # Inputs ----------------------------------------------------------------------------------
 
@@ -124,6 +125,7 @@ class SessionMetrics:
             "gaps": {"count": self.gap_count, "ms_by_reason": dict(self.gaps)},
             "dropped_audio_ms": self.gaps["replay_overflow"],
             "engines": self.engines,
+            **({"copilot": self.copilot} if self.copilot is not None else {}),
         }
 
     def write(self, directory: Path) -> Path:

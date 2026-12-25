@@ -133,6 +133,7 @@ Read by `li engine`; command-line options such as `--port` override it.
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Whether the meeting copilot runs. |
 | `model` | string | `"local"` | The `[models.<name>]` table it uses. |
+| `notes` | string | `""` | The folder in `contexts/` of the data directory whose Markdown and text files the copilot reads; `li start --copilot NAME` sets it for one session. |
 | `requests_per_hour` | integer | `400` | After this many requests in an hour it answers only when you ask it. |
 
 `li copilot check` shows who receives the text of a call, asks for your agreement when that is not this Mac, and times one invented question.

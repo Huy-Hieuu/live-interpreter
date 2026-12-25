@@ -28,10 +28,10 @@ Scenarios, notes and expected answers are invented.
 
 ## 4. The right moment and the right words
 
-- [ ] 4.1 Implement turns from both sides, including echo recognition. Spec: `suggestion-timing`, `meeting-context`. Accept: unit tests cover every turn and echo scenario of the specs, and the fallback without activity events.
-- [ ] 4.2 Implement the gate, the request, the reading of the answer, and the checks. Spec: `suggestion-timing`, `suggestion-content`. Accept: unit tests cover every kind of rejection, equal numbers written differently, private figures and safe lines.
-- [ ] 4.3 Implement early requests, the hold and the display rules, and connect them as a session sink that cannot disturb captions, with the counters in `metrics.json`. Spec: `suggestion-timing`, `suggestion-display`, `data-privacy`. Accept: a session with the copilot off contacts no model; the privacy check passes for a session with a model on this Mac and fails for an undeclared destination of a command; tests with a fake clock and a scripted model cover each transition of the state machine; an end-to-end test with a failing and with a stalled model shows unchanged captions and transcript.
-- [ ] 4.4 Measure latency first, then tune on the development scenarios. Accept: the pull request states precision, recall, latency p50 and p95, words and requests for one cloud and one local model beside the baseline, and which levers of design D3 were used.
+- [x] 4.1 Implement turns from both sides, including echo recognition. Spec: `suggestion-timing`, `meeting-context`. Accept: unit tests cover every turn and echo scenario of the specs, and the fallback without activity events.
+- [x] 4.2 Implement the gate, the request, the reading of the answer, and the checks. Spec: `suggestion-timing`, `suggestion-content`. Accept: unit tests cover every kind of rejection, equal numbers written differently, private figures and safe lines.
+- [x] 4.3 Implement early requests, the hold and the display rules, and connect them as a session sink that cannot disturb captions, with the counters in `metrics.json`. Spec: `suggestion-timing`, `suggestion-display`, `data-privacy`. Accept: a session with the copilot off contacts no model; the privacy check passes for a session with a model on this Mac and fails for an undeclared destination of a command; tests with a fake clock and a scripted model cover each transition of the state machine; an end-to-end test with a failing and with a stalled model shows unchanged captions and transcript.
+- [x] 4.4 Measure latency first, then tune on the development scenarios. Accept: the pull request states precision, recall, latency p50 and p95, words and requests for one cloud and one local model beside the baseline, and which levers of design D3 were used.
 
 ## 5. Suggestion window and hotkeys
 

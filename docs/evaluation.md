@@ -81,18 +81,19 @@ Add `--out FILE` to save the inputs, translations and problems as JSON, for exam
 
 ## Meeting copilot
 
-The copilot itself is not built yet; its plan is `openspec/changes/add-meeting-copilot`.
-This command already measures the prototype that it has to beat:
+This command measures the copilot and the prototype that it has to beat:
 
 ```sh
 uv run li eval copilot --list
-uv run li eval copilot --only stand-up client-call
-uv run li eval copilot
+uv run li eval copilot --system copilot --only stand-up client-call
+uv run li eval copilot --system copilot --model anthropic/claude-haiku-5-5
+uv run li eval copilot --system copilot --model local
 ```
 
 It plays invented meetings as events, with the delays and partial texts of the `mac` profile, and records what appears and when.
 The clock skips waiting time but not the time of the model, so the latency contains real requests.
-The models run through the `omp` command, which needs a login of its own; the text of the invented meetings goes to the provider of the chosen model.
+A model written as `provider/model` runs through the `omp` command, which needs a login of its own, and the text of the invented meetings goes to that provider.
+A plain name such as `local` is a `[models.<name>]` table of the configuration.
 
 The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 16 for development and 5 held out.
 Every file states that it is invented; never derive one from a real meeting.
@@ -113,24 +114,31 @@ It sees the answers in random order and without the names of the systems.
 A failed request never counts as silence: the scenario is played again, and after three attempts there is no report.
 The command fails when a system misses the limits of the `suggestion-timing` spec; the prototype is the comparison and has none.
 
-Baseline of the prototype on the development scenarios, one run, 26 December 2026, Claude Opus 5.6 for suggestions and judge:
+Development scenarios, one run each, 26 December 2026, 22.8 minutes with 37 labelled moments, on an M1 Pro.
+Claude Opus 5.6 is the judge in all of them, and the model of the prototype.
+The copilot uses Claude Haiku 5.5 as the cloud model and Gemma 4 E2B through Ollama as the local one.
 
-| Number | Prototype |
-| --- | --- |
-| Suggestions in 22.8 minutes | 208 (91 per 10 minutes) |
-| Labelled moments | 37 |
-| Precision | 12 percent |
-| Recall | 68 percent |
-| Moments solved | 18 of 37 |
-| Latency p50 / p95 | 1.5 / 3.8 s |
-| Suggestions less than 6 s after the one before | 120 |
-| Appeared while the user was speaking | 41 |
-| Suggestions in scenarios without any moment | 20 |
-| With unknown figures | 2 |
-| Words, median / longest | 18 / 28 |
-| Model requests | 273, and 37 for the judge |
+| Number | Prototype | Copilot, cloud | Copilot, local | Limit |
+| --- | --- | --- | --- | --- |
+| Suggestions | 208 | 43 | 26 | - |
+| Precision | 12 percent | 84 percent | 85 percent | at least 80 |
+| Recall | 68 percent | 97 percent | 60 percent | at least 85 |
+| Moments solved | 18 of 37 | 28 of 37 | 14 of 37 | - |
+| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.9 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
+| Suggestions less than 6 s after the one before | 120 | 2 | 2 | - |
+| Appeared while the user was speaking | 41 | 0 | 0 | 0 |
+| Suggestions in scenarios without any moment | 20 | 3 | 2 | 0 |
+| With unknown figures | 2 | 0 | 0 | 0 |
+| With an invented claim, by the judge | not counted | 2 | 3 | 0 |
+| Words, median / longest | 18 / 28 | 17 / 28 | 10 / 19 | 30 |
+| Model requests | 273 | 154 | 149 | - |
 
-All 37 judgements were read by hand and agreed with.
+The copilot misses two limits: the median latency, and silence in the discussion between other people.
+Between runs of the same version, precision moved by about 4 points and the number of solved moments by 2.
+About 0.8 s of the latency is the wait for the final text after the last word; the planned activity event shortens it.
+The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
+
+All 37 judgements of the prototype were read by hand and agreed with.
 The wording is good; the prototype fails because it cannot stay silent, and because the text on the screen often answers an earlier sentence.
 The latency looks better than it is for the same reason: some of the first suggestions after a question were made for the sentence before it.
 

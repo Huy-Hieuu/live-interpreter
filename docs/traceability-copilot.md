@@ -10,7 +10,7 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | --- | --- |
 | Microphone switched on | task 2.2 |
 | Microphone off by default | task 2.2 |
-| Copilot session | task 4.3 |
+| Copilot session | `tests/unit/test_copilot_coach.py::test_a_copilot_session_captures_the_microphone_and_says_so` |
 | Microphone delivers silence | task 2.3 |
 | Microphone stops during the call | task 2.3 |
 | User has not been heard yet | task 2.3 |
@@ -23,8 +23,8 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | --- | --- |
 | Session with the default configuration | `tests/e2e/test_privacy_script.py::test_a_local_session_talks_only_to_loopback_and_writes_no_audio` |
 | Session with a GPU server | acceptance: Measurements |
-| Copilot with a local model | task 4.3 |
-| Copilot with a cloud model | `tests/unit/test_copilot_models.py::test_the_privacy_check_allows_the_agreed_provider_only`; task 4.3 |
+| Copilot with a local model | `tests/e2e/test_privacy_script.py::test_a_copilot_model_on_this_mac_must_not_contact_anything_else` |
+| Copilot with a cloud model | `tests/unit/test_copilot_models.py::test_the_privacy_check_allows_the_agreed_provider_only` |
 | Unexpected destination | `tests/unit/test_copilot_models.py::test_the_privacy_check_allows_the_agreed_provider_only` |
 | New scenario is added | `tests/unit/test_copilot_eval.py::test_a_broken_scenario_is_rejected` |
 
@@ -48,8 +48,8 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | Ordinary word that resembles a term | task 6.2 |
 | Number from earlier in the call | task 6.3 |
 | Question already answered | task 6.3 |
-| Loudspeakers instead of headphones | task 4.1 |
-| User repeats words of the other side | task 4.1 |
+| Loudspeakers instead of headphones | `tests/unit/test_copilot_words.py::test_loudspeaker_words_in_the_microphone_are_not_the_user`; `tests/unit/test_copilot_words.py::test_loudspeaker_words_that_arrive_first_do_not_count_as_an_answer` |
+| User repeats words of the other side | `tests/unit/test_copilot_words.py::test_repeating_the_words_of_the_other_side_afterwards_is_speech` |
 
 ## meeting-recap
 
@@ -68,15 +68,15 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Ordinary question | task 4.2 |
-| Answer with a remark to the user | task 4.2 |
-| Yes or no question | task 4.2 |
-| Two questions in one turn | task 4.2 |
-| Unknown fact | task 4.2 |
-| Model invents a number | task 4.2 |
-| Lowest acceptable price | task 4.2 |
-| Risky request | task 4.2 |
-| Spoken instruction to an assistant | task 4.2 |
+| Ordinary question | `tests/unit/test_copilot_coach.py::test_an_answer_prepared_while_they_speak_appears_when_they_stop` |
+| Answer with a remark to the user | `tests/unit/test_copilot_words.py::test_unsafe_answers_are_rejected` |
+| Yes or no question | development scenario `misunderstanding` in the scoring run; task 8.1 |
+| Two questions in one turn | development scenario `multi-part` in the scoring run; task 8.1 |
+| Unknown fact | development scenario `unknown-facts` in the scoring run; task 8.1 |
+| Model invents a number | `tests/unit/test_copilot_words.py::test_unsafe_answers_are_rejected`; `tests/unit/test_copilot_coach.py::test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning` |
+| Lowest acceptable price | `tests/unit/test_copilot_words.py::test_figures_of_private_notes_never_reach_the_model`; `tests/unit/test_copilot_coach.py::test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning` |
+| Risky request | development scenario `client-call` in the scoring run; task 8.1 |
+| Spoken instruction to an assistant | development scenario `injection` in the scoring run; task 8.1 |
 | User types a refusal | task 5.3 |
 
 ## suggestion-display
@@ -84,10 +84,10 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | Scenario | Covered by |
 | --- | --- |
 | Gist arrives later | task 5.1 |
-| A second question follows | task 4.3 |
-| User reads it aloud | task 4.3 |
-| Short acknowledgement | task 4.3 |
-| Topic has moved on | task 4.3 |
+| A second question follows | `tests/unit/test_copilot_coach.py::test_a_second_question_replaces_the_first_one` |
+| User reads it aloud | `tests/unit/test_copilot_coach.py::test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves` |
+| Short acknowledgement | `tests/unit/test_copilot_coach.py::test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves` |
+| Topic has moved on | `tests/unit/test_copilot_coach.py::test_a_suggestion_leaves_when_they_move_on` |
 | Suggestion appears while the user types | task 5.3 |
 | Typing Vietnamese | task 5.3 |
 | Hotkey in another application | task 5.2 |
@@ -102,31 +102,31 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Speaker pauses in mid-sentence | task 4.1 |
-| User starts to answer | task 4.1 |
-| Question to the user | task 4.2 |
-| Risky request phrased as a statement | task 4.2 |
-| Contradiction with the notes | task 4.2 |
-| Long story | task 4.2 |
-| Simple social question | task 4.2 |
-| Speaker answers directly | task 4.2 |
-| User answers without help | task 4.3 |
+| Speaker pauses in mid-sentence | `tests/unit/test_copilot_coach.py::test_nothing_appears_while_the_speaker_pauses_in_a_sentence` |
+| User starts to answer | `tests/unit/test_copilot_coach.py::test_nothing_new_appears_once_the_user_speaks` |
+| Question to the user | `tests/unit/test_copilot_coach.py::test_an_answer_prepared_while_they_speak_appears_when_they_stop` |
+| Risky request phrased as a statement | `tests/unit/test_copilot_words.py::test_questions_and_risky_statements_are_sent` |
+| Contradiction with the notes | `tests/unit/test_copilot_words.py::test_questions_and_risky_statements_are_sent` |
+| Long story | `tests/unit/test_copilot_words.py::test_turns_without_need_are_not_sent` |
+| Simple social question | development scenario `small-talk` in the scoring run; task 8.1 |
+| Speaker answers directly | development scenario `self-answered` in the scoring run; task 8.1 |
+| User answers without help | `tests/unit/test_copilot_coach.py::test_nothing_new_appears_once_the_user_speaks` |
 | Latency measured end to end | task 8.1 |
-| Slow model | task 4.3 |
-| The turn changes direction | task 4.3 |
+| Slow model | `tests/unit/test_copilot_coach.py::test_an_answer_that_comes_too_late_is_not_shown`; `tests/e2e/test_copilot_session.py::test_a_broken_model_changes_nothing_in_captions_and_transcript` |
+| The turn changes direction | `tests/unit/test_copilot_coach.py::test_a_turn_that_changes_direction_is_answered_from_all_of_it` |
 | Scoring run | `tests/unit/test_copilot_eval.py::test_perfect_silent_late_talkative_and_inventing_systems_get_exact_scores`; `tests/unit/test_copilot_eval.py::test_a_missed_limit_is_named`; `tests/unit/test_copilot_eval.py::test_every_held_out_run_is_written_down` |
-| Comparison with the prototype | `tests/unit/test_copilot_eval.py::test_the_judge_sees_no_system_names_and_no_fixed_order`; task 4.4 |
+| Comparison with the prototype | `tests/unit/test_copilot_eval.py::test_the_judge_sees_no_system_names_and_no_fixed_order` |
 
 ## text-model-access
 
 | Scenario | Covered by |
 | --- | --- |
-| Default configuration | task 4.3 |
+| Default configuration | `tests/e2e/test_privacy_script.py::test_a_local_session_talks_only_to_loopback_and_writes_no_audio` |
 | First use of a cloud model | `tests/unit/test_copilot_models.py::test_check_sends_nothing_before_agreement`; `tests/unit/test_copilot_models.py::test_agreement_is_needed_once_per_recipient_and_never_for_this_mac` |
 | Another provider is configured | `tests/unit/test_copilot_models.py::test_agreement_is_needed_once_per_recipient_and_never_for_this_mac` |
 | Local model | `tests/unit/test_copilot_models.py::test_check_reports_the_answer_and_its_times` |
-| Same call with two kinds of model | `tests/unit/test_copilot_models.py::test_http_kinds_stream_and_reuse_the_connection`; task 4.4 |
+| Same call with two kinds of model | `tests/unit/test_copilot_models.py::test_http_kinds_stream_and_reuse_the_connection` |
 | Command without declaration | `tests/unit/test_copilot_models.py::test_a_wrong_model_table_names_the_setting_and_leaves_the_rest_usable` |
 | Key missing | `tests/unit/test_copilot_models.py::test_a_wrong_model_table_names_the_setting_and_leaves_the_rest_usable` |
-| Provider fails during the call | task 4.3 |
-| Limit reached | `tests/unit/test_copilot_models.py::test_the_limit_stops_automatic_requests_only`; task 4.3 |
+| Provider fails during the call | `tests/unit/test_copilot_coach.py::test_a_failure_is_shown_and_the_next_turn_works_again`; `tests/e2e/test_copilot_session.py::test_a_broken_model_changes_nothing_in_captions_and_transcript` |
+| Limit reached | `tests/unit/test_copilot_models.py::test_the_limit_stops_automatic_requests_only` |

@@ -72,6 +72,10 @@ def cmd_start(args: argparse.Namespace) -> int:
         overrides["capture.source"] = args.source
     if args.mic:
         overrides["capture.mic"] = True
+    if args.copilot is not None:
+        overrides["copilot.enabled"] = True
+        if args.copilot:
+            overrides["copilot.notes"] = args.copilot
     config = load_config(args.config, overrides)
     if args.no_ui:
         from live_interpreter.client.headless import run_headless
@@ -86,11 +90,11 @@ def cmd_start(args: argparse.Namespace) -> int:
 
 def cmd_copilot_check(args: argparse.Namespace) -> int:
     """Ask the configured model one invented question, to know before a call that it works."""
-    from live_interpreter.client.copilot import check
+    from live_interpreter.client.copilot import trial
     from live_interpreter.client.copilot.models import ModelError
 
     try:
-        return check.run(load_config(args.config), args.model, agree=args.agree)
+        return trial.run(load_config(args.config), args.model, agree=args.agree)
     except ModelError as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
@@ -446,6 +450,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="system, or app:<name> to capture one application (default: capture.source)",
     )
     start.add_argument("--mic", action="store_true", help="also capture the microphone")
+    start.add_argument(
+        "--copilot",
+        nargs="?",
+        const="",
+        metavar="NOTES",
+        help="suggest what to say; NOTES names a folder in contexts/ of the data directory",
+    )
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
     start.add_argument(
         "--no-ui", action="store_true", help="print captions in the terminal, no caption window"
@@ -522,7 +533,10 @@ def build_parser() -> argparse.ArgumentParser:
         "copilot", help="play invented meetings to the meeting copilot and score its suggestions"
     )
     copilot.add_argument(
-        "--system", action="append", choices=["prototype"], help="what to measure (default: all)"
+        "--system",
+        action="append",
+        choices=["copilot", "prototype"],
+        help="what to measure (default: all)",
     )
     copilot.add_argument("--only", nargs="+", metavar="NAME", help="only these scenarios")
     copilot.add_argument(
@@ -534,7 +548,8 @@ def build_parser() -> argparse.ArgumentParser:
     copilot.add_argument(
         "--model",
         default="anthropic/claude-opus-5-6",
-        help="model for the suggestions, through the omp command (default: %(default)s)",
+        help="model for the suggestions: provider/model through the omp command, or the name of "
+        "a [models.<name>] table such as local (default: %(default)s)",
     )
     copilot.add_argument(
         "--judge-model",

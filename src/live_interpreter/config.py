@@ -139,7 +139,7 @@ def defaults() -> dict[str, Any]:
         "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
         "debug": {"log_text": False},
-        "copilot": {"enabled": False, "model": "local", "requests_per_hour": 400},
+        "copilot": {"enabled": False, "model": "local", "notes": "", "requests_per_hour": 400},
         "models": {
             "local": {
                 "kind": "openai",
@@ -230,6 +230,7 @@ class EngineConfig:
 class CopilotConfig:
     enabled: bool
     model: str  # names a table of `models`
+    notes: str  # names a folder in `contexts` of the data directory, or empty
     requests_per_hour: int
 
 
@@ -258,7 +259,7 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "captions": {"lines": int, "show_original": bool, "show_mic": bool},
     "engine": {"host": str, "port": int, "token_env": str},
     "debug": {"log_text": bool},
-    "copilot": {"enabled": bool, "model": str, "requests_per_hour": int},
+    "copilot": {"enabled": bool, "model": str, "notes": str, "requests_per_hour": int},
     "models": None,
     "profiles": None,
 }

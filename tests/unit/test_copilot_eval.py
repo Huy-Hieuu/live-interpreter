@@ -363,11 +363,11 @@ def test_a_failed_request_is_played_again_and_never_scored_as_silence(
     usage = run.Usage()
     once = fake_command(tmp_path, 1, say)
     monkeypatch.setattr(run, "command", lambda _: once)
-    result = run.play("prototype", scenario, "m", usage)
+    result = run.play("prototype", scenario, "a/m", usage)
     assert usage.failed == 1 and result.missed() == []
     monkeypatch.setattr(run, "command", lambda _: fake_command(tmp_path, 999, say))
     with pytest.raises(ModelError, match="nothing scored"):
-        run.play("prototype", scenario, "m", run.Usage())
+        run.play("prototype", scenario, "a/m", run.Usage())
 
 
 def test_a_missing_judgement_leaves_no_share(
@@ -380,7 +380,7 @@ def test_a_missing_judgement_leaves_no_share(
         once = fake_command(tmp_path, 1, answer)
         monkeypatch.setattr(run, "command", lambda _: once)
         monkeypatch.setattr(run, "play", lambda *_: results["prototype"][0])
-        report = run.evaluate(["prototype"], [scenario], "m", "judge", lambda _: None)
+        report = run.evaluate(["prototype"], [scenario], "a/m", "judge", lambda _: None)
         return report["systems"]["prototype"]["wording"]
 
     good = judged(json.dumps({"A": opinion(), "best": "A"}))

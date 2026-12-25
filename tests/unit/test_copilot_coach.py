@@ -1,0 +1,312 @@
+"""When suggestions appear and leave, with a scripted model and exact times. The fake loop has
+no real delay, so every time below is a time in the call."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from support import VirtualLoop, write_config
+
+from live_interpreter.client import headless
+from live_interpreter.client.audio import AudioError, AudioSource
+from live_interpreter.client.copilot.coach import Coach
+from live_interpreter.client.copilot.models import Gateway, ModelError, ModelRequest
+from live_interpreter.client.copilot.models.base import OnText, TextModel
+from live_interpreter.client.copilot.notes import Notes
+from live_interpreter.config import Config, load_config
+from live_interpreter.protocol import Final, Partial
+
+ANSWER = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
+SAY = "I can start in June."
+NOTES = Notes("I can start in June. My rate is 45 dollars.", "My lowest rate is 40 dollars.")
+
+
+class Model(TextModel):
+    """Answers with `answers` in turn (the last one repeats): the first line after `first_s`
+    seconds, a line each `line_s`. An exception is raised instead."""
+
+    recipient = None
+
+    def __init__(self, *answers: str | ModelError, first_s: float = 0.6) -> None:
+        self.answers = list(answers)
+        self.first_s = first_s
+        self.asked: list[ModelRequest] = []
+        self.cancelled = 0
+
+    async def warm_up(self, system: str) -> None:
+        pass
+
+    async def ask(self, request: ModelRequest, on_text: OnText | None = None) -> str:
+        self.asked.append(request)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        try:
+            await asyncio.sleep(self.first_s)
+            if isinstance(answer, ModelError):
+                raise answer
+            for line in answer.splitlines(keepends=True):
+                if on_text:
+                    on_text(line)
+                await asyncio.sleep(0.2)
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        return answer
+
+    async def aclose(self) -> None:
+        pass
+
+
+class Call:
+    """A call in which recognition is 0.8 s behind; what the screen did, with times."""
+
+    def __init__(self, model: Model, per_hour: int) -> None:
+        self.model = model
+        self.loop = asyncio.get_running_loop()
+        self.screen: list[tuple[float, str, str]] = []
+        self.coach = Coach(Gateway(model, per_hour, self.loop.time), NOTES, self)
+        self.seg = 0
+
+    def _note(self, what: str, text: str = "") -> None:
+        self.screen.append((round(self.loop.time(), 2), what, text))
+
+    def show(self, say: str, vi: str, why: str) -> None:
+        self._note("show", say)
+        if vi:
+            self._note("gist", vi)
+
+    def gist(self, vi: str, why: str) -> None:
+        self._note("gist", vi)
+
+    def hide(self) -> None:
+        self._note("hide")
+
+    def notice(self, text: str) -> None:
+        self._note("notice", text)
+
+    async def until(self, at: float) -> None:
+        await asyncio.sleep(at - self.loop.time())
+
+    async def says(self, source: str, start: float, end: float, text: str) -> None:
+        """A final that arrives 0.8 s after the end of the words."""
+        await self.until(end + 0.8)
+        self.seg += 1
+        times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
+        self.coach.on_event(
+            source, Final(seg=self.seg, text=text, committed_ms=times["end_ms"], **times)
+        )
+
+    async def partial(self, source: str, start: float, end: float, text: str) -> None:
+        await self.until(end + 0.3)
+        times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
+        self.coach.on_event(source, Partial(seg=self.seg + 1, text=text, stable=0, **times))
+
+    def of(self, what: str) -> list[tuple[float, str]]:
+        return [(at, text) for at, name, text in self.screen if name == what]
+
+
+def run(
+    model: Model, script: Callable[[Call], Awaitable[None]], per_hour: int = 400
+) -> tuple[Call, dict[str, Any]]:
+    async def main() -> tuple[Call, dict[str, Any]]:
+        call = Call(model, per_hour)
+        await script(call)
+        report = call.coach.report()
+        await call.coach.aclose()
+        return call, report
+
+    with asyncio.Runner(loop_factory=VirtualLoop) as runner:
+        return runner.run(main())
+
+
+def test_an_answer_prepared_while_they_speak_appears_when_they_stop() -> None:
+    async def script(call: Call) -> None:
+        await call.partial("system", 0, 1.8, "So when can you start?")
+        await call.says("system", 0, 2.0, "So when can you start?")
+        await call.until(5)
+
+    call, report = run(Model(ANSWER), script)
+    # asked at 2.1, English at 2.9: only 0.1 s after the final at 2.8
+    [(at, say)] = call.of("show")
+    assert say == SAY and at <= 3.0
+    assert [text for _, text in call.of("gist")] == ["Tháng Sáu tôi bắt đầu được."]
+    assert len(call.model.asked) == 1 and report["counts"]["prepared"] == 1
+
+
+def test_a_turn_that_changes_direction_is_answered_from_all_of_it() -> None:
+    async def script(call: Call) -> None:
+        await call.partial("system", 0, 1.8, "Can you start on Monday?")
+        await call.partial("system", 0, 3.5, "Can you start on Monday? Or is June better")
+        await call.says("system", 0, 4.0, "Can you start on Monday? Or is June better for you?")
+        await call.until(8)
+
+    call, _ = run(Model("question\nEN: Yes, Monday is fine.", ANSWER), script)
+    assert [say for _, say in call.of("show")] == [SAY]
+    assert "Or is June better for you?" in call.model.asked[-1].prompt
+
+
+def test_nothing_appears_while_the_speaker_pauses_in_a_sentence() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "I want to ask you about the price, and")
+        await call.partial("system", 3.0, 3.9, "about the date when")
+        await call.until(4.5)
+        assert not call.of("show")
+        await call.says("system", 3.0, 5.0, "about the date when you can start.")
+        await call.until(9)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at >= 5.7  # 0.7 s of quiet after a sentence without a question mark
+
+
+def test_nothing_new_appears_once_the_user_speaks() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.partial("mic", 2.4, 2.9, "Well, I think that")  # before the answer is there
+        await call.says("mic", 2.4, 6, "Well, I think that June would work.")
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER, first_s=1.0), script)
+    assert not call.of("show")
+    assert call.model.cancelled == 1
+
+
+def test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.says("mic", 4, 4.4, "Mm-hm, okay.")  # an acknowledgement changes nothing
+        for end in (6, 7, 8, 9, 10):
+            await call.partial("mic", 5, end, "I can start in June, " + "maybe " * end)
+        await call.says("mic", 5, 11, "I can start in June, maybe earlier.")
+        await call.until(20)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("hide")
+    assert 11 < at <= 13.5  # the final comes at 11.8, nothing more is said for 1.5 s
+
+
+def test_a_suggestion_leaves_when_they_move_on() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.partial("system", 6, 7, "Anyway, let me first")
+        assert not call.of("hide")
+        await call.partial("system", 6, 9, "Anyway, let me first tell you about the garden here")
+        await call.until(9.5)
+
+    call, _ = run(Model(ANSWER, "silent"), script)
+    assert len(call.of("hide")) == 1 and call.of("hide")[0][0] <= 9.5
+
+
+def test_a_second_question_replaces_the_first_one() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.says("system", 6, 8, "And what is your rate?")
+        await call.until(11)
+
+    second = "question\nEN: My rate is forty-five dollars."
+    call, _ = run(Model(ANSWER, second), script)
+    steps = [(what, text) for _, what, text in call.screen if what in ("show", "hide")]
+    assert steps[:3] == [("show", SAY), ("hide", ""), ("show", "My rate is forty-five dollars.")]
+    assert SAY in call.model.asked[1].prompt  # so that it is not repeated
+
+
+def test_the_same_question_later_is_answered_again_but_not_while_it_is_answered() -> None:
+    async def script(call: Call) -> None:
+        for start in (0, 6, 60):  # the second time the suggestion is still there
+            await call.says("system", start, start + 2, "When can you start?")
+        await call.until(65)
+
+    call, _ = run(Model(ANSWER), script)
+    assert [at for at, _ in call.of("show")] == [3.6, 63.6]
+
+
+def test_a_forgotten_suggestion_leaves_after_thirty_seconds() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(60)
+
+    call, _ = run(Model(ANSWER), script)
+    [(shown, _)], [(gone, _)] = call.of("show"), call.of("hide")
+    assert gone - shown == 30
+
+
+def test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "What is the lowest you can do?")
+        await call.until(6)
+
+    leak = "question\nEN: I can go down to forty dollars.\nVI: Tôi giảm còn 40 đô được."
+    call, report = run(Model(leak), script)
+    [(_, say)] = call.of("show")
+    assert say == "Let me check that, and I'll come back to you."
+    assert {text for _, text in call.of("gist")} == {"Để tôi kiểm tra rồi báo lại."}
+    assert report["counts"]["rejected: a figure without a source"] == 1
+
+
+def test_a_meaning_with_an_unknown_figure_is_left_out() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(6)
+
+    call, _ = run(Model(f"question\nEN: {SAY}\nVI: Tháng Sáu, giá thấp nhất 40 đô."), script)
+    assert call.of("show") and not any(text for _, text in call.of("gist"))
+
+
+def test_an_answer_that_comes_too_late_is_not_shown() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(20)
+
+    call, _ = run(Model(ANSWER, first_s=4.3), script)
+    assert not call.of("show")
+
+
+def test_a_failure_is_shown_and_the_next_turn_works_again() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(10)
+        assert not call.of("show") and call.of("notice")[-1][1]
+        await call.says("system", 11, 13, "Sorry, when can you start?")
+        await call.until(18)
+
+    down = ModelError("no connection")
+    call, _ = run(Model(down, down, ANSWER), script)
+    assert [say for _, say in call.of("show")] == [SAY]
+    assert call.of("notice")[-1][1] == ""
+
+
+def test_the_hourly_limit_is_said_once_and_ends_after_an_hour() -> None:
+    async def script(call: Call) -> None:
+        for turn in range(3):
+            start = 40 * turn
+            await call.says("system", start, start + 2, "When can you start?")
+        await call.says("system", 3700, 3702, "When can you start?")
+        await call.until(3710)
+
+    call, _ = run(Model(ANSWER), script, per_hour=1)
+    assert [at for at, _ in call.of("show")] == [3.6, 3703.6]
+    assert len([text for _, text in call.of("notice") if "limit" in text]) == 1
+
+
+def test_a_copilot_session_captures_the_microphone_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = []
+    said: list[str] = []
+
+    def sources(config: Config, *_: object) -> list[AudioSource]:
+        captured.append(config.mic)
+        raise AudioError("stop here")
+
+    monkeypatch.setattr(headless, "session_sources", sources)
+    monkeypatch.setattr(headless.ConsolePrinter, "on_status", lambda self, text: said.append(text))
+    path = write_config(tmp_path)
+    for enabled in (True, False):
+        said.clear()
+        config = load_config(path, {"copilot.enabled": enabled})
+        headless.run_headless(config, path, None, False, None)
+        assert any("microphone is captured" in text for text in said) == enabled
+    assert captured == [True, False]
