@@ -92,12 +92,38 @@ def cmd_copilot_check(args: argparse.Namespace) -> int:
     """Ask the configured model one invented question, to know before a call that it works."""
     from live_interpreter.client.copilot import trial
     from live_interpreter.client.copilot.models import ModelError
+    from live_interpreter.client.copilot.notes import NotesError
 
     try:
         return trial.run(load_config(args.config), args.model, agree=args.agree)
-    except ModelError as exc:
+    except (ModelError, NotesError) as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
+
+
+def cmd_context(args: argparse.Namespace) -> int:
+    """Lists, creates or checks the notes folders of the copilot."""
+    from live_interpreter.client.copilot import notes
+
+    data_dir = load_config(args.config).data_dir
+    try:
+        if args.context_command == "list":
+            for name in notes.names(data_dir):
+                print(name)
+            return 0
+        if args.context_command == "new":
+            print(notes.new(data_dir, args.name))
+            return 0
+        found = notes.load(data_dir, args.name)
+    except (notes.NotesError, OSError) as exc:
+        print(f"li: {exc}", file=sys.stderr)
+        return 1
+    for file in found.files:
+        private = f", {file.private:,} of them private" if file.private else ""
+        print(file.left_out() or f"{file.name}: {file.size:,} characters{private}")
+    size, used = sum(f.size for f in found.files), sum(f.used for f in found.files)
+    print(f"{used:,} of {size:,} characters are used; the limit is {notes.LIMIT:,}.")
+    return 1 if found.left_out() else 0
 
 
 def cmd_app(args: argparse.Namespace) -> int:
@@ -480,6 +506,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--agree", action="store_true", help="agree to the recipient without being asked"
     )
     copilot_check.set_defaults(func=cmd_copilot_check)
+
+    context = commands.add_parser("context", help="folders with notes for the copilot")
+    context_commands = context.add_subparsers(
+        dest="context_command", metavar="COMMAND", required=True
+    )
+    context_commands.add_parser("list", help="list the folders")
+    for name, text in [
+        ("new", "create a folder with a file to fill in"),
+        ("check", "show what the copilot can use of a folder, and what it leaves out"),
+    ]:
+        context_commands.add_parser(name, help=text).add_argument("name", metavar="NAME")
+    context.set_defaults(func=cmd_context)
 
     sessions = commands.add_parser("sessions", help="list saved sessions, newest first")
     sessions.set_defaults(func=cmd_sessions)

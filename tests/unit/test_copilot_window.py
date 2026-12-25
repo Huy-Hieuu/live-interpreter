@@ -163,11 +163,13 @@ class FakeCopilot:
     recipient = "Anthropic"
 
     def __init__(self) -> None:
-        self.notes = type("Notes", (), {"dropped": 0})()
         self.actions: list[Any] = []
 
     def label(self) -> str:
         return "copilot: text goes to Anthropic"
+
+    def left_out(self) -> list[str]:
+        return []
 
     def call(self, action: Any) -> None:
         self.actions.append(action)

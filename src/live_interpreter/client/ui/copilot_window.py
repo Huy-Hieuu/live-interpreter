@@ -280,8 +280,7 @@ class CopilotScreen:
         problems = self.hotkeys.register(
             [(hotkeys[name], action) for _, name, action in self.actions() if hotkeys[name]]
         )
-        if copilot.notes.dropped:
-            problems.append(copilot.summary()[-1])
+        problems += copilot.left_out()
         if problems:
             self.model.on_status("; ".join(problems))
 

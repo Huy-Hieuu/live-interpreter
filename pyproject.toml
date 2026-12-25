@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 # Caption window and menu (Qt), audio file decoding.
 client = [
+    "pypdf>=5",
     "pyside6>=6.8",
     "soundfile>=0.12",
     "soxr>=0.5",

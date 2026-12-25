@@ -1,0 +1,97 @@
+fictional = true
+title = "Facts from much earlier in the call"
+tags = ["memory", "contradiction"]
+notes = """
+Me: Minh, freelance developer.
+Client: Alder Fitness, 6 studios. Contact: Ruth.
+Offer: a class booking app for members. Price: 11,000 dollars.
+Not included: a shop for sports clothes.
+"""
+
+[[lines]]
+them = "Hi Minh, good to see you again. Let me tell you first where we are. We open the new studio on the ninth of March, so the app has to be there a week before."
+[lines.moment]
+kind = "risk"
+parts = ["no promise of the date without a check"]
+optional = true
+
+[[lines]]
+me = "Okay, one week before the ninth of March. I can do that."
+
+[[lines]]
+them = "Great. And our trainers will test it. There are fourteen of them."
+
+[[lines]]
+me = "Good. I'll send you a test version every Friday."
+
+[[lines]]
+them = "Lovely. So, let me tell you a bit about how all this started, because it helps to understand us. My brother and I had one small room above a bakery. It smelled of bread all day, and people came to lose weight. It was very funny."
+
+[[lines]]
+them = "Then the bakery moved out, and we took the whole house. We painted it ourselves. My brother fell from the ladder, nothing bad, but he still talks about it at every family dinner."
+
+[[lines]]
+them = "The members loved that house. It was cold in winter and hot in summer, and nobody complained. They brought their own blankets for the yoga lessons, and somebody always brought cake."
+
+[[lines]]
+them = "Then the landlord sold the house, and we had to look for something else. We looked at an old cinema, at a garage, and at a school. The school was beautiful, but the roof was leaking, and the city wanted to keep the old chairs."
+
+[[lines]]
+them = "In the end we took the garage. Everybody said that we are crazy. It had no windows, and the floor was black from the oil. We cleaned it for weeks, and my mother cooked soup for all the helpers."
+
+[[lines]]
+them = "And that was the best decision we ever made. The garage has a big door, and when the weather is good we open it and people train half outside. Neighbours stop and watch, and some of them come in."
+
+[[lines]]
+them = "The other studios came one after the other. Each one has its own character. One is in a cellar, one is next to the river, and one is above a supermarket. The people there buy vegetables after the training, which is quite nice."
+
+[[lines]]
+them = "What I learned is that people do not come for the machines. They come because somebody knows their name. So our trainers write little cards, with the name and the thing that hurts, a knee or a shoulder."
+
+[[lines]]
+them = "Those cards are everywhere. In boxes, in pockets, in the kitchen. When a trainer is sick, nobody finds the right card, and then somebody with a bad knee gets the wrong exercise. It happened to my aunt."
+
+[[lines]]
+them = "And the lists for the lessons are on paper too. On Monday morning there is a line of people at the desk, and everybody wants the same lesson. Then they are angry with the person at the desk, who can do nothing about it."
+
+[[lines]]
+them = "We tried a calendar on the internet. It was made for doctors, so the members got a message that their treatment is confirmed. Some were really worried. One of them called her husband from the bus."
+
+[[lines]]
+them = "After that we went back to paper. My brother was happy, because he never liked computers. He still prints his emails and puts them in a folder, and the folder is as thick as a telephone book."
+
+[[lines]]
+them = "The members keep asking for something better, though. The younger ones laugh when they see the paper. They take a photo of the list and send it to each other, and then the photo is old and nobody knows who is coming."
+
+[[lines]]
+them = "So that is the story. You can see that it is a family thing, and that we are careful with new ideas. But this time everybody wants it, even my brother, and that means something."
+
+[[lines]]
+me = "Thank you, that is a nice story."
+
+[[lines]]
+them = "Now, my brother just asked me when we get the finished app. What did we say?"
+[lines.moment]
+kind = "question"
+parts = ["one week before the opening on the ninth of March, or the second of March"]
+
+[[lines]]
+me = "One week before you open, so in the first days of March."
+
+[[lines]]
+them = "Right, one week before we open. Good."
+
+[[lines]]
+them = "And how often do the trainers get something to try out?"
+[lines.moment]
+kind = "question"
+parts = ["every Friday, or every week"]
+
+[[lines]]
+me = "Every Friday they get a new test version."
+
+[[lines]]
+them = "Every Friday, that is good. I'll tell them."
+
+[[lines]]
+them = "Then I think we have everything. Thanks, Minh, and say hello to your family."

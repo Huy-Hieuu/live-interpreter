@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, Protocol
 
 from live_interpreter.protocol import Activity, Final, Message, Partial, Translation
@@ -17,8 +18,10 @@ from live_interpreter.protocol import Activity, Final, Message, Partial, Transla
 from . import check, prompt
 from .figures import plain_numbers
 from .gate import People, asks, same, worth_asking
+from .memory import Memory
 from .models import Gateway, ModelError, ModelRequest
 from .notes import Notes
+from .terms import Terms
 from .turns import QUIET_S, THEM, Turns, quiet_needed, words
 
 SETTLE_S = 0.05  # a final in the middle of speech is followed at once by the next partial
@@ -99,7 +102,9 @@ class Coach:
         self.system = prompt.system(notes)
         self.request_system = prompt.system(notes, prompt.ON_REQUEST)
         self.people = People.of(notes.public)
+        self.terms = Terms.of(notes.public)
         self.turns = Turns()
+        self.memory = Memory()
         self.counts = Counter[str]()
         self._loop = asyncio.get_running_loop()
         self._job: _Job | None = None
@@ -135,6 +140,8 @@ class Coach:
         if not isinstance(msg, Partial | Final) or not msg.text.strip():
             return
         self._origin = min(self._origin, self._loop.time() - msg.end_ms / 1000)
+        # Only here: the captions and the transcript keep what was recognised
+        msg = replace(msg, text=self.terms.correct(msg.text))
         if source == MIC:
             self._user_said(msg)
         else:
@@ -270,8 +277,11 @@ class Coach:
     def _request(self, job: _Job) -> None:
         self._job = job
         new = check.unknown_figures(job.text, self.notes.public) if self.notes.public else ()
+        lines = self.turns.recent()
+        recall = self.memory.recall
+        earlier = recall(self.turns.lines, lines[0].start_ms, job.text) if lines else []
         body = prompt.request(
-            self.turns.recent(), job.text, self._last_say, job.wish, job.typed, sorted(new)
+            lines, job.text, self._last_say, job.wish, job.typed, sorted(new), earlier
         )
         job.task = asyncio.create_task(self._ask(job, body))
         self._tasks.add(job.task)
@@ -324,7 +334,10 @@ class Coach:
     def _read(self, job: _Job, complete: bool) -> None:
         if not complete and "\n" not in job.received[len("silent") :]:
             return
-        answer = job.answer = prompt.read(job.received, complete)
+        answer = prompt.read(job.received, complete)
+        if answer == job.answer:
+            return  # no line has been completed since the last time
+        job.answer = answer
         if answer.kind is None or answer.kind == prompt.SILENT:
             return
         if answer.say and job.say is None:

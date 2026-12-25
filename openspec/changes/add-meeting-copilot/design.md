@@ -310,13 +310,23 @@ hosts = ["api.anthropic.com"]
 - **Notes**: a directory `contexts/<name>/` in the application data directory.
   Markdown and text are read as they are, Word files with the standard library (they are zipped XML), PDF with one small pure Python library.
   The limit is 24,000 characters, about 6,000 tokens; `li context check <name>` shows what fits.
+  Text is cut only at the end of a line, because half a figure is a wrong figure.
   A section whose heading contains "private" is private (D5).
-- **Terms**: a section "Terms" lists names, optionally with known mishearings (`Kafka: cough car`).
-  Capitalised and mixed-case words of the notes are added.
-  Text for the copilot is corrected only for listed mishearings and for phrases of similar sound and length that are not common English words; the model also gets the list and is told that recognition can misspell its entries.
-- **Memory**: the last two minutes word for word, plus a list of open questions, numbers, dates and promises with their times, limited to 2,000 characters.
-  Figures and questions are collected by rules at once; the list is condensed by a model request in a quiet moment, never while a moment is being prepared.
-- **Why not retrieval**: the notes for one call are short, and a search step adds latency and can miss the one fact that matters.
+  A PDF shows no headings and breaks paragraphs into lines, so everything after a private mark in it is private: too much is kept back rather than too little.
+- **A local model may read less than the limit**: Ollama reads 4,096 tokens by default and cuts the rest without a word, the instructions first.
+  After the warm-up the copilot asks Ollama for the size and warns when it is too small.
+- **Terms**: a section "Terms" lists names, optionally with known mishearings in brackets, as for the names of people (`Kafka (cough car)`).
+  Words such as PostgreSQL are terms wherever they stand.
+  Capitalised words are not added: too many of them only begin a sentence.
+  Text for the copilot is corrected for listed mishearings, and for phrases with the same consonants, similar vowels and similar spelling as a term of at least five consonants.
+  With 24 terms this changed 4 of 224,000 words of ordinary English, all of them "promotes" as Prometheus, and a stricter limit now excludes that too.
+  Shorter terms sound like ordinary words; the model understands most of them from the notes, and the user can list the others.
+- **Memory**: the last 3,000 characters word for word, plus at most 2,000 characters of older sentences.
+  The sentences are chosen for each turn: those with a common subject first, then figures and promises, the newest first; his answer is found through the question before it.
+  They are quoted, so nothing in them can be invented, and choosing takes a few milliseconds after three hours.
+- **Alternative for the memory**: a list condensed by the model in quiet moments, as first planned.
+  It costs requests, can turn a fact around, and loses what seemed unimportant when it was condensed.
+- **Why the notes are not searched in the same way**: the notes for one call are short, and a search can miss the one fact that matters.
 
 ### D13. Recap from the transcript, with sources checked by code
 

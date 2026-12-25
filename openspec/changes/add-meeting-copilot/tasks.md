@@ -42,10 +42,10 @@ Scenarios, notes and expected answers are invented.
 
 ## 6. Notes, terms and call memory
 
-- [ ] 6.1 Implement notes folders with Markdown, text, Word and PDF, private sections, the size limit, `li context list`, `li context new`, `li context check`, and the choice in the menu. Spec: `meeting-context`, `suggestion-content`. Accept: tests cover each file type, an unreadable file, a folder over the limit, and that nothing is written outside the data directory.
-- [ ] 6.2 Implement terms and the correction of misheard ones. Spec: `meeting-context`. Accept: tests cover listed mishearings, similar sound, and at least 50 ordinary sentences that must stay unchanged; the transcript keeps the recognised text.
-- [ ] 6.3 Implement the memory of the call with its size limit. Spec: `meeting-context`. Accept: tests cover a fact from 40 minutes earlier, an answered question that returns, and a constant request size over a simulated session of three hours.
-- [ ] 6.4 Score again on the development scenarios. Accept: the pull request compares the totals with group 4; the scenarios with notes, contradiction and misheard terms are listed one by one.
+- [x] 6.1 Implement notes folders with Markdown, text, Word and PDF, private sections, the size limit, `li context list`, `li context new`, `li context check`, and the choice in the menu. Spec: `meeting-context`, `suggestion-content`. Accept: tests cover each file type, an unreadable file, a folder over the limit, and that nothing is written outside the data directory.
+- [x] 6.2 Implement terms and the correction of misheard ones. Spec: `meeting-context`. Accept: tests cover listed mishearings, similar sound, and at least 50 ordinary sentences that must stay unchanged; the transcript keeps the recognised text.
+- [x] 6.3 Implement the memory of the call with its size limit. Spec: `meeting-context`. Accept: tests cover a fact from 40 minutes earlier, an answered question that returns, and a constant request size over a simulated session of three hours.
+- [x] 6.4 Score again on the development scenarios. Accept: the pull request compares the totals with group 4; the scenarios with notes, contradiction and misheard terms are listed one by one.
 
 ## 7. Recap and follow-up
 

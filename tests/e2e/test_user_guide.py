@@ -13,7 +13,7 @@ from support import silence, tone, write_config, write_wav
 ROOT = Path(__file__).resolve().parents[2]
 # Commands that need models, the capture helper, a GPU or a person at the Mac.
 NEEDS_HARDWARE = {"setup", "doctor", "app", "apps", "start", "open", "copilot"}
-RUNS = {"start --file", "sessions", "show", "rename", "export", "delete", "config"}
+RUNS = {"context", "start --file", "sessions", "show", "rename", "export", "delete", "config"}
 
 
 def li_commands(doc: Path) -> list[list[str]]:
@@ -33,6 +33,8 @@ def test_documented_commands_run_on_the_fake_engine(tmp_path: Path) -> None:
         assert kind(args) in RUNS | NEEDS_HARDWARE, f"unclassified documented command {args}"
     runnable = [args for args in guide if kind(args) in RUNS]
     assert [kind(args) for args in runnable] == [
+        "context",
+        "context",
         "start --file",
         "sessions",
         "show",
