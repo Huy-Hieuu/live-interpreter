@@ -4,6 +4,7 @@ no real delay, so every time below is a time in the call."""
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -63,11 +64,11 @@ class Model(TextModel):
 class Call:
     """A call in which recognition is 0.8 s behind; what the screen did, with times."""
 
-    def __init__(self, model: Model, per_hour: int) -> None:
+    def __init__(self, model: Model, per_hour: int, notes: Notes) -> None:
         self.model = model
         self.loop = asyncio.get_running_loop()
         self.screen: list[tuple[float, str, str]] = []
-        self.coach = Coach(Gateway(model, per_hour, self.loop.time), NOTES, self)
+        self.coach = Coach(Gateway(model, per_hour, self.loop.time), notes, self)
         self.seg = 0
 
     def _note(self, what: str, text: str = "") -> None:
@@ -129,10 +130,13 @@ class Call:
 
 
 def run(
-    model: Model, script: Callable[[Call], Awaitable[None]], per_hour: int = 400
+    model: Model,
+    script: Callable[[Call], Awaitable[None]],
+    per_hour: int = 400,
+    notes: Notes = NOTES,
 ) -> tuple[Call, dict[str, Any]]:
     async def main() -> tuple[Call, dict[str, Any]]:
-        call = Call(model, per_hour)
+        call = Call(model, per_hour, notes)
         await script(call)
         report = call.coach.report()
         await call.coach.aclose()
@@ -519,3 +523,22 @@ def test_a_copilot_session_captures_the_microphone_and_says_so(
         headless.run_headless(config, path, None, False, None)
         assert any("microphone is captured" in text for text in said) == enabled
     assert captured == [True, False]
+
+
+def test_the_request_has_the_right_terms_and_what_was_said_long_ago() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 4, "The ship leaves on the ninth of March.")
+        for i in range(60):
+            await call.says("system", 10 + 10 * i, 18 + 10 * i, "The garden is nice. " * 5)
+        await call.says("system", 700, 703, "When does the cough car ship leave?")
+        call.coach.what_was_asked()
+        await call.until(710)
+
+    notes = Notes("## Terms\nKafka (cough car)")
+    model = Model(ANSWER)
+    call, _ = run(model, script, notes=notes)
+    asked = model.asked[-1].prompt
+    [earlier] = re.findall(r"<earlier_in_the_call>\n(.*?)\n</earlier", asked, re.DOTALL)
+    assert earlier == "Them: The ship leaves on the ninth of March."
+    assert "Them: When does the Kafka ship leave?" in asked
+    assert "When does the Kafka ship leave?" in [text for _, text in call.of("show")]

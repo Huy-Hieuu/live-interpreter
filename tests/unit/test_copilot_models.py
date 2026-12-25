@@ -48,6 +48,7 @@ class Server:
         self.bodies: list[dict[str, Any]] = []
         self.headers: list[dict[str, str]] = []
         self.connections = 0
+        self.context = 4096
         self.gone = threading.Event()  # a client closed the connection during an answer
         server = self
 
@@ -65,6 +66,14 @@ class Server:
                 text = data if isinstance(data, str) else json.dumps(data)
                 line = f"data: {text}\n\n".encode()
                 self.wfile.write(f"{len(line):x}\r\n".encode() + line + b"\r\n")
+
+            def do_GET(self) -> None:  # as Ollama tells which models are loaded
+                loaded = [{"name": "x", "context_length": server.context}]
+                data = json.dumps({"models": loaded}).encode()
+                self.send_response(200 if self.path == "/api/ps" else 404)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -154,6 +163,23 @@ def test_http_kinds_stream_and_reuse_the_connection(
     assert [body["messages"][-1]["content"] for body in server.bodies] == ["one", "two"]
     sent = server.headers[0].get("x-api-key") or server.headers[0]["authorization"]
     assert sent.removeprefix("Bearer ") == SENT
+
+
+def test_notes_that_a_local_model_would_cut_are_named(
+    server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LI_T", SENT)
+
+    async def warm_up(characters: int) -> None:
+        model = create_model(config(tmp_path, tables(server.url)["openai"]))
+        await model.warm_up("x" * characters)
+        await model.aclose()
+
+    asyncio.run(warm_up(6000))
+    with pytest.raises(SetupError, match="4096 tokens"):
+        asyncio.run(warm_up(12_000))
+    server.context = 16_384
+    asyncio.run(warm_up(12_000))
 
 
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])

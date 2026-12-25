@@ -8,7 +8,7 @@ import sys
 
 from live_interpreter.config import Config
 
-from . import consent
+from . import consent, notes, prompt
 from .models import AgreementNeeded, Gateway, ModelRequest, open_gateway
 
 QUESTION = ModelRequest(
@@ -35,11 +35,14 @@ def _open(config: Config, model: str | None, agree: bool) -> Gateway:
 
 
 def run(config: Config, model: str | None, agree: bool) -> int:
-    """Raises ModelError when the model cannot be used."""
+    """Raises ModelError when the model cannot be used, NotesError when the notes cannot."""
+    chosen = notes.load(config.data_dir, config.copilot.notes)
     gateway = _open(config, model, agree)
 
     async def ask() -> str:
         try:
+            if config.copilot.notes:
+                await gateway.warm_up(prompt.system(chosen))
             await gateway.warm_up(QUESTION.system)
             await gateway.ask(QUESTION, by_user=True)  # the first one may be slower
             return await gateway.ask(QUESTION, by_user=True)

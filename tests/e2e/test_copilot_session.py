@@ -16,7 +16,9 @@ from support import copilot_config, silence, tone, write_wav
 AUDIO = tone(3.2, amplitude=0.52) + silence(3.0)
 
 
-def start(tmp_path: Path, mode: str | None, recipient: str = "local") -> tuple[list[str], str]:
+def start(
+    tmp_path: Path, mode: str | None, recipient: str = "local", cwd: Path | None = None
+) -> tuple[list[str], str]:
     """The captions that a session printed, and its status messages."""
     tmp_path.mkdir(exist_ok=True)
     config = copilot_config(tmp_path, mode or "none", recipient)
@@ -28,6 +30,7 @@ def start(tmp_path: Path, mode: str | None, recipient: str = "local") -> tuple[l
         capture_output=True,
         text=True,
         env=env,
+        cwd=cwd,
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
@@ -44,7 +47,10 @@ def captions(lines: list[str]) -> list[str]:
 
 
 def test_a_suggestion_is_shown_and_kept_with_the_session(tmp_path: Path) -> None:
-    lines, status = start(tmp_path, "ok")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    lines, status = start(tmp_path, "ok", cwd=checkout)
+    assert not list(checkout.iterdir())  # nothing of a call may end up in a repository
     assert "suggestion I can do that." in lines
     assert "stays here" in status
     directory = session_dir(tmp_path)

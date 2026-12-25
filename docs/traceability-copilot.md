@@ -40,14 +40,14 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Folder chosen | task 6.1 |
-| Unreadable file | task 6.1 |
-| Too many notes | task 6.1 |
-| Session in a source checkout | task 6.1 |
-| Misheard product name | task 6.2 |
-| Ordinary word that resembles a term | task 6.2 |
-| Number from earlier in the call | task 6.3 |
-| Question already answered | task 6.3 |
+| Folder chosen | `tests/unit/test_copilot_notes.py::test_word_files_keep_headings_tables_and_the_private_part`; `tests/unit/test_copilot_notes.py::test_a_wrong_folder_name_is_refused` |
+| Unreadable file | `tests/unit/test_copilot_notes.py::test_what_cannot_be_read_is_named_and_the_rest_is_used` |
+| Too many notes | `tests/unit/test_copilot_notes.py::test_the_commands_create_list_and_check_folders`; `tests/unit/test_copilot_notes.py::test_notes_over_the_limit_keep_whole_lines_and_the_private_part` |
+| Session in a source checkout | `tests/e2e/test_copilot_session.py::test_a_suggestion_is_shown_and_kept_with_the_session` |
+| Misheard product name | `tests/unit/test_copilot_notes.py::test_misheard_terms_are_corrected`; `tests/unit/test_copilot_coach.py::test_the_request_has_the_right_terms_and_what_was_said_long_ago` |
+| Ordinary word that resembles a term | `tests/unit/test_copilot_notes.py::test_ordinary_sentences_stay_as_they_are` |
+| Number from earlier in the call | `tests/unit/test_copilot_notes.py::test_a_date_from_forty_minutes_ago_comes_back`; `tests/unit/test_copilot_notes.py::test_three_hours_make_a_request_neither_longer_nor_slow` |
+| Question already answered | development scenario `long-call` in the scoring run; task 8.1 |
 | Loudspeakers instead of headphones | `tests/unit/test_copilot_words.py::test_loudspeaker_words_in_the_microphone_are_not_the_user`; `tests/unit/test_copilot_words.py::test_loudspeaker_words_that_arrive_first_do_not_count_as_an_answer` |
 | User repeats words of the other side | `tests/unit/test_copilot_words.py::test_repeating_the_words_of_the_other_side_afterwards_is_speech` |
 

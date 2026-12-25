@@ -22,6 +22,9 @@ from .base import ModelError, ModelRequest, OnText, SetupError
 ANTHROPIC_URL = "https://api.anthropic.com"
 OPENAI_HOST = "api.openai.com"
 SOCKET_TIMEOUT_S = 30.0  # the caller has shorter limits; this one only ends a lost thread
+# What a request needs beside the instructions and notes: the call so far, and the answer
+REQUEST_TOKENS = 1800
+CHARS_PER_TOKEN = 3.3
 REASONS = {
     401: "the key was refused",
     403: "the key may not use this model",
@@ -182,6 +185,30 @@ class OpenAIModel(_HttpModel):
     ) -> None:
         super().__init__(base_url, model, key)
         self.reasoning_effort = reasoning_effort
+
+    async def warm_up(self, system: str) -> None:
+        await super().warm_up(system)
+        room = await asyncio.to_thread(self._context) if self.local else None
+        if room and len(system) / CHARS_PER_TOKEN + REQUEST_TOKENS > room:
+            raise SetupError(
+                f"the notes are too long for {self.model}, which reads only {room} tokens here; "
+                "start Ollama with OLLAMA_CONTEXT_LENGTH=16384"
+            )
+
+    def _context(self) -> int | None:
+        """How much the loaded model reads at once, when the server is Ollama. It cuts what is
+        longer without a word, and begins with the instructions."""
+        conn = self._connection()
+        try:
+            conn.request("GET", "/api/ps")
+            found = json.loads(conn.getresponse().read())["models"]
+            return next(m["context_length"] for m in found if m["name"] == self.model)
+        except (http.client.HTTPException, OSError, ValueError, LookupError, StopIteration):
+            return None
+        except TypeError:  # another server, with an answer in its own form
+            return None
+        finally:
+            conn.close()
 
     async def _answer(self, request: ModelRequest) -> AsyncGenerator[str]:
         body: dict[str, Any] = {

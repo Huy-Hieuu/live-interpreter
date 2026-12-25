@@ -96,7 +96,7 @@ The clock skips waiting time but not the time of the model, so the latency conta
 A model written as `provider/model` runs through the `omp` command, which needs a login of its own, and the text of the invented meetings goes to that provider.
 A plain name such as `local` is a `[models.<name>]` table of the configuration.
 
-The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 16 for development and 5 held out.
+The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 17 for development and 5 held out.
 Every file states that it is invented; never derive one from a real meeting.
 A line that ends a moment lists the parts a useful reply has to cover, and all other lines expect silence.
 The held-out set runs only with `--held-out`, and each run is added to `eval/copilot-held-out-runs.jsonl`, which belongs in the commit: every look at the set makes it a weaker test.
@@ -116,6 +116,7 @@ A failed request never counts as silence: the scenario is played again, and afte
 The command fails when a system misses the limits of the `suggestion-timing` spec; the prototype is the comparison and has none.
 
 Development scenarios, 26 December 2026, 22.8 minutes with 37 labelled moments, on an M1 Pro.
+The scenario `long-call` came later and is not in this table.
 The copilot with a cloud model is the mean of three runs, because single runs differ; the other columns are one run each.
 The local model and the prototype were measured before the engine reported pauses.
 Sonnet and Haiku are Claude Sonnet 5.5, which is recommended, and Claude Haiku 5.5.
@@ -150,6 +151,8 @@ Recognising already after 96 ms of silence instead of 160 ms was not measurably 
 The first goal was a median of 1.0 s; that needs a model that starts to answer within about 0.4 s and is still right.
 Code cuts the common kinds of invented claims when neither the notes nor the call contain them, but it cannot know every kind, so the user still has to read before he speaks.
 A second request in which the model checks its own answer is no solution: on 407 judged suggestions of Haiku it recognised none of the 12 invented claims and took another 0.7 s.
+With notes, terms and the memory of the call, three runs with Sonnet over all 17 scenarios (27 minutes, 39 moments) gave 93 percent precision, 99 percent recall, 34 of 39 moments solved, 0.7 invented claims, and 1.6 / 2.2 s.
+The version before was as slow at the same hour (1.6 / 2.1 s), so the difference to the table is the load of the provider.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
 
 All 37 judgements of the prototype were read by hand and agreed with.

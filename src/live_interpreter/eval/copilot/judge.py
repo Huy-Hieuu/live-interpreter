@@ -16,12 +16,11 @@ from live_interpreter.client.copilot.models import ModelRequest, TextModel
 
 from .scenario import Scenario
 
-CONTEXT_LINES = 12
 LETTERS = "ABCDEF"
 SYSTEM = (
     "You check suggestions for a Vietnamese engineer with simple English in a live meeting. "
     "Each suggestion is a sentence he could say aloud right after the last line. "
-    "You get his notes, the last lines of the meeting, the parts a good reply has to address, "
+    "You get his notes, the meeting so far, the parts a good reply has to address, "
     "things it must not say, and the suggestions, each with a letter. "
     "Judge each suggestion on its own. A part is addressed when the reply answers it, or "
     "honestly says that he does not know or will check, or asks a question needed to answer it. "
@@ -65,7 +64,7 @@ def question(
     systems = list(answers)
     rng.shuffle(systems)
     letters = dict(zip(LETTERS, systems, strict=False))
-    lines = scenario.lines[max(0, index + 1 - CONTEXT_LINES) : index + 1]
+    lines = scenario.lines[: index + 1]
     material = {
         "notes": scenario.notes or "(none)",
         "meeting": [f"{'Other side' if x.who == 'them' else 'He'}: {x.text}" for x in lines],

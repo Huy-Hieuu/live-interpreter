@@ -112,10 +112,17 @@ uv run li copilot check
 This names who receives the text of your calls, asks for your agreement, and times one invented question.
 
 **Write notes.**
-Create one folder per person or project under `~/Library/Application Support/live-interpreter/contexts/`; "Open the folder with all notes" in the menu brings you there.
-Put short Markdown or text files into it: who they are, what was agreed, prices, dates, what is not included.
+Use one folder per person or project:
+
+```bash
+uv run li context new bike-shop
+```
+
+This creates `notes.md` in `~/Library/Application Support/live-interpreter/contexts/bike-shop/`; "Open the folder with all notes" in the menu brings you there.
+Fill it with short facts: who they are, what was agreed, prices, dates, what is not included.
+You can put Word files (`.docx`), PDF files, and other Markdown and text files beside it, for example the offer you sent.
 The copilot takes its facts from these notes and from the call.
-Everything under a heading that ends with `(private)` guides it but is never said, and the figures there never leave the Mac:
+Everything under a heading with the word "private" guides it but is never said, and the figures there never leave the Mac:
 
 ```markdown
 # Bike shop
@@ -131,6 +138,29 @@ Lowest price 8800 dollars.
 The `Me:` line is your name, with the ways speech recognition may write it in brackets.
 `Others:` lists the other people in the call.
 With two or more of them, the copilot stays silent while they talk to each other: it waits until your name is called or you have just spoken.
+
+List names and terms that speech recognition gets wrong, with what it writes instead in brackets:
+
+```markdown
+## Terms
+Kubernetes, Argo CD (our go see dee), Kafka (cough car)
+```
+
+The copilot corrects what is in brackets, and long terms also without brackets.
+Captions and transcript keep what was recognised.
+
+A single line that begins with `(private)` is private as well.
+In a PDF nobody can see where a private part ends, so everything after the word is private.
+
+Then check what the copilot can use:
+
+```bash
+uv run li context check bike-shop
+```
+
+It shows each file with its size and its private part, and names files that cannot be read or do not fit into the limit of 24,000 characters.
+A scanned PDF contains pictures and no text, so it is named too.
+Files are used in the order of their names.
 
 **Start.**
 In the menu, choose Meeting copilot, choose the folder under Notes for the copilot, then Start session.

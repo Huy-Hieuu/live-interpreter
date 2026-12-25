@@ -173,11 +173,18 @@ def request(
     task: str | None = None,
     typed: str = "",
     new: Sequence[str] = (),
+    earlier: Sequence[Line] = (),
 ) -> str:
     """`new` are the figures of `now` that his notes do not contain: a small model does not
-    see by itself that forty is not the 20 of the notes."""
-    call = "\n".join(f"{'He' if line.who == ME else 'Them'}: {_data(line.text)}" for line in lines)
-    parts = [f"<call>\n{call}\n</call>"] if call else []
+    see by itself that forty is not the 20 of the notes. `earlier` are sentences from long before
+    `lines`."""
+    parts = [
+        f"<{name}>\n"
+        + "\n".join(f"{'He' if line.who == ME else 'Them'}: {_data(line.text)}" for line in said)
+        + f"\n</{name}>"
+        for name, said in (("earlier_in_the_call", earlier), ("call", lines))
+        if said
+    ]
     if shown:
         parts.append(f"<already_shown>\n{_data(shown)}\n</already_shown>")
     if now:

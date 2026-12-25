@@ -13,7 +13,7 @@ from live_interpreter.protocol import EngineInfo, Message
 from ..status import Status
 from . import consent, notes
 from .coach import Coach, View
-from .models import ModelError, open_gateway
+from .models import ModelError, SetupError, open_gateway
 
 
 class Copilot:
@@ -26,12 +26,15 @@ class Copilot:
         self.on_request = open_gateway(config)  # for his keys, with instructions of its own
         self.view = view
         self.recipient = self.gateway.recipient
+        self.problem = ""  # stays for the whole session
         self.coach: Coach | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._warming: asyncio.Task[None] | None = None
 
     def label(self) -> str:
         """The state for the caption window: who receives the text."""
+        if self.problem:
+            return f"copilot: {self.problem}"
         where = f"text goes to {self.recipient}" if self.recipient else "stays on this Mac"
         return f"copilot: {where}"
 
@@ -39,11 +42,11 @@ class Copilot:
         """What the user should know when the session starts."""
         lines = [consent.notice(self.recipient)]
         lines.append("Your microphone is captured too, so that the copilot knows when you answer.")
-        if self.notes.dropped:
-            lines.append(
-                f"The notes are too long: the last {self.notes.dropped} characters are left out."
-            )
-        return lines
+        return lines + self.left_out()
+
+    def left_out(self) -> list[str]:
+        """The notes that suggestions cannot use."""
+        return [f"Notes: {text}" for text in self.notes.left_out()]
 
     async def start(self, log: Callable[[dict[str, Any]], None]) -> None:
         self._loop = asyncio.get_running_loop()
@@ -54,6 +57,9 @@ class Copilot:
         try:  # the one that has to be quick comes last: a local model remembers only one
             await self.on_request.warm_up(coach.request_system)
             await self.gateway.warm_up(coach.system)
+        except SetupError as exc:
+            self.problem = str(exc)
+            self.view.notice(self.label())
         except ModelError as exc:  # each request tries again
             self.view.notice(f"copilot not available: {exc}")
 
