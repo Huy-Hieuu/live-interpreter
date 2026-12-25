@@ -72,6 +72,7 @@ openspec/
 ├── config.yaml                        project context and rules for spec work
 ├── specs/                             current truth: what the product does (empty until the first change is archived)
 └── changes/
+    ├── add-meeting-copilot/           suggestions, recap and notes for meetings, planned
     ├── add-mvp-live-interpreter/      the MVP, in progress
     │   ├── proposal.md                why, what changes, which capabilities
     │   ├── design.md                  how: architecture, decisions, trade-offs
@@ -96,6 +97,9 @@ The MVP change defines nine capabilities:
 | `session-transcript` | The transcript data model, crash-safe saving, Markdown and JSON export. |
 | `session-history` | Listing, opening, renaming and deleting past sessions. |
 | `data-privacy` | Where audio and text may go, and what is never stored or logged. |
+
+The change `add-meeting-copilot` plans an optional helper that suggests what to say next in a meeting.
+None of it is implemented yet; its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it will do and how it affects privacy.
 
 Suggested reading order: `proposal.md`, then `design.md`, then the specs, then `tasks.md`.
 
