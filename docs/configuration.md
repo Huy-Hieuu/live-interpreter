@@ -127,6 +127,53 @@ Read by `li engine`; command-line options such as `--port` override it.
 | `port` | integer | `8765` | Listen port. |
 | `token_env` | string | `"LI_ENGINE_TOKEN"` | Environment variable that holds the token clients must present. |
 
+### `[copilot]`
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `false` | Whether the meeting copilot runs. |
+| `model` | string | `"local"` | The `[models.<name>]` table it uses. |
+| `requests_per_hour` | integer | `400` | After this many requests in an hour it answers only when you ask it. |
+
+`li copilot check` shows who receives the text of a call, asks for your agreement when that is not this Mac, and times one invented question.
+The agreement is kept per recipient in `copilot-agreements.json` in the data directory; delete the file to be asked again.
+
+### `[models.<name>]`
+
+Text models for the copilot.
+A mistake here never stops captions; the copilot stays off and the message names the setting.
+
+| Kind | Keys | Who receives the text |
+| --- | --- | --- |
+| `openai` | `base_url`, `model`, optional `api_key_env` and `reasoning_effort` | Nobody for an address on this Mac, else the host in `base_url`, which must use `https://`. |
+| `anthropic` | `model`, `api_key_env` | Anthropic |
+| `command` | `command`, `recipient`, optional `hosts` | What `recipient` says; use `"local"` when the text stays on this Mac. |
+
+The built-in table `local` uses the same Ollama model as the translation.
+To use a cloud model with your own key:
+
+```toml
+[copilot]
+model = "claude"
+
+[models.claude]
+kind = "anthropic"
+model = "claude-haiku-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+```
+
+A command is a program that reads and writes lines of JSON, in the dialect of `omp --mode rpc`.
+Its `{system_file}` argument is replaced by the path of a private file with the instructions and notes, which other programs cannot see in the list of processes.
+`hosts` lists what it may contact, for `scripts/check_privacy.py`:
+
+```toml
+[models.omp]
+kind = "command"
+command = ["omp", "--mode", "rpc", "--model", "anthropic/claude-haiku-5-5", "--thinking", "off", "--system-prompt", "{system_file}", "--no-tools", "--no-session", "--no-skills", "--no-rules", "--no-context-files", "--no-extensions"]
+recipient = "Anthropic"
+hosts = ["api.anthropic.com"]
+```
+
 ### `[debug]`
 
 | Key | Type | Default | Meaning |

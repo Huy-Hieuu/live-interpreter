@@ -52,6 +52,9 @@ class TimedModel:
         self.requests = 0
         self.failed = 0
 
+    async def warm_up(self, system: str) -> None:
+        await self.model.warm_up(system)
+
     async def ask(self, request: ModelRequest, on_text: OnText | None = None) -> str:
         loop = asyncio.get_running_loop()
         assert isinstance(loop, WarpLoop)

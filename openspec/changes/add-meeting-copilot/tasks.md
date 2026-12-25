@@ -1,6 +1,8 @@
 # Tasks: meeting copilot
 
-Each group is one pull request, in this order, green in CI before the next starts.
+Each group is one pull request.
+After group 1 the order is 3, 4, 5, 2, 6, 7, 8.
+Groups 3 to 5 give a version that can be tried in a real call with the microphone and final segments that exist today; group 2 then makes it faster and shows a silent microphone.
 Real models and real audio never run in CI; the results of those runs are stated in the pull request as totals.
 Scenarios, notes and expected answers are invented.
 
@@ -20,15 +22,15 @@ Scenarios, notes and expected answers are invented.
 
 ## 3. Models and privacy
 
-- [ ] 3.1 Add the model interface with the `openai`, `anthropic` and `command` kinds, the configuration, cancellation, and keys from the environment. Spec: `text-model-access`. Accept: tests against local stub servers and a stub command cover streaming, cancellation, errors, time limits, a dead process, a missing key and a command without a recipient; no key appears in any message or log.
-- [ ] 3.2 Add the opt-in with the named recipient for the menu and the command line, the hourly limit and the counters in `metrics.json`. Spec: `text-model-access`, `data-privacy`. Accept: tests show that nothing is sent before agreement, that another recipient asks again, that a loopback model needs none, and that the limit stops automatic requests only.
-- [ ] 3.3 Update README, `openspec/config.yaml` (its privacy sentence), `docs/configuration.md` and `scripts/check_privacy.py`. Spec: `data-privacy`. Accept: tests of the script cover the agreed host, an unexpected host and the child process of a command; on the Mac, a session with a local model shows loopback destinations only.
+- [x] 3.1 Add the model interface with the `openai`, `anthropic` and `command` kinds, the configuration, cancellation, and keys from the environment. Spec: `text-model-access`. Accept: tests against local stub servers and a stub command cover streaming, cancellation, errors, time limits, a dead process, a missing key and a command without a recipient; no key appears in any message or log.
+- [x] 3.2 Add the opt-in with the named recipient, `li copilot check`, the hourly limit and the counters. Spec: `text-model-access`, `data-privacy`. Accept: tests show that nothing is sent before agreement, that another recipient asks again, that a loopback model needs none, and that the limit stops automatic requests only.
+- [x] 3.3 Update README, `openspec/config.yaml` (its privacy sentence), `docs/configuration.md` and `scripts/check_privacy.py`. Spec: `data-privacy`. Accept: tests of the script cover the agreed host, an unexpected host and a provider without agreement.
 
 ## 4. The right moment and the right words
 
 - [ ] 4.1 Implement turns from both sides, including echo recognition. Spec: `suggestion-timing`, `meeting-context`. Accept: unit tests cover every turn and echo scenario of the specs, and the fallback without activity events.
 - [ ] 4.2 Implement the gate, the request, the reading of the answer, and the checks. Spec: `suggestion-timing`, `suggestion-content`. Accept: unit tests cover every kind of rejection, equal numbers written differently, private figures and safe lines.
-- [ ] 4.3 Implement early requests, the hold and the display rules, and connect them as a session sink that cannot disturb captions. Spec: `suggestion-timing`, `suggestion-display`. Accept: tests with a fake clock and a scripted model cover each transition of the state machine; an end-to-end test with a failing and with a stalled model shows unchanged captions and transcript.
+- [ ] 4.3 Implement early requests, the hold and the display rules, and connect them as a session sink that cannot disturb captions, with the counters in `metrics.json`. Spec: `suggestion-timing`, `suggestion-display`, `data-privacy`. Accept: a session with the copilot off contacts no model; the privacy check passes for a session with a model on this Mac and fails for an undeclared destination of a command; tests with a fake clock and a scripted model cover each transition of the state machine; an end-to-end test with a failing and with a stalled model shows unchanged captions and transcript.
 - [ ] 4.4 Measure latency first, then tune on the development scenarios. Accept: the pull request states precision, recall, latency p50 and p95, words and requests for one cloud and one local model beside the baseline, and which levers of design D3 were used.
 
 ## 5. Suggestion window and hotkeys

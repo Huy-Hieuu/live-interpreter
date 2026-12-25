@@ -56,12 +56,16 @@ The full design, with alternatives, trade-offs, data model, latency budget, fail
 
 ## Privacy
 
-- Session audio and text are sent only to the engine you configured.
-  No third-party cloud service is used.
+- Session audio is sent only to the engine you configured, never to a third party.
+- Session text is sent only to that engine and to the model servers you configured.
+  With the default configuration everything stays on your Mac.
+- The meeting copilot is the one part that can use a cloud provider, and it is off by default.
+  Before its first use it names the provider, says that the text of the call and the chosen notes are sent there, and waits for your agreement.
+  With a local model the text stays on your Mac.
 - Audio is never written to disk.
 - This repository must never contain recordings, transcripts of real sessions or names from them.
   Tests use synthetic data and public data sets only.
-- `scripts/check_privacy.py` checks the first two points on a running system: the network destinations of a session and any audio file it created.
+- `scripts/check_privacy.py` checks these points on a running system: the network destinations of a session and any audio file it created.
 
 ## How the specs are organised
 
@@ -72,7 +76,7 @@ openspec/
 ├── config.yaml                        project context and rules for spec work
 ├── specs/                             current truth: what the product does (empty until the first change is archived)
 └── changes/
-    ├── add-meeting-copilot/           suggestions, recap and notes for meetings, planned
+    ├── add-meeting-copilot/           suggestions, recap and notes for meetings, in progress
     ├── add-mvp-live-interpreter/      the MVP, in progress
     │   ├── proposal.md                why, what changes, which capabilities
     │   ├── design.md                  how: architecture, decisions, trade-offs
@@ -99,7 +103,7 @@ The MVP change defines nine capabilities:
 | `data-privacy` | Where audio and text may go, and what is never stored or logged. |
 
 The change `add-meeting-copilot` plans an optional helper that suggests what to say next in a meeting.
-None of it is implemented yet; its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it will do and how it affects privacy.
+Parts of it are implemented; its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it will do and how it affects privacy.
 
 Suggested reading order: `proposal.md`, then `design.md`, then the specs, then `tasks.md`.
 

@@ -9,7 +9,8 @@ context: |
   A session (one run from start to stop) is the unit for transcripts and history; meetings are one use case.
   Stack: Python 3.12 for client and engine (uv, ruff, pyright, pytest) and one small Swift helper for macOS audio capture.
   The engine must run unchanged on Apple Silicon and on an NVIDIA GPU server; the backend is chosen by configuration.
-  Privacy: session audio and text stay on machines the user controls; audio is never written to disk; no third-party APIs.
+  Privacy: session audio and text stay on machines the user controls; audio is never written to disk.
+  The only exception is the optional copilot: off by default, it may send call text (never audio) to one provider the user agreed to.
   Public repository: never put recordings, transcripts of real sessions, names of people or organisations,
   or credentials into any artifact, test or fixture. Use synthetic or public data only.
   Prefer the simplest design that still scales; list heavier options as "later, if needed" instead of building them.

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from live_interpreter.cli import main
+from live_interpreter.client.copilot.models.factory import model_hosts
 from live_interpreter.config import ConfigError, default_data_dir, load_config
 
 DOCS = Path(__file__).resolve().parents[2] / "docs" / "configuration.md"
@@ -103,7 +104,12 @@ def test_unknown_command_line_setting() -> None:
 def test_docs_example_loads(tmp_path: Path) -> None:
     example, *cloud_examples = re.findall(r"```toml\n(.*?)```", DOCS.read_text(), re.S)
     for cloud in cloud_examples:
-        profiles = load_config(write(tmp_path, cloud)).profiles
+        config = load_config(write(tmp_path, cloud))
+        if "[models." in cloud:
+            name = next(name for name in config.models if name != "local")
+            assert model_hosts(config, name) == {"api.anthropic.com"}
+            continue
+        profiles = config.profiles
         profile = next(p for name, p in profiles.items() if name.startswith("cloud-"))
         assert profile.mt and profile.mt.options["api_key_env"] in {
             "OPENAI_API_KEY",

@@ -244,6 +244,8 @@ class ScriptedModel:
         self.seconds = seconds
         self.prompts: list[str] = []
 
+    async def warm_up(self, system: str) -> None: ...
+
     async def ask(self, request: ModelRequest, on_text: OnText | None = None) -> str:
         self.prompts.append(request.prompt)
         await asyncio.sleep(self.seconds)

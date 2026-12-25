@@ -84,6 +84,18 @@ def cmd_start(args: argparse.Namespace) -> int:
     return run_window_session(config, args.config, args.file, args.fast, args.title)
 
 
+def cmd_copilot_check(args: argparse.Namespace) -> int:
+    """Ask the configured model one invented question, to know before a call that it works."""
+    from live_interpreter.client.copilot import check
+    from live_interpreter.client.copilot.models import ModelError
+
+    try:
+        return check.run(load_config(args.config), args.model, agree=args.agree)
+    except ModelError as exc:
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
+        return 1
+
+
 def cmd_app(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     try:
@@ -443,6 +455,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     app = commands.add_parser("app", help="run in the menu bar, with the caption window")
     app.set_defaults(func=cmd_app)
+
+    copilot = commands.add_parser("copilot", help="suggestions for what to say in a meeting")
+    copilot_commands = copilot.add_subparsers(
+        dest="copilot_command", metavar="COMMAND", required=True
+    )
+    copilot_check = copilot_commands.add_parser(
+        "check", help="show who receives the text of a call, and time one invented question"
+    )
+    copilot_check.add_argument("--model", help="name of a [models.<name>] table")
+    copilot_check.add_argument(
+        "--agree", action="store_true", help="agree to the recipient without being asked"
+    )
+    copilot_check.set_defaults(func=cmd_copilot_check)
 
     sessions = commands.add_parser("sessions", help="list saved sessions, newest first")
     sessions.set_defaults(func=cmd_sessions)

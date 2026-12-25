@@ -233,6 +233,8 @@ class LLMStub:
                     piece = {"choices": [{"delta": {"content": f"{word} "}}]}
                     self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
                 if stub.mode != "cut":
+                    end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+                    self.wfile.write(f"data: {json.dumps(end)}\n\n".encode())
                     self.wfile.write(b"data: [DONE]\n\n")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
