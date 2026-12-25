@@ -102,8 +102,8 @@ The MVP change defines nine capabilities:
 | `session-history` | Listing, opening, renaming and deleting past sessions. |
 | `data-privacy` | Where audio and text may go, and what is never stored or logged. |
 
-The change `add-meeting-copilot` plans an optional helper that suggests what to say next in a meeting.
-It can be tried in the terminal with `li start --no-ui --copilot`; the window for it comes next.
+The change `add-meeting-copilot` adds an optional helper that suggests what to say next in a meeting.
+It can be tried: see [the user guide](docs/user-guide.md#5-the-meeting-copilot); better microphone monitoring, call memory and the recap come next.
 Its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it will do and how it affects privacy.
 
 Suggested reading order: `proposal.md`, then `design.md`, then the specs, then `tasks.md`.

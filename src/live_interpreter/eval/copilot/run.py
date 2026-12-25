@@ -51,6 +51,7 @@ class SystemUnderTest:
     instructions: Callable[[Scenario], str]  # the model is started with them before the call
     keep_history: bool
     has_limits: bool = True
+    declined: Callable[[str], bool] = lambda answer: False  # instead of words or silence
 
 
 def _coach(model: TimedModel) -> MakeSystem:
@@ -66,6 +67,7 @@ SYSTEMS = {
         _coach,
         lambda scenario: prompt.system(notes.parse(scenario.notes)),
         keep_history=False,
+        declined=lambda answer: prompt.read(answer, complete=True).kind is None,
     ),
     "prototype": SystemUnderTest(
         lambda model: lambda scenario, screen: prototype.Prototype(scenario, screen, model),
@@ -80,6 +82,7 @@ SYSTEMS = {
 class Usage:
     requests: int = 0
     failed: int = 0
+    declined: int = 0
     cost_usd: float = 0.0
 
 
@@ -106,6 +109,7 @@ def _play_once(
         finally:
             usage.requests += timed.requests
             usage.failed += timed.failed
+            usage.declined += sum(map(system.declined, timed.answers))
             usage.cost_usd += getattr(raw, "cost_usd", 0.0)  # only a command reports it
             await raw.aclose()
         return score.judge_timing(scenario, shown)

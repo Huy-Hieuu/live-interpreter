@@ -61,7 +61,7 @@ class ConsolePrinter:
 
     # Copilot ---------------------------------------------------------------------------------
 
-    def show(self, say: str, vi: str, why: str) -> None:
+    def show(self, kind: str, say: str, vi: str, why: str) -> None:
         self._line(f"suggestion {say}")
         self.gist(vi, why)
 
@@ -91,6 +91,8 @@ def run_headless(
     copilot = open_copilot(config, printer, printer.on_status)
     if copilot:
         config = replace(config, mic=True)
+        for line in copilot.summary():
+            printer.on_status(line)
     try:
         sources = session_sources(config, file, fast, printer.on_status)
     except AudioError as exc:

@@ -5,6 +5,7 @@ No Qt here."""
 from __future__ import annotations
 
 import asyncio
+import subprocess
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -16,6 +17,10 @@ from live_interpreter.protocol import EngineInfo, Message
 
 from ..audio import AudioError, AudioSource
 from ..audio.tap import helper_path, running_apps
+from ..copilot import consent, notes
+from ..copilot.coach import View
+from ..copilot.models import AgreementNeeded, ModelError, open_gateway
+from ..copilot.runner import Copilot, open_copilot
 from ..session import (
     Session,
     SessionError,
@@ -131,6 +136,12 @@ class AppController:
         self.opener = opener
         self.source = config.source
         self.mic = config.mic
+        self.copilot_on = config.copilot.enabled
+        self.notes = config.copilot.notes
+        self.copilot: Copilot | None = None  # of the running session
+        self.view: View | None = None  # where suggestions go; without it there are none
+        self.confirm: Callable[[str], bool] = lambda text: False
+        self.on_copilot: Callable[[Copilot | None], None] = lambda copilot: None
         self.show_original = model.show_original
         self.last_transcript: Path | None = None
         self.error: str | None = None
@@ -153,8 +164,13 @@ class AppController:
     def start(self) -> None:
         if self.running:
             return
-        config = replace(self.config, source=self.source, mic=self.mic)
+        chosen = replace(self.config.copilot, enabled=self.copilot_on, notes=self.notes)
+        config = replace(self.config, source=self.source, mic=self.mic, copilot=chosen)
         notice = self.model.on_status
+        self.model.clear()
+        copilot = open_copilot(config, self.view, notice) if self.view else None
+        if copilot:
+            config = replace(config, mic=True)
 
         def status(text: str) -> None:  # capture warnings come from the session thread
             self.post(lambda: notice(text))
@@ -167,11 +183,13 @@ class AppController:
             return
         recover_sessions(config, notice)
         self.error = None
-        self.model.clear()
-        session = Session(config, self.config_path, sources, [PostingSink(self.model, self.post)])
+        sinks = [PostingSink(self.model, self.post)]
+        session = Session(config, self.config_path, sources, sinks, copilot=copilot)
         self.model.on_shown = session.metrics.shown
         self.thread = SessionThread(session, lambda md, err: self.post(lambda: self._done(md, err)))
         self.thread.start()
+        self.copilot = copilot
+        self.on_copilot(copilot)
         self.on_change()
 
     def stop(self) -> None:
@@ -180,6 +198,8 @@ class AppController:
 
     def _done(self, markdown: Path | None, error: str | None) -> None:
         self.thread = None  # it returns right after handing over the result
+        self.copilot = None
+        self.on_copilot(None)
         self.error = error
         if markdown:
             self.last_transcript = markdown
@@ -197,6 +217,36 @@ class AppController:
         """Used by the next session."""
         self.mic = on
         self.on_change()
+
+    def set_copilot(self, on: bool) -> None:
+        """Used by the next session. A recipient outside this Mac needs the user's agreement."""
+        if on:
+            try:
+                open_gateway(self.config)
+            except AgreementNeeded as needed:
+                if not self.confirm(consent.notice(needed.recipient)):
+                    return self.on_change()
+                consent.agree(self.config.data_dir, needed.recipient)
+            except ModelError as exc:
+                self.error = str(exc)
+                return self.on_change()
+        self.error = None
+        self.copilot_on = on
+        self.on_change()
+
+    def note_folders(self) -> list[str]:
+        return notes.names(self.config.data_dir)
+
+    def set_notes(self, name: str) -> None:
+        """The notes folder for the next session; empty for none."""
+        self.notes = name
+        self.on_change()
+
+    def open_notes(self) -> None:
+        """The folder that holds the notes folders, in the Finder."""
+        folder = self.config.data_dir / notes.CONTEXTS
+        folder.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["open", str(folder)], check=False)
 
     def set_show_original(self, on: bool) -> None:
         self.show_original = on

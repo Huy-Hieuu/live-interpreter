@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from live_interpreter.client.copilot import check, notes, prompt
-from live_interpreter.client.copilot.gate import same, worth_asking
+from live_interpreter.client.copilot.figures import plain_numbers
+from live_interpreter.client.copilot.gate import People, same, worth_asking
 from live_interpreter.client.copilot.notes import Notes, NotesError
 from live_interpreter.client.copilot.turns import Turns, quiet_needed
 from live_interpreter.protocol import Final, Partial
@@ -168,6 +169,7 @@ def test_answers_from_the_notes_and_the_call_pass(say: str) -> None:
         ("Sorry, my landlord raised the rent in spring.", "private notes"),
         ("I can start on [date].", "marks or placeholders"),
         ("Great question! I can start soon.", "a remark instead of words to say"),
+        ("The menu is not in my notes.", "a remark instead of words to say"),
         ("You could say that you need more time.", "a remark instead of words to say"),
         ("Yes. I can. I will.", "too long"),
         ("I can do it " + "and test it " * 10, "too long"),
@@ -177,8 +179,47 @@ def test_unsafe_answers_are_rejected(say: str, reason: str) -> None:
     assert check.problem(say, NOTES, "Tell me about you.") == reason
 
 
+CALL = "What is the lowest you can do? Can you send it tomorrow?"
+KNOWN = "Rate: 45 dollars. One internal tool in Go. The photos come next week. Pull request 212."
+
+
+@pytest.mark.parametrize(
+    ("say", "left"),
+    [
+        (
+            "I know a little Go, one internal tool. I'm learning it.",
+            "I know a little Go, one internal tool.",
+        ),
+        ("My rate is 45 dollars, and I can't go lower.", "My rate is 45 dollars."),
+        ("It's 212. I'll send you the link after lunch.", "It's 212."),
+        ("The photos come next week. I'll tell you the day.", None),
+        ("I checked the export this morning.", ""),
+        ("My rate is 45 dollars. That is my lowest price.", "My rate is 45 dollars."),
+        ("Yes, I can send it tomorrow.", None),
+        ("It is 45 dollars. I can talk about a better rate.", "It is 45 dollars."),
+        ("I can't give a discount or do it for free.", None),
+        ("I'll check it and come back to you.", None),
+    ],
+)
+def test_claims_that_nobody_has_said_are_cut(say: str, left: str | None) -> None:
+    assert check.sourced(say, None, KNOWN, CALL)[0] == (say if left is None else left)
+
+
+def test_the_meaning_loses_the_same_sentence_or_is_left_out() -> None:
+    say = "It's 212. I'll send you the link after lunch."
+    assert check.sourced(say, "Số 212. Tôi gửi link sau bữa trưa.", KNOWN, CALL)[1] == "Số 212."
+    assert check.sourced(say, "Số 212, link tôi gửi sau bữa trưa.", KNOWN, CALL)[1] is None
+    cut = "My rate is 45 dollars, and I can't go lower."
+    assert check.sourced(cut, "Giá 45 đô, không giảm được nữa.", KNOWN, CALL)[1] is None
+
+
+def test_the_notes_may_be_mentioned() -> None:
+    assert check.problem("My notes say 20 hours. Can we check that?", Notes("20 hours"), "") is None
+
+
 def test_safe_lines_pass_their_own_check() -> None:
     for say, _ in check.SAFE.values():
+        assert check.sourced(say, None, "", "")[0] == say
         assert check.problem(say, Notes(), "") is None
 
 
@@ -199,3 +240,32 @@ def test_a_line_is_read_only_when_it_is_complete() -> None:
 def test_an_explanation_instead_of_words_is_not_shown() -> None:
     answer = prompt.read("The question is about price.\nHe should stay silent.", complete=True)
     assert answer.say is None and answer.kind is None
+
+
+@pytest.mark.parametrize(
+    ("said", "he_takes_part", "expected"),
+    [
+        ("Which ones would you hide?", False, False),
+        ("Minh, how is it going on your side?", False, True),
+        ("Okay Min, can you show it?", False, True),  # misheard, but near enough
+        ("Mean, can you show it?", False, True),  # a way of mishearing that the notes list
+        ("On which screen? On mine it fits.", False, False),
+        ("Great. Which number is it?", True, True),
+        ("Jonas, can you add him?", True, False),
+    ],
+)
+def test_in_a_group_only_a_question_to_him_counts(
+    said: str, he_takes_part: bool, expected: bool
+) -> None:
+    group = People.of("# Team\nMe: Minh (Mean), developer. Others: Marta (lead), Jonas and Aiko.")
+    assert group.may_mean_him(said, he_takes_part) is expected
+
+
+@pytest.mark.parametrize("notes", ["", "Me: Minh. Colleague: Bea.", "Me: Minh. Others: Tom."])
+def test_without_several_others_every_question_is_for_him(notes: str) -> None:
+    assert People.of(notes).may_mean_him("Which ones would you hide?", False)
+
+
+def test_vietnamese_numbers_name_the_same_figures() -> None:
+    assert plain_numbers("Thêm 1.800 đô, giảm 1,5 giờ.") == "Thêm 1800 đô, giảm 1.5 giờ."
+    assert plain_numbers("Bản 2.10 ngày 3.5, mất 6 tuần.") == "Bản 2.10 ngày 3.5, mất 6 tuần."

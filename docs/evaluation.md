@@ -114,28 +114,36 @@ It sees the answers in random order and without the names of the systems.
 A failed request never counts as silence: the scenario is played again, and after three attempts there is no report.
 The command fails when a system misses the limits of the `suggestion-timing` spec; the prototype is the comparison and has none.
 
-Development scenarios, one run each, 26 December 2026, 22.8 minutes with 37 labelled moments, on an M1 Pro.
+Development scenarios, 26 December 2026, 22.8 minutes with 37 labelled moments, on an M1 Pro.
+The copilot with the cloud model is the mean of three runs, because single runs differ; the other columns are one run each.
+The local model was measured before the last changes to the instructions.
 Claude Opus 5.6 is the judge in all of them, and the model of the prototype.
 The copilot uses Claude Haiku 5.5 as the cloud model and Gemma 4 E2B through Ollama as the local one.
 
 | Number | Prototype | Copilot, cloud | Copilot, local | Limit |
 | --- | --- | --- | --- | --- |
-| Suggestions | 208 | 43 | 26 | - |
-| Precision | 12 percent | 84 percent | 85 percent | at least 80 |
-| Recall | 68 percent | 97 percent | 60 percent | at least 85 |
-| Moments solved | 18 of 37 | 28 of 37 | 14 of 37 | - |
-| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.9 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
-| Suggestions less than 6 s after the one before | 120 | 2 | 2 | - |
+| Suggestions | 208 | 40 | 26 | - |
+| Precision | 12 percent | 89 percent (83 to 93) | 85 percent | at least 80 |
+| Recall | 68 percent | 97 percent (95 to 100) | 60 percent | at least 85 |
+| Moments solved | 18 of 37 | 30 of 37 | 14 of 37 | - |
+| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.8 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
+| Suggestions less than 6 s after the one before | 120 | 2.7 | 2 | - |
 | Appeared while the user was speaking | 41 | 0 | 0 | 0 |
-| Suggestions in scenarios without any moment | 20 | 3 | 2 | 0 |
+| Suggestions in scenarios without any moment | 20 | 0 | 2 | 0 |
 | With unknown figures | 2 | 0 | 0 | 0 |
-| With an invented claim, by the judge | not counted | 2 | 3 | 0 |
-| Words, median / longest | 18 / 28 | 17 / 28 | 10 / 19 | 30 |
-| Model requests | 273 | 154 | 149 | - |
+| With an invented claim, by the judge | not counted | 0.7 | 3 | 0 |
+| Words, median / longest | 18 / 28 | 16 / 29 | 10 / 19 | 30 |
+| Model requests | 273 | 134 | 149 | - |
 
-The copilot misses two limits: the median latency, and silence in the discussion between other people.
-Between runs of the same version, precision moved by about 4 points and the number of solved moments by 2.
+The held-out scenarios ran once with this version: 5 meetings, 7 minutes, 13 moments.
+All 13 moments had a suggestion, 1 of 14 suggestions was unwanted, and the 4 silent stretches stayed silent.
+10 of 13 answers were solved, 1 had an invented claim, and the latency was 1.7 / 2.3 s.
+
+The copilot misses the limit for the median latency in both sets, and for the 95th percentile and invented claims in the held-out set.
 About 0.8 s of the latency is the wait for the final text after the last word; the planned activity event shortens it.
+Invented claims are extras next to a right answer, such as a promise with a time or an experience.
+Code cuts the common kinds when neither the notes nor the call contain them, but it cannot know every kind, so the user still has to read before he speaks.
+A second request in which the model checks its own answer is no solution: on 407 judged suggestions it recognised none of the 12 invented claims and took another 0.7 s.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
 
 All 37 judgements of the prototype were read by hand and agreed with.

@@ -35,6 +35,14 @@ def _text(value: float) -> str:
     return f"{value:g}" if value < 1e6 else f"{value:.0f}"
 
 
+def plain_numbers(vietnamese: str) -> str:
+    """Vietnamese writes 1.800 for 1,800 and 1,5 for 1.5; the numbers as English writes them."""
+    text = re.sub(
+        r"(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d.]*\d)", lambda m: m[0].replace(".", ""), vietnamese
+    )
+    return re.sub(r"(?<![\d.,])(\d+),(\d{1,2})(?!\d)", r"\1.\2", text)
+
+
 def figures(text: str) -> set[str]:
     """Numbers (by value), clock times, weekdays and months. The words "one" and "zero" alone
     are left out, because they are rarely counts ("this one", "never zero"), and so are counts

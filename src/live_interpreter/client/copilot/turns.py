@@ -67,6 +67,7 @@ class Line:
     text: str
     start_ms: int
     end_ms: int
+    seg: int = 0
 
 
 class Turns:
@@ -79,7 +80,7 @@ class Turns:
 
     def heard(self, msg: Partial | Final) -> None:
         """Speech of the other side."""
-        line = Line(THEM, msg.text, msg.start_ms, msg.end_ms)
+        line = Line(THEM, msg.text, msg.start_ms, msg.end_ms, msg.seg)
         if isinstance(msg, Partial):
             self.open, self._partial = msg.text, line
         else:
@@ -90,6 +91,12 @@ class Turns:
     def text(self) -> str:
         """What the other side said in this turn, up to the last recognised word."""
         return " ".join([*self.fresh, self.open]).strip()
+
+    def latest(self) -> str:
+        """What the other side said last, also when it has been dealt with."""
+        if text := self.text():
+            return text
+        return next((line.text for line in self.recent()[::-1] if line.who == THEM), "")
 
     def next_turn(self) -> None:
         self.fresh.clear()

@@ -35,8 +35,8 @@ Scenarios, notes and expected answers are invented.
 
 ## 5. Suggestion window and hotkeys
 
-- [ ] 5.1 Implement the suggestion panel attached to the captions, with reserved space for the gist, the recipient and the microphone state. Spec: `suggestion-display`. Accept: offscreen tests measure that English text and captions do not move, that 30 words fit at every font size on 1280 by 800, and the contrast on black and white backgrounds.
-- [ ] 5.2 Implement the hotkeys, "help me now" with alternatives, "what did they just ask" and dismiss, with entries in the menu. Spec: `suggestion-display`. Accept: tests cover a taken hotkey, repeated requests and the 0.5 second limit with stored text.
+- [x] 5.1 Implement the suggestion panel attached to the captions, with reserved space for the gist, the recipient and the microphone state. Spec: `suggestion-display`. Accept: offscreen tests measure that English text and captions do not move, that 30 words fit at every font size on 1280 by 800, and the contrast on black and white backgrounds.
+- [x] 5.2 Implement the hotkeys, "help me now" with alternatives, "what did they just ask" and dismiss, with entries in the menu. Spec: `suggestion-display`. Accept: tests cover a taken hotkey, repeated requests and the 0.5 second limit with stored text.
 - [ ] 5.3 Implement "say this in English" with an input panel that does not activate the application. Spec: `suggestion-display`, `suggestion-content`. Accept: on an idle Mac, a check with a full-screen application in front shows that keys reach the input panel only while it is open and the application stays in front.
 - [ ] 5.4 Look at the result. Accept: screenshots with invented text in the pull request show a light and a dark background, the longest text, a small screen and a full-screen application, each checked for alignment, clipping and overlap.
 

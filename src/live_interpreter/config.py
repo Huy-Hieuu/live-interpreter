@@ -139,6 +139,12 @@ def defaults() -> dict[str, Any]:
         "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
         "debug": {"log_text": False},
+        "hotkeys": {
+            "help": "ctrl+option+h",
+            "asked": "ctrl+option+w",
+            "say": "ctrl+option+e",
+            "dismiss": "ctrl+option+x",
+        },
         "copilot": {"enabled": False, "model": "local", "notes": "", "requests_per_hour": 400},
         "models": {
             "local": {
@@ -247,6 +253,7 @@ class Config:
     data_dir: Path
     log_text: bool  # debug only: session text in the engine log
     copilot: CopilotConfig
+    hotkeys: dict[str, str]  # of the copilot: action and keys such as ctrl+option+h
     models: dict[str, dict[str, Any]]  # checked when used, so a mistake never stops captions
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
 
@@ -260,6 +267,7 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "engine": {"host": str, "port": int, "token_env": str},
     "debug": {"log_text": bool},
     "copilot": {"enabled": bool, "model": str, "notes": str, "requests_per_hour": int},
+    "hotkeys": {"help": str, "asked": str, "say": str, "dismiss": str},
     "models": None,
     "profiles": None,
 }
@@ -412,6 +420,7 @@ def build(raw: dict[str, Any], path: str) -> Config:
         data_dir=Path(raw["client"]["data_dir"]).expanduser(),
         log_text=raw["debug"]["log_text"],
         copilot=CopilotConfig(**raw["copilot"]),
+        hotkeys=raw["hotkeys"],
         models=raw["models"],
         raw=raw,
     )

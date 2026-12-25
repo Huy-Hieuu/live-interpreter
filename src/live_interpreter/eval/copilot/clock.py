@@ -51,6 +51,7 @@ class TimedModel:
         self.recipient = model.recipient
         self.requests = 0
         self.failed = 0
+        self.answers: list[str] = []
 
     async def warm_up(self, system: str) -> None:
         await self.model.warm_up(system)
@@ -61,7 +62,9 @@ class TimedModel:
         self.requests += 1
         loop.busy += 1
         try:
-            return await self.model.ask(request, on_text)
+            answer = await self.model.ask(request, on_text)
+            self.answers.append(answer)
+            return answer
         except ModelError:
             self.failed += 1
             raise

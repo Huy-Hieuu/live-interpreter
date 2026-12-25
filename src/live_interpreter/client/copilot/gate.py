@@ -7,6 +7,8 @@ a request of its own; whether help is really needed is decided by the model.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from .figures import figures
 from .turns import substance, words
@@ -56,3 +58,42 @@ def same(prepared: str, complete: str) -> bool:
     if before != after[: len(before)]:
         return False
     return _CLOSING.fullmatch(" ".join(after[len(before) :])) is not None
+
+
+# In the notes: "Me: Hieu (Hugh, Hew), developer" with ways his name is misheard, and
+# "Others: Marta (lead), Jonas" for people who also talk with each other.
+_ME = re.compile(r"^\W*me:\s*([^,.;(\n]+)(?:\(([^)\n]*)\))?", re.IGNORECASE | re.MULTILINE)
+_OTHERS = re.compile(r"\bothers:\s*([^.\n]+)", re.IGNORECASE)
+_NAME = re.compile(r"[^\W\d_][\w'-]+")
+
+
+@dataclass(frozen=True)
+class People:
+    """Who takes part, as far as the notes say it."""
+
+    me: frozenset[str] = frozenset()
+    others: frozenset[str] = frozenset()
+
+    @classmethod
+    def of(cls, notes: str) -> People:
+        me, others = _ME.search(notes), _OTHERS.search(notes)
+        if not me or not others:
+            return cls()
+        mine = _NAME.findall(f"{me[1]} {me[2] or ''}".lower())
+        listed = re.split(r",|\band\b", re.sub(r"\([^)]*\)", "", others[1]))
+        theirs = [name[0].lower() for part in listed if (name := _NAME.search(part))]
+        return cls(frozenset(mine), frozenset(theirs))
+
+    def may_mean_him(self, text: str, he_takes_part: bool) -> bool:
+        """With several others, a turn is for him only when his name is called, or when he has
+        just taken part and nobody else is called. Otherwise it is for him."""
+        if len(self.others) < 2:
+            return True
+        said = words(text)
+        if any(_sounds_like(word, name) for word in said for name in self.me):
+            return True
+        return he_takes_part and not self.others.intersection(said)
+
+
+def _sounds_like(word: str, name: str) -> bool:
+    return word == name or SequenceMatcher(None, word, name).ratio() > 0.75

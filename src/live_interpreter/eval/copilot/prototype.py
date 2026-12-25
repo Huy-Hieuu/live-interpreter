@@ -93,7 +93,9 @@ class Prototype:
                 self.errors += 1
                 continue
             if data.get("say") or data.get("warn"):
-                self.screen.show(data.get("say", ""), data.get("vi", ""), data.get("warn", ""))
+                self.screen.show(
+                    "question", data.get("say", ""), data.get("vi", ""), data.get("warn", "")
+                )
 
     async def aclose(self) -> None:
         self._coach.cancel()

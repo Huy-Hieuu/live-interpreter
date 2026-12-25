@@ -18,7 +18,7 @@ from live_interpreter.client.copilot.models import Gateway, ModelError, ModelReq
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.config import Config, load_config
-from live_interpreter.protocol import Final, Partial
+from live_interpreter.protocol import Final, Partial, Translation
 
 ANSWER = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
 SAY = "I can start in June."
@@ -73,7 +73,7 @@ class Call:
     def _note(self, what: str, text: str = "") -> None:
         self.screen.append((round(self.loop.time(), 2), what, text))
 
-    def show(self, say: str, vi: str, why: str) -> None:
+    def show(self, kind: str, say: str, vi: str, why: str) -> None:
         self._note("show", say)
         if vi:
             self._note("gist", vi)
@@ -289,6 +289,118 @@ def test_the_hourly_limit_is_said_once_and_ends_after_an_hour() -> None:
     call, _ = run(Model(ANSWER), script, per_hour=1)
     assert [at for at, _ in call.of("show")] == [3.6, 3703.6]
     assert len([text for _, text in call.of("notice") if "limit" in text]) == 1
+
+
+def test_help_answers_a_statement_and_again_gives_other_ways() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 4, "We had a lot of rain here.")
+        await call.until(10)
+        assert not call.model.asked  # nothing to answer
+        for at in (10, 13, 16, 19):
+            await call.until(at)
+            call.coach.help()
+        await call.until(22)
+
+    says = ["Oh, I hope it gets better.", "I hope it stops.", "Is it still raining?", "No, sorry."]
+    call, _ = run(Model(*(f"question\nEN: {say}" for say in says)), script)
+    assert [say for _, say in call.of("show")] == says
+    assert len(call.of("hide")) == 4  # each one leaves once, the last with the session
+    asked = [request.prompt for request in call.model.asked]
+    assert all("a lot of rain" in prompt for prompt in asked)
+    tasks = [prompt.rsplit("Task: ", 1)[1] for prompt in asked]
+    assert tasks == ["help", "shorter", "ask back", "decline"]
+    assert call.of("notice")[-1][1] == ""
+
+
+def test_help_is_shown_while_he_speaks_and_stays_until_he_has_said_it() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.partial("mic", 2.2, 3, "Well, let me")
+        call.coach.help()  # at 3.3, he is stuck in the middle of his words
+        await call.says("mic", 2.2, 3.2, "Well, let me think.")
+        await call.until(9)
+        assert not call.of("hide")
+        await call.says("mic", 9, 11, "I can start in June.")
+        await call.until(16)
+
+    call, _ = run(Model(ANSWER), script)
+    assert [at for at, _ in call.of("show")] == [4.1]
+    assert [at for at, _ in call.of("hide")] == [13.3]
+
+
+def test_help_without_an_answer_says_so() -> None:
+    async def script(call: Call) -> None:
+        call.coach.help()
+        assert "nobody" in call.of("notice")[-1][1]
+        await call.says("system", 0, 2, "It rained.")
+        call.coach.help()
+        await call.until(8)
+
+    call, _ = run(Model("silent"), script)
+    assert "gave no words" in call.of("notice")[-1][1]
+
+
+def test_a_model_that_declines_is_counted_and_its_text_never_shown() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(8)
+        call.coach.help()
+        await call.until(12)
+
+    call, report = run(Model("I'm sorry, I can't help with that."), script)
+    assert not call.of("show")
+    assert report["counts"]["no_answer"] == 2
+    assert "gave no words" in call.of("notice")[-1][1]
+
+
+def test_an_unfinished_answer_is_asked_for_once_more() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.until(8)
+
+    call, _ = run(Model("question", ANSWER), script)
+    assert [say for _, say in call.of("show")] == [SAY]
+    call, report = run(Model("question"), script)
+    assert not call.of("show")
+    assert len(call.model.asked) == 2 and report["counts"]["incomplete"] == 1
+
+
+def test_what_was_asked_is_there_at_once_with_its_translation() -> None:
+    async def script(call: Call) -> None:
+        call.coach.what_was_asked()
+        assert "no question" in call.of("notice")[-1][1]
+        await call.says("system", 0, 2, "How many people will use it?")
+        call.coach.on_event("system", Translation(seg=1, text="Bao nhiêu người sẽ dùng?"))
+        await call.says("system", 4, 7, "We have a big garden behind the shop.")
+        await call.until(20)
+        call.coach.dismiss()
+        call.coach.what_was_asked()
+        await call.says("system", 21, 23, "And where is it?")
+        call.coach.what_was_asked()
+        call.coach.on_event("system", Translation(seg=3, text="Và nó ở đâu?"))
+        await call.until(23.9)
+
+    call, _ = run(Model("silent"), script)
+    assert (20, "How many people will use it?") in call.of("show")
+    assert (20, "Bao nhiêu người sẽ dùng?") in call.of("gist")
+    assert call.of("show")[-1] == (23.8, "And where is it?")
+    assert call.of("gist")[-1] == (23.8, "Và nó ở đâu?")  # when it arrives after the words
+
+
+def test_his_own_words_are_put_into_english_with_his_figures() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "Can you make it cheaper?")
+        await call.until(4)
+        call.coach.say_in_english("không giảm được, nhưng mình bớt 15 phần trăm nếu trả trước")
+        await call.says("system", 4, 5, "What do you think?")  # does not stop his request
+        await call.until(20)
+
+    say = "I can't lower the price. But I can give you 15 percent off if you pay in advance."
+    answer = f"question\nEN: {say}\nVI: Mình không giảm được giá, nhưng bớt 15%."
+    call, _ = run(Model("silent", answer, ANSWER), script)
+    # The answer to the question after it waits until he has had time to read his own words
+    assert call.of("show") == [(4.8, say), (14.8, SAY)]
+    assert "15 phần trăm" in call.model.asked[1].prompt
 
 
 def test_a_copilot_session_captures_the_microphone_and_says_so(
