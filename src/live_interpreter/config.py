@@ -139,6 +139,15 @@ def defaults() -> dict[str, Any]:
         "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
         "debug": {"log_text": False},
+        "copilot": {"enabled": False, "model": "local", "requests_per_hour": 400},
+        "models": {
+            "local": {
+                "kind": "openai",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "gemma4:e2b",
+                "reasoning_effort": "none",
+            },
+        },
         "profiles": {
             "fake": {"asr": {"adapter": "fake"}, "mt": {"adapter": "fake"}},
             "mac": {
@@ -218,6 +227,13 @@ class EngineConfig:
 
 
 @dataclass(frozen=True)
+class CopilotConfig:
+    enabled: bool
+    model: str  # names a table of `models`
+    requests_per_hour: int
+
+
+@dataclass(frozen=True)
 class Config:
     endpoints: list[Endpoint]  # in order of preference
     profiles: dict[str, Profile]
@@ -229,6 +245,8 @@ class Config:
     engine: EngineConfig
     data_dir: Path
     log_text: bool  # debug only: session text in the engine log
+    copilot: CopilotConfig
+    models: dict[str, dict[str, Any]]  # checked when used, so a mistake never stops captions
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
 
 
@@ -240,6 +258,8 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "captions": {"lines": int, "show_original": bool, "show_mic": bool},
     "engine": {"host": str, "port": int, "token_env": str},
     "debug": {"log_text": bool},
+    "copilot": {"enabled": bool, "model": str, "requests_per_hour": int},
+    "models": None,
     "profiles": None,
 }
 ENDPOINT_KEYS: dict[str, type] = {
@@ -375,6 +395,9 @@ def build(raw: dict[str, Any], path: str) -> Config:
     if not 0 <= port <= 65535:
         raise ConfigError(f"{path}: engine.port must be between 0 and 65535, got {port}")
 
+    if raw["copilot"]["requests_per_hour"] < 0:
+        raise ConfigError(f"{path}: copilot.requests_per_hour must not be negative")
+
     engine = raw["engine"]
     return Config(
         endpoints=[endpoints_by_name[name] for name in order],
@@ -387,6 +410,8 @@ def build(raw: dict[str, Any], path: str) -> Config:
         engine=EngineConfig(engine["host"], port, engine.get("token_env") or None),
         data_dir=Path(raw["client"]["data_dir"]).expanduser(),
         log_text=raw["debug"]["log_text"],
+        copilot=CopilotConfig(**raw["copilot"]),
+        models=raw["models"],
         raw=raw,
     )
 

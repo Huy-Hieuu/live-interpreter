@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from live_interpreter.client.copilot.models import ModelError
-from live_interpreter.client.copilot.models.command import SYSTEM, CommandModel
+from live_interpreter.client.copilot.models.command import SYSTEM_FILE, CommandModel
 
 from . import judge, prototype, score
 from .clock import TimedModel, run_warped
@@ -25,9 +25,9 @@ ATTEMPTS = 3
 def command(model: str) -> list[str]:
     """A language model through the `omp` command, without tools, files or saved sessions."""
     return (
-        ["omp", "--mode", "rpc", "--model", model, "--thinking", "off", "--system-prompt", SYSTEM]
-        + ["--no-tools", "--no-session", "--no-skills", "--no-rules"]
-        + ["--no-context-files", "--no-extensions"]
+        ["omp", "--mode", "rpc", "--model", model, "--thinking", "off"]
+        + ["--system-prompt", SYSTEM_FILE, "--no-tools", "--no-session", "--no-skills"]
+        + ["--no-rules", "--no-context-files", "--no-extensions"]
     )
 
 

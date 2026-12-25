@@ -6,7 +6,8 @@
 `session` runs `li start --file ... --no-ui` with the configuration, records the network
 destinations of the client and its child processes (the managed engine) with lsof while it
 runs, then searches for audio files created meanwhile. Allowed destinations are loopback
-addresses and the hosts of the configured URL endpoints. Run it once with the default
+addresses, the hosts of the configured URL endpoints and, when the copilot is on and the user
+agreed to its recipient, the hosts of its model. Run it once with the default
 configuration, once with the GPU endpoint, and once with the internet connection off.
 
 `find-audio` only searches, for the machine that runs the engine: pass the start time that
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import os
+import socket
 import stat
 import subprocess
 import sys
@@ -74,6 +76,28 @@ def endpoint_hosts(config: Path | None) -> set[str]:
     return hosts
 
 
+def copilot_hosts(config: Path | None) -> set[str]:
+    """The addresses of the copilot's model now: lsof shows addresses, not names. Empty when
+    the copilot is off or the user has not agreed to the recipient."""
+    from live_interpreter.client.copilot import consent
+    from live_interpreter.client.copilot.models.factory import create_model, model_hosts
+    from live_interpreter.config import load_config
+
+    settings = load_config(config)
+    if not settings.copilot.enabled:
+        return set()
+    recipient = create_model(settings).recipient
+    if recipient is None or not consent.agreed(settings.data_dir, recipient):
+        return set()
+    addresses: set[str] = set()
+    for host in model_hosts(settings):
+        try:
+            addresses |= {str(info[4][0]) for info in socket.getaddrinfo(host, 443)}
+        except OSError:
+            continue  # without the network there is no connection to allow
+    return addresses
+
+
 def find_audio(since: float, roots: list[Path]) -> list[Path]:
     """Files changed after `since` that are audio by name or by their first bytes."""
     found = []
@@ -113,6 +137,7 @@ def cmd_session(args: argparse.Namespace) -> int:
     command += ["--config", str(args.config)] if args.config else []
     command += ["start", "--file", str(args.file), "--no-ui"]
     seen: set[str] = set()
+    hosts = endpoint_hosts(args.config) | copilot_hosts(args.config)
     with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as client:
         while client.poll() is None:
             seen |= destinations([client.pid, *descendants(client.pid)])
@@ -124,7 +149,7 @@ def cmd_session(args: argparse.Namespace) -> int:
         problems += 1
     else:
         print("pass  the session completed")
-    hosts = endpoint_hosts(args.config)
+    hosts |= copilot_hosts(args.config)  # the addresses of a provider can change meanwhile
     for destination in sorted(seen):
         ok = allowed(destination, hosts)
         print(f"{'pass' if ok else 'FAIL'}  destination {destination}")

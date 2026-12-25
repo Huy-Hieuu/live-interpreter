@@ -12,12 +12,16 @@ import contextlib
 import itertools
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from .base import ModelError, ModelRequest, OnText
 
-SYSTEM = "{system}"  # argument that is replaced by the instructions when the command starts
+# One of these arguments is replaced when the command starts: by the instructions, or by the
+# path of a private file that holds them. Other programs can read arguments, but not the file.
+SYSTEM = "{system}"
+SYSTEM_FILE = "{system_file}"
 MAX_LINE = 64 << 20  # a frame repeats the text so far, so lines grow with the answer
 
 
@@ -25,8 +29,8 @@ class CommandModel:
     def __init__(
         self, command: Sequence[str], recipient: str | None, keep_history: bool = False
     ) -> None:
-        if SYSTEM not in command:
-            raise ValueError(f"the command needs an argument {SYSTEM}")
+        if SYSTEM not in command and SYSTEM_FILE not in command:
+            raise ValueError(f"the command needs an argument {SYSTEM_FILE} or {SYSTEM}")
         self.command = list(command)
         self.recipient = recipient
         self.keep_history = keep_history
@@ -73,9 +77,13 @@ class CommandModel:
             return
         await self.aclose()
         self._cwd = TemporaryDirectory(prefix="li-copilot-")  # no project files to pick up
+        file = Path(self._cwd.name) / "instructions.txt"
+        if SYSTEM_FILE in self.command:
+            file.write_text(system, encoding="utf-8")
+        values = {SYSTEM: system, SYSTEM_FILE: str(file)}
         try:
             self._proc = await asyncio.create_subprocess_exec(
-                *(system if part == SYSTEM else part for part in self.command),
+                *(values.get(part, part) for part in self.command),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,

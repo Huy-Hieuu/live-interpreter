@@ -21,11 +21,11 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Session with the default configuration | task 3.3 |
-| Session with a GPU server | task 3.3 |
-| Copilot with a local model | task 3.3 |
-| Copilot with a cloud model | task 3.3 |
-| Unexpected destination | task 3.3 |
+| Session with the default configuration | `tests/e2e/test_privacy_script.py::test_a_local_session_talks_only_to_loopback_and_writes_no_audio` |
+| Session with a GPU server | acceptance: Measurements |
+| Copilot with a local model | task 4.3 |
+| Copilot with a cloud model | `tests/unit/test_copilot_models.py::test_the_privacy_check_allows_the_agreed_provider_only`; task 4.3 |
+| Unexpected destination | `tests/unit/test_copilot_models.py::test_the_privacy_check_allows_the_agreed_provider_only` |
 | New scenario is added | `tests/unit/test_copilot_eval.py::test_a_broken_scenario_is_rejected` |
 
 ## interpretation-stream
@@ -121,12 +121,12 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Default configuration | task 3.2 |
-| First use of a cloud model | task 3.2 |
-| Another provider is configured | task 3.2 |
-| Local model | task 3.1 |
-| Same call with two kinds of model | task 3.1 |
-| Command without declaration | task 3.1 |
-| Key missing | task 3.1 |
+| Default configuration | task 4.3 |
+| First use of a cloud model | `tests/unit/test_copilot_models.py::test_check_sends_nothing_before_agreement`; `tests/unit/test_copilot_models.py::test_agreement_is_needed_once_per_recipient_and_never_for_this_mac` |
+| Another provider is configured | `tests/unit/test_copilot_models.py::test_agreement_is_needed_once_per_recipient_and_never_for_this_mac` |
+| Local model | `tests/unit/test_copilot_models.py::test_check_reports_the_answer_and_its_times` |
+| Same call with two kinds of model | `tests/unit/test_copilot_models.py::test_http_kinds_stream_and_reuse_the_connection`; task 4.4 |
+| Command without declaration | `tests/unit/test_copilot_models.py::test_a_wrong_model_table_names_the_setting_and_leaves_the_rest_usable` |
+| Key missing | `tests/unit/test_copilot_models.py::test_a_wrong_model_table_names_the_setting_and_leaves_the_rest_usable` |
 | Provider fails during the call | task 4.3 |
-| Limit reached | task 3.2 |
+| Limit reached | `tests/unit/test_copilot_models.py::test_the_limit_stops_automatic_requests_only`; task 4.3 |

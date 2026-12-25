@@ -239,6 +239,8 @@ class TextModel(Protocol):
 - The command keeps one process alive and speaks a small part of the `omp --mode rpc` dialect: `prompt`, `abort` and `clear_context`, answered by text deltas and `prompt_result`.
   It is started without tools, saved sessions, project files or extensions, in an empty directory.
   Any program that implements these messages can be used.
+  It gets the notes through a private file, because arguments can be read in the list of processes.
+- Both HTTP kinds keep their connection open between requests and need `https://` for any server that is not on this Mac.
 - No vendor library is added: both HTTP interfaces need one streaming POST each.
   The translator of the engine keeps its own client, because `client` and `engine` do not import each other.
 - **Configuration**:
@@ -261,7 +263,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 
 [models.command]
 kind = "command"
-command = ["omp", "--mode", "rpc", "--model", "<provider/model>"]
+command = ["omp", "--mode", "rpc", "--model", "<provider/model>", "--system-prompt", "{system_file}"]
 recipient = "Anthropic"
 hosts = ["api.anthropic.com"]
 ```
