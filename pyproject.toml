@@ -13,10 +13,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Caption window and menu (Qt), microphone capture, audio file decoding.
+# Caption window and menu (Qt), audio file decoding.
 client = [
     "pyside6>=6.8",
-    "sounddevice>=0.5",
     "soundfile>=0.12",
     "soxr>=0.5",
 ]

@@ -22,6 +22,7 @@ from live_interpreter.protocol import (
     TranslationDelta,
 )
 
+from ..audio.mic import MicState
 from ..status import Status
 
 MIC = "mic"
@@ -100,6 +101,7 @@ class CaptionsModel:
         self.status = Status("stopped")
         self.message: str | None = None  # the latest notice, such as a capture warning
         self.copilot = ""  # its state, while it runs
+        self.microphone: MicState | None = None  # while it is captured
         self._captions: deque[_Caption] = deque()
         self._by_seg: dict[int, _Caption] = {}
         self._partials: dict[str, Partial] = {}
@@ -122,7 +124,7 @@ class CaptionsModel:
         self._captions.clear()
         self._by_seg.clear()
         self._partials.clear()
-        self.message = None
+        self.message = self.microphone = None
         self.on_change()
 
     # Session sink --------------------------------------------------------------------------
@@ -138,10 +140,15 @@ class CaptionsModel:
         self.copilot = text
         self.on_change()
 
+    def set_microphone(self, state: MicState) -> None:
+        self.microphone = state
+        self.on_change()
+
     def on_state(self, status: Status) -> None:
         self.status = status
         if status.state in ("stopped", "error"):
             self._partials.clear()
+            self.microphone = None
         self.on_change()
 
     def on_event(self, source: str, msg: Message) -> None:

@@ -13,6 +13,7 @@ from live_interpreter.config import Config, redact
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
 from .audio import AudioError
+from .audio.mic import HEARD, MicState
 from .copilot.runner import open_copilot
 from .session import Session, SessionError, recover_sessions, session_sources
 from .status import Status
@@ -77,6 +78,11 @@ class ConsolePrinter:
             self.on_status(text)
         self._noticed = text
 
+    def microphone(self, state: MicState) -> None:
+        """Warnings, and the good news once; not every change of the level."""
+        if state.warning or state == HEARD:
+            self.on_status(state.text)
+
     def saved(self, markdown: Path | None) -> None:
         if markdown is None:
             self.on_status("no speech was recognised; nothing was saved")
@@ -99,7 +105,9 @@ def run_headless(
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 2
     recover_sessions(config, printer.on_status)
-    session = Session(config, config_path, sources, [printer], title, fast, copilot)
+    session = Session(
+        config, config_path, sources, [printer], title, fast, copilot, printer.microphone
+    )
 
     async def main() -> None:
         loop = asyncio.get_running_loop()

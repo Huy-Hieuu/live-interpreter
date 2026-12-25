@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QSizeGrip,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -48,6 +49,7 @@ from PySide6.QtWidgets import (
 from live_interpreter.config import Config
 
 from ..audio import AudioError
+from ..audio.mic import MicState
 from ..copilot.runner import open_copilot
 from ..headless import ConsolePrinter
 from ..session import Session, recover_sessions, session_sources
@@ -306,7 +308,12 @@ class CaptionsWindow(QWidget):
         self.captions = CaptionText()
         self.status = QLabel()
         self.status.setStyleSheet("color: #9a9a9a; font-size: 11px")
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.warning = QLabel()  # in a small window, the status is cut off and this is not
+        self.warning.setStyleSheet("color: #ffb84d; font-size: 11px; font-weight: 600")
         bottom = QHBoxLayout()
+        bottom.setSpacing(8)
+        bottom.addWidget(self.warning)
         bottom.addWidget(self.status, 1)
         bottom.addWidget(QSizeGrip(self), 0, Qt.AlignmentFlag.AlignBottom)
         layout = QVBoxLayout(self)
@@ -334,7 +341,16 @@ class CaptionsWindow(QWidget):
 
     def refresh(self) -> None:
         self.captions.show_lines(self.model.view(), self.settings.font_size)
-        parts = (self.model.status.describe(), self.model.copilot, self.model.message)
+        microphone = self.model.microphone
+        warned = microphone is not None and microphone.warning
+        self.warning.setText(microphone.text if microphone and warned else "")
+        self.warning.setVisible(warned)
+        parts = (
+            self.model.status.describe(),
+            self.model.copilot,
+            microphone.text if microphone and not warned else None,
+            self.model.message,
+        )
         self.status.setText(" · ".join(part for part in parts if part))
 
     def paintEvent(self, event: QPaintEvent) -> None:
@@ -496,7 +512,12 @@ def run_window_session(
     recover_sessions(config, printer.on_status)
     run_as_accessory()
     sinks = [printer, PostingSink(model, poster.post)]
-    session = Session(config, config_path, sources, sinks, title, fast, copilot)
+
+    def microphone(state: MicState) -> None:
+        printer.microphone(state)
+        poster.post(lambda: model.set_microphone(state))
+
+    session = Session(config, config_path, sources, sinks, title, fast, copilot, microphone)
     model.on_shown = session.metrics.shown
 
     def on_window(window: CaptionsWindow) -> None:

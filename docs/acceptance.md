@@ -53,6 +53,9 @@ Use invented notes and a public video with questions, or a test call with someon
 - [ ] Each hotkey works while the meeting application is in front, and it stays in front.
 - [ ] "Say this in English": typing with a Vietnamese input method reaches the field; after Enter or Esc the next key goes to the meeting application.
 - [ ] The status line names who receives the text during the whole session.
+- [ ] After your first sentence, the status line reads "microphone hears you".
+- [ ] Muting the input in System Settings shows an amber warning within 5 seconds, and the captions go on.
+- [ ] A headset connected during the call becomes the microphone within 3 seconds.
 - [ ] Your own answer removes the suggestion.
 
 ## Menu bar app

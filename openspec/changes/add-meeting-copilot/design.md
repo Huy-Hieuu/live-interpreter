@@ -283,6 +283,9 @@ hosts = ["api.anthropic.com"]
 - The prototype recorded no speech of the user, showed no error, and its cause is not known.
   The answer here does not depend on finding it: health is judged from what arrives and what is recognised, whatever the reason.
   The first sentence the user says turns the state to "heard", which proves the complete path.
+- The level is shown only until the user has been heard: a bar that moves during the whole call pulls the eyes away from the captions.
+- Positions count from the first audio that arrives and not from the start of the helper, because a device may start late; otherwise the two sides are shifted against each other.
+- The playback tap was created with "auto start": it waited for the first playback, and until then macOS held back every microphone opened after it. Without it both start at once, so the first words of the user are not lost. Measured on the Mac with both helpers in both orders.
 - **Alternatives**: keep the Python input and poll the device list (the audio library must be shut down and started again to see new devices); macOS voice processing with echo cancellation (it changes the volume of other audio, which is risky in a meeting; later, if needed).
 
 ### D11. Loudspeaker echo is recognised, never dropped
