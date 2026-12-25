@@ -12,6 +12,8 @@ from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
+from live_interpreter.client.audio.mic import HEARD, SILENT  # noqa: E402
+from live_interpreter.client.status import Status  # noqa: E402
 from live_interpreter.client.ui import copilot_window  # noqa: E402
 from live_interpreter.client.ui.captions_model import (  # noqa: E402
     CaptionSettings,
@@ -165,10 +167,25 @@ class FakeCopilot:
         self.actions: list[Any] = []
 
     def label(self) -> str:
-        return "copilot: text goes to Anthropic, microphone on"
+        return "copilot: text goes to Anthropic"
 
     def call(self, action: Any) -> None:
         self.actions.append(action)
+
+
+def test_a_microphone_problem_stands_first_and_leaves_when_it_is_solved(
+    captions: CaptionsWindow,
+) -> None:
+    captions.resize(420, 120)
+    captions.model.set_microphone(HEARD)
+    assert "hears you" in captions.status.text() and not captions.warning.isVisible()
+    captions.model.set_microphone(SILENT)
+    QApplication.processEvents()
+    assert captions.warning.isVisible() and captions.warning.text() == SILENT.text
+    assert captions.warning.width() >= captions.warning.sizeHint().width()
+    assert captions.warning.geometry().right() < captions.status.geometry().left()
+    captions.model.on_state(Status("stopped"))
+    assert not captions.warning.isVisible()
 
 
 def test_the_receiver_of_the_text_is_visible_during_the_session(captions: CaptionsWindow) -> None:

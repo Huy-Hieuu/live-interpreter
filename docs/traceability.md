@@ -15,7 +15,7 @@ Tests marked `real_model` or `real_capture` need the models or the Mac's audio a
 | Only the chosen application is captured | `tests/unit/test_capture.py::test_application_source_taps_the_bundle`; acceptance: Capture |
 | Chosen application is not running | `tests/unit/test_capture.py::test_application_not_running_or_ambiguous`; `tests/e2e/test_app_controller.py::test_a_source_that_cannot_start_is_reported` |
 | Microphone switched on | `tests/unit/test_capture.py::test_system_and_microphone_share_the_session_timeline`; acceptance: Meeting applications |
-| Microphone off by default | `tests/unit/test_capture.py::test_audio_library_is_not_loaded_when_the_microphone_is_off`; `tests/unit/test_doctor.py::test_microphone_is_checked_only_when_on` |
+| Microphone off by default | `tests/unit/test_capture.py::test_the_microphone_is_a_source_only_when_it_is_on`; `tests/unit/test_doctor.py::test_microphone_is_checked_only_when_on` |
 | Device uses another sample rate | `tests/e2e/test_audiotap.py::test_helper_captures_what_plays`; acceptance: Capture |
 | Two sources on one timeline | `tests/unit/test_capture.py::test_system_and_microphone_share_the_session_timeline` |
 | System audio permission denied | `tests/unit/test_capture.py::test_permission_error_names_the_setting`; `tests/e2e/test_app_controller.py::test_a_source_that_cannot_start_is_reported` |

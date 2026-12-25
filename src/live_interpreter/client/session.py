@@ -8,20 +8,22 @@ import contextlib
 import itertools
 import json
 import sys
+import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
 from live_interpreter.config import Config, redact
-from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Translation
+from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
 from .audio import AudioError, AudioSource
 from .audio.file import FileSource
-from .audio.mic import MicSource
-from .audio.source import SessionClock
+from .audio.mic import MicHealth, MicSource, MicState
+from .audio.source import Frame, SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
 from .copilot.runner import Copilot
+from .copilot.turns import Turns
 from .endpoints import EndpointError, EnginePool
 from .link import Connected, EngineLink, LinkError
 from .metrics import SessionMetrics
@@ -39,6 +41,7 @@ from .transcript.model import (
 )
 
 SUGGESTIONS = "copilot.jsonl"  # what the copilot showed, beside the transcript
+MIC_CHECK_S = 0.5
 LOG_TEXT_WARNING = "warning: debug.log_text is on; session text is written to the engine log"
 
 
@@ -116,6 +119,7 @@ class SessionController:
         self.pool: EnginePool | None = None
         # called after each frame is handed to its link, with the source and frame end
         self.on_audio: Callable[[str, int], None] = lambda source, end_ms: None
+        self.on_frame: Callable[[Frame], None] = lambda frame: None  # before that
 
     def stop(self) -> None:
         """End the session in order: sources stop, links deliver what is pending to the
@@ -157,6 +161,7 @@ class SessionController:
     async def _pump(self, source: AudioSource, link: EngineLink) -> None:
         try:
             async for frame in source.frames():
+                self.on_frame(frame)
                 await link.put(frame)
                 self.on_audio(source.name, frame.end_ms)
         finally:
@@ -189,7 +194,7 @@ def live_sources(config: Config, status: Callable[[str], None]) -> list[AudioSou
     timeline = SessionClock()
     sources: list[AudioSource] = [TapSource(helper, timeline, status, app)]
     if config.mic:
-        sources.append(MicSource(timeline))
+        sources.append(MicSource(helper, timeline, status))
     return sources
 
 
@@ -211,6 +216,58 @@ def recover_sessions(config: Config, status: Callable[[str], None]) -> None:
         status(f"recovered unfinished session {session_id}")
 
 
+class MicMonitor:
+    """Follows the microphone of a session and reports each change of its state."""
+
+    def __init__(
+        self,
+        report: Callable[[MicState], None],
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.report = report
+        self.clock = clock
+        self.state: MicState | None = None
+        self._health: MicHealth | None = None  # once the capture runs
+        self._turns = Turns()  # it knows the other side's voice in the microphone
+
+    def on_frame(self, frame: Frame) -> None:
+        if self._health and frame.source == MicSource.name:
+            self._health.frame(frame.pcm, self.clock())
+
+    async def run(self) -> None:
+        while True:
+            self.check()
+            await asyncio.sleep(MIC_CHECK_S)
+
+    def check(self) -> None:
+        if self._health and (state := self._health.state(self.clock())) != self.state:
+            self.state = state
+            self.report(state)
+
+    # Session events --------------------------------------------------------------------------
+
+    def on_engine(self, from_ms: int, endpoint: str, info: EngineInfo) -> None:
+        pass
+
+    def on_event(self, source: str, msg: Message) -> None:
+        if self._health is None or not isinstance(msg, Partial | Final):
+            return
+        if source != MicSource.name:
+            self._turns.heard(msg)
+            if isinstance(msg, Final):
+                self._turns.next_turn()
+                self._health.others_spoke(msg.end_ms - msg.start_ms)
+        elif self._turns.spoken(msg) and isinstance(msg, Final):
+            self._health.user_spoke()
+
+    def on_status(self, text: str) -> None:
+        pass
+
+    def on_state(self, status: Status) -> None:
+        if status.state == "live" and self._health is None:
+            self._health = MicHealth(self.clock())
+
+
 class Session:
     """One session from start to stop: the controller and the transcript it writes."""
 
@@ -223,6 +280,7 @@ class Session:
         title: str | None = None,
         fast: bool = False,
         copilot: Copilot | None = None,
+        on_microphone: Callable[[MicState], None] = lambda state: None,
     ) -> None:
         started_at = datetime.now().astimezone()
         info = SessionInfo(
@@ -236,19 +294,28 @@ class Session:
         self.metrics = SessionMetrics()
         self.copilot = copilot
         all_sinks = [*sinks, recorder, self.metrics, *([copilot] if copilot else [])]
+        self.microphone: MicMonitor | None = None
+        if any(source.name == MicSource.name for source in sources):
+            self.microphone = MicMonitor(on_microphone)
+            all_sinks.append(self.microphone)
         self.controller = SessionController(config, config_path, sources, all_sinks, fast=fast)
         self.controller.on_audio = self.metrics.audio
+        if self.microphone:
+            self.controller.on_frame = self.microphone.on_frame
 
     async def run(self) -> None:
         """Run until the sources end or `stop` is called; raises SessionError."""
-        if self.copilot is None:
-            return await self.controller.run()
-        await self.copilot.start(self._suggested)
+        checks = asyncio.create_task(self.microphone.run()) if self.microphone else None
         try:
+            if self.copilot:
+                await self.copilot.start(self._suggested)
             await self.controller.run()
         finally:
-            await self.copilot.aclose()
-            self.metrics.copilot = self.copilot.report()
+            if checks:
+                checks.cancel()
+            if self.copilot:
+                await self.copilot.aclose()
+                self.metrics.copilot = self.copilot.report()
 
     def _suggested(self, entry: dict[str, Any]) -> None:
         # Losing this file must not cost him the suggestion. The directory exists, because a

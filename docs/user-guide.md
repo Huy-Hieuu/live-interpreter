@@ -82,6 +82,12 @@ uv run li start --source "app:zoom.us" --mic
 
 The first session with the microphone asks for Microphone permission; allow it.
 
+Say a few words at the start and look at the status line of the caption window: it has to change to "microphone hears you".
+Until then it shows the level of the input.
+A warning in amber appears within 5 seconds when the microphone gives no signal, only silence, or a very weak signal, also in the middle of a call.
+The captions of the other side go on in any case.
+When you connect a headset during the call, the session continues with its microphone.
+
 Wear headphones.
 With speakers, the microphone also picks up the other people, and their words end up in the transcript twice.
 
@@ -135,6 +141,7 @@ uv run li start --copilot bike-shop
 ```
 
 The microphone is always on with the copilot, so that it knows when you answer.
+Say a few words first: the status line has to change to "microphone hears you".
 Wear headphones.
 The status line shows during the whole session who receives the text.
 

@@ -36,6 +36,7 @@ If you run `li` from another terminal later, macOS asks again for that terminal.
 6. Quit and reopen the terminal application after changing a setting, then start `li` again.
 
 When the system audio permission is missing, `li start` stops with a message that names the setting and does not report a live session.
+When only the microphone permission is missing, the captions work, and the message and the status line say that the microphone gives no signal.
 
 ## Silence warning
 

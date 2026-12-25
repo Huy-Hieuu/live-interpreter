@@ -1,15 +1,16 @@
-// audiotap: captures system audio, or one application's audio, with a Core Audio process tap
-// and writes it to standard output as 16 kHz mono 16-bit little-endian PCM.
+// audiotap: captures system audio or one application's audio with a Core Audio process tap, or the
+// microphone, and writes it to standard output as 16 kHz mono 16-bit little-endian PCM.
 //
 // Usage:
 //   audiotap                  all system audio
 //   audiotap --app <bundle>   only the processes of one application, including its helpers
+//   audiotap --mic            the default input device
 //   audiotap --list-apps      running applications: "<bundle identifier>\t<name>" per line
 //   audiotap --check          permissions: "system-audio <state>" and "microphone <state>"
 //
 // Status lines on standard error: "started <format>", "waiting <bundle>", "device-changed",
 // "processes-changed", "error permission: <text>", "error: <text>".
-// Exit codes: 0 terminated, 1 error, 2 permission denied, 3 output device changed,
+// Exit codes: 0 terminated, 1 error, 2 permission denied, 3 the device changed,
 // 4 the application's audio processes changed. The client restarts the helper after 3 and 4.
 
 import AVFoundation
@@ -111,71 +112,35 @@ func microphonePermission() -> String {
     }
 }
 
-// MARK: Tap
+// MARK: Capture
 
-final class Tap {
-    let bundle: String?
-    var tapID = AudioObjectID(kAudioObjectUnknown)
-    var aggregateID = AudioObjectID(kAudioObjectUnknown)
+/// Reads one device and writes what it hears to standard output.
+class Capture {
+    var device = AudioObjectID(kAudioObjectUnknown)
     var procID: AudioDeviceIOProcID?
-    var tapped: [AudioObjectID] = []
     let queue = DispatchQueue(label: "audiotap.io", qos: .userInteractive)
 
-    init(bundle: String?) { self.bundle = bundle }
+    func start() {}
 
-    func start() {
-        let description: CATapDescription
-        if let bundle {
-            tapped = processes(of: bundle)
-            if tapped.isEmpty {
-                status("waiting \(bundle)")  // starts when the application first plays audio
-                return
-            }
-            description = CATapDescription(stereoMixdownOfProcesses: tapped)
-        } else {
-            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+    func read(_ from: AudioObjectID, _ inputFormat: AVAudioFormat) {
+        device = from
+        guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
+            fail("error: unsupported audio format")
         }
-        description.uuid = UUID()
-        description.name = "live-interpreter"
-        description.isPrivate = true
-        description.muteBehavior = .unmuted  // the user keeps hearing the audio
-        var err = AudioHardwareCreateProcessTap(description, &tapID)
-        guard err == noErr else { fail("error: cannot create the audio tap (\(err))") }
-
-        guard
-            let output = value(systemObject, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)),
-            let outputUID = string(output, kAudioDevicePropertyDeviceUID)
-        else { fail("error: no output device") }
-        let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "live-interpreter tap",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
-            kAudioAggregateDeviceTapListKey: [
-                [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]
-            ],
-        ]
-        err = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID)
-        guard err == noErr else { fail("error: cannot create the capture device (\(err))") }
-
-        guard var format = value(tapID, kAudioTapPropertyFormat, AudioStreamBasicDescription()),
-            let inputFormat = AVAudioFormat(streamDescription: &format),
-            let converter = AVAudioConverter(from: inputFormat, to: outputFormat)
-        else { fail("error: unsupported tap format") }
-        converter.downmix = true
-
-        err = AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { _, input, _, _, _ in
+        if inputFormat.channelCount > 2 {
+            converter.channelMap = [0]  // an audio interface: the first input
+        } else {
+            converter.downmix = true
+        }
+        var err = AudioDeviceCreateIOProcIDWithBlock(&procID, device, queue) { _, input, _, _, _ in
             guard
                 let buffer = AVAudioPCMBuffer(
                     pcmFormat: inputFormat, bufferListNoCopy: input, deallocator: nil)
             else { return }
-            Tap.write(Tap.convert(buffer, converter))
+            Capture.write(Capture.convert(buffer, converter))
         }
         guard err == noErr else { fail("error: cannot read the capture device (\(err))") }
-        err = AudioDeviceStart(aggregateID, procID)
+        err = AudioDeviceStart(device, procID)
         guard err == noErr else { fail("error: cannot start capture (\(err))") }
         status("started \(Int(inputFormat.sampleRate)) Hz, \(inputFormat.channelCount) channels")
     }
@@ -213,10 +178,93 @@ final class Tap {
     }
 
     func stop() {
-        if let procID {
-            AudioDeviceStop(aggregateID, procID)
-            AudioDeviceDestroyIOProcID(aggregateID, procID)
+        guard let procID else { return }
+        AudioDeviceStop(device, procID)
+        AudioDeviceDestroyIOProcID(device, procID)
+    }
+}
+
+final class Microphone: Capture {
+    override func start() {
+        guard
+            let input = value(systemObject, kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0)),
+            input != kAudioObjectUnknown
+        else { fail("error: no input device") }
+        // A headset changes its rate when its microphone starts: the format has to be read again
+        listen(kAudioDevicePropertyNominalSampleRate, of: input) { finish(3, "device-changed") }
+        var where_ = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamFormat, mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain)
+        var format = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        let err = AudioObjectGetPropertyData(input, &where_, 0, nil, &size, &format)
+        let layout = AVAudioChannelLayout(
+            layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | max(format.mChannelsPerFrame, 1))
+        guard err == noErr,
+            let inputFormat = format.mChannelsPerFrame > 2
+                ? AVAudioFormat(streamDescription: &format, channelLayout: layout)
+                : AVAudioFormat(streamDescription: &format)
+        else { fail("error: the input device has no usable format") }
+        read(input, inputFormat)
+    }
+}
+
+final class Tap: Capture {
+    let bundle: String?
+    var tapID = AudioObjectID(kAudioObjectUnknown)
+    var aggregateID = AudioObjectID(kAudioObjectUnknown)
+    var tapped: [AudioObjectID] = []
+
+    init(bundle: String?) { self.bundle = bundle }
+
+    override func start() {
+        let description: CATapDescription
+        if let bundle {
+            tapped = processes(of: bundle)
+            if tapped.isEmpty {
+                status("waiting \(bundle)")  // starts when the application first plays audio
+                return
+            }
+            description = CATapDescription(stereoMixdownOfProcesses: tapped)
+        } else {
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         }
+        description.uuid = UUID()
+        description.name = "live-interpreter"
+        description.isPrivate = true
+        description.muteBehavior = .unmuted  // the user keeps hearing the audio
+        var err = AudioHardwareCreateProcessTap(description, &tapID)
+        guard err == noErr else { fail("error: cannot create the audio tap (\(err))") }
+
+        guard
+            let output = value(systemObject, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)),
+            let outputUID = string(output, kAudioDevicePropertyDeviceUID)
+        else { fail("error: no output device") }
+        let aggregate: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "live-interpreter tap",
+            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            // With auto start, the device waits for the first playback, and until then macOS also
+            // holds back a microphone that is opened after it.
+            kAudioAggregateDeviceTapAutoStartKey: false,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
+            kAudioAggregateDeviceTapListKey: [
+                [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]
+            ],
+        ]
+        err = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID)
+        guard err == noErr else { fail("error: cannot create the capture device (\(err))") }
+
+        guard var format = value(tapID, kAudioTapPropertyFormat, AudioStreamBasicDescription()),
+            let inputFormat = AVAudioFormat(streamDescription: &format)
+        else { fail("error: unsupported tap format") }
+        read(aggregateID, inputFormat)
+    }
+
+    override func stop() {
+        super.stop()
         if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
     }
@@ -224,9 +272,12 @@ final class Tap {
 
 // MARK: Main
 
-func listen(_ selector: AudioObjectPropertySelector, _ handler: @escaping () -> Void) {
+func listen(
+    _ selector: AudioObjectPropertySelector, of object: AudioObjectID = systemObject,
+    _ handler: @escaping () -> Void
+) {
     var where_ = address(selector)
-    AudioObjectAddPropertyListenerBlock(systemObject, &where_, .main) { _, _ in handler() }
+    AudioObjectAddPropertyListenerBlock(object, &where_, .main) { _, _ in handler() }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -242,21 +293,26 @@ case "--check":
     print("system-audio \(systemAudioPermission())")
     print("microphone \(microphonePermission())")
     exit(0)
-case "--app" where arguments.count == 2, nil:
+case "--app" where arguments.count == 2, "--mic", nil:
     break
 default:
-    fail("error: usage: audiotap [--app <bundle identifier> | --list-apps | --check]")
+    fail("error: usage: audiotap [--app <bundle identifier> | --mic | --list-apps | --check]")
 }
 
-if systemAudioPermission() == "denied" {
-    fail("error permission: system audio recording is not allowed", code: 2)
+let useMicrophone = arguments.first == "--mic"
+if useMicrophone ? ["denied", "restricted"].contains(microphonePermission())
+    : systemAudioPermission() == "denied"
+{
+    let what = useMicrophone ? "the microphone" : "system audio recording"
+    fail("error permission: \(what) is not allowed", code: 2)
 }
 signal(SIGPIPE, SIG_IGN)
 let tap = Tap(bundle: arguments.count == 2 ? arguments[1] : nil)
+let capture: Capture = useMicrophone ? Microphone() : tap
 
 func finish(_ code: Int32, _ line: String? = nil) -> Never {
     if let line { status(line) }
-    tap.stop()
+    capture.stop()
     exit(code)
 }
 
@@ -268,7 +324,10 @@ for number in [SIGTERM, SIGINT] {
     source.resume()
     signals.append(source)
 }
-listen(kAudioHardwarePropertyDefaultOutputDevice) { finish(3, "device-changed") }
+listen(
+    useMicrophone
+        ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice
+) { finish(3, "device-changed") }
 if let bundle = tap.bundle {
     listen(kAudioHardwarePropertyProcessObjectList) {
         let now = processes(of: bundle)
@@ -279,5 +338,14 @@ if let bundle = tap.bundle {
         }
     }
 }
-tap.start()
+if useMicrophone && microphonePermission() == "not-determined" {
+    AVCaptureDevice.requestAccess(for: .audio) { allowed in
+        DispatchQueue.main.async {
+            if allowed { capture.start() }
+            else { finish(2, "error permission: the microphone is not allowed") }
+        }
+    }
+} else {
+    capture.start()
+}
 dispatchMain()

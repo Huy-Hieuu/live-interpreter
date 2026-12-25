@@ -8,14 +8,14 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Microphone switched on | task 2.2 |
-| Microphone off by default | task 2.2 |
+| Microphone switched on | `tests/unit/test_capture.py::test_system_and_microphone_share_the_session_timeline`; acceptance: Meeting copilot |
+| Microphone off by default | `tests/unit/test_capture.py::test_the_microphone_is_a_source_only_when_it_is_on` |
 | Copilot session | `tests/unit/test_copilot_coach.py::test_a_copilot_session_captures_the_microphone_and_says_so` |
-| Microphone delivers silence | task 2.3 |
-| Microphone stops during the call | task 2.3 |
-| User has not been heard yet | task 2.3 |
-| Microphone works | task 2.3 |
-| Headset connected during the call | task 2.2 |
+| Microphone delivers silence | `tests/unit/test_microphone.py::test_a_microphone_that_hears_nothing_is_reported_within_five_seconds`; `tests/unit/test_copilot_window.py::test_a_microphone_problem_stands_first_and_leaves_when_it_is_solved` |
+| Microphone stops during the call | `tests/unit/test_microphone.py::test_a_microphone_that_stops_in_the_call_is_reported_and_so_is_its_return`; `tests/e2e/test_microphone_session.py::test_a_failing_microphone_does_not_end_the_captions` |
+| User has not been heard yet | `tests/unit/test_microphone.py::test_a_user_who_was_never_heard_is_told_after_a_minute_of_the_other_side` |
+| Microphone works | `tests/unit/test_microphone.py::test_a_normal_room_shows_its_level_until_he_speaks` |
+| Headset connected during the call | `tests/unit/test_capture.py::test_the_microphone_continues_on_a_new_input_device`; acceptance: Meeting copilot |
 
 ## data-privacy
 

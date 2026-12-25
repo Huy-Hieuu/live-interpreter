@@ -22,7 +22,8 @@ Switching the copilot on SHALL switch microphone capture on for its sessions, an
 ## ADDED Requirements
 
 ### Requirement: Microphone health
-While the microphone is part of a session, the client SHALL show its input level and whether the user's speech has been recognised yet.
+While the microphone is part of a session, the client SHALL show whether the user's speech has been recognised yet, and until then its input level.
+A problem of the microphone SHALL NOT end the session or the captions of the other side.
 Within 5 seconds it SHALL warn when the microphone delivers no data, only digital silence, or a level at which speech cannot be recognised.
 
 #### Scenario: Microphone delivers silence

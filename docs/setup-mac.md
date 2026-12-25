@@ -88,6 +88,8 @@ native/audiotap/build.sh
 uv run li start --no-ui
 ```
 
+Build the helper again after an update of `li` that changes it; a message says so when it is too old.
+
 The session interprets everything the Mac plays.
 To interpret one application only, list the running applications and pick one by name:
 

@@ -184,7 +184,14 @@ class AppController:
         recover_sessions(config, notice)
         self.error = None
         sinks = [PostingSink(self.model, self.post)]
-        session = Session(config, self.config_path, sources, sinks, copilot=copilot)
+        session = Session(
+            config,
+            self.config_path,
+            sources,
+            sinks,
+            copilot=copilot,
+            on_microphone=lambda state: self.post(lambda: self.model.set_microphone(state)),
+        )
         self.model.on_shown = session.metrics.shown
         self.thread = SessionThread(session, lambda md, err: self.post(lambda: self._done(md, err)))
         self.thread.start()

@@ -31,9 +31,9 @@ class Copilot:
         self._warming: asyncio.Task[None] | None = None
 
     def label(self) -> str:
-        """The state for the caption window: who receives the text, and the microphone."""
+        """The state for the caption window: who receives the text."""
         where = f"text goes to {self.recipient}" if self.recipient else "stays on this Mac"
-        return f"copilot: {where}, microphone on"
+        return f"copilot: {where}"
 
     def summary(self) -> list[str]:
         """What the user should know when the session starts."""
