@@ -27,7 +27,7 @@ from live_interpreter.eval.copilot.scenario import (
 )
 from live_interpreter.eval.copilot.score import judge_timing, missed_limits, summary
 from live_interpreter.eval.copilot.simulate import arrivals
-from live_interpreter.protocol import Final, Partial
+from live_interpreter.protocol import Activity, Final, Partial
 
 MEETING = """
 fictional = true
@@ -111,10 +111,19 @@ def test_partials_come_before_the_final_and_never_contain_unspoken_words() -> No
     events = [a for a in arrivals(scenario) if a.source == "system"]
     final = next(a for a in events if isinstance(a.msg, Final) and "cost" in a.msg.text)
     question = scenario.lines[1]
-    assert final.at_ms == question.end_ms + 800  # the pause of 600 ms and one decode
+    assert final.at_ms == question.end_ms + 600  # its text is known since the short pause
     partials = [a for a in events if isinstance(a.msg, Partial) and a.at_ms < final.at_ms]
     assert partials
     assert all(a.msg.end_ms < a.at_ms for a in partials if isinstance(a.msg, Partial))
+
+
+def test_a_breath_between_two_sentences_is_a_pause_that_ends() -> None:
+    lines = '[[lines]]\nthem = "We like it. When can you start?"\n'
+    events = arrivals(parse("t", 'fictional = true\ntitle = "T"\n' + lines))
+    activity = [(i, a.msg) for i, a in enumerate(events) if isinstance(a.msg, Activity)]
+    assert [msg.speaking for _, msg in activity] == [True, False, True, False]
+    said = [a.msg.text for a in events[: activity[-1][0]] if isinstance(a.msg, Partial)]
+    assert said[-1].endswith("When can you start?")  # complete before the pause is reported
 
 
 def test_loudspeakers_bring_the_other_side_into_the_microphone() -> None:
@@ -278,9 +287,9 @@ def test_prototype_speaks_after_every_pause_of_its_length() -> None:
     result = run_warped(
         replay(scenario, lambda sc, screen: Prototype(sc, screen, TimedModel(model)))
     )
-    # 800 ms until the words arrive, 1.3 s of quiet, for the statement as well as the question
+    # 600 ms until the words arrive, 1.3 s of quiet, for the statement as well as the question
     assert [s.at_ms for s in result[:2]] == [
-        pytest.approx(scenario.lines[i].end_ms + 2100, abs=60) for i in (0, 1)
+        pytest.approx(scenario.lines[i].end_ms + 1900, abs=60) for i in (0, 1)
     ]
     assert model.prompts[0] == "Client: We started in a small room above a shop."
     assert summary([judge_timing(scenario, result)])["unwanted"] >= 1

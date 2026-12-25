@@ -99,6 +99,9 @@ Three separate questions, each answered by the cheapest thing that can answer it
 - **Why**: waiting for the segment to close costs 600 ms plus a decode, which alone uses most of the one second.
   The recogniser had every word without trailing silence, so an early decode loses nothing.
   The decode that now happens at the pause is the one that would have run when the segment closes, so a turn that really ends costs no extra decode; short pauses inside speech cost one each.
+  Its words are shown but do not take part in the agreement of two decodes, because recognition likes to put a full stop at a short pause; finals are therefore the same as without the event.
+  An engine that is more than 0.5 s behind leaves the event out.
+- **Measured** on the Mac with translation running: the pause is reported 0.43 to 0.52 s after the last word (median), and the final of a finished sentence comes after 0.55 to 0.70 s instead of 1.0 s, with the same word error rate.
 - **Compatibility**: version 1 of the protocol lets clients skip unknown events.
   Without the event, the client falls back to final segments.
 - **Alternatives**: a second voice activity detector in the client (audio would be analysed twice, and it still would not produce the text sooner); a decode step of 250 ms (four times the recognition load for both streams, on a GPU that also translates); a native streaming recogniser (later, if needed).
@@ -118,7 +121,8 @@ Three separate questions, each answered by the cheapest thing that can answer it
 - **Why**: a fixed limit is either slow for clear questions or cuts people off in mid-thought.
   The values are starting points and are tuned on the development scenarios only.
 - A pause event after "How long would it take?" is not proof that the speaker is done.
-  Showing therefore waits for a **hold** of 350 ms after the turn seems finished; speech that resumes within it cancels the show and the turn goes on.
+  Showing therefore waits until 700 ms without speech have passed; speech that resumes within them cancels the show and the turn goes on.
+  A voice that brings no new words for 2 s, such as a cough or music, does not hold the turn open.
   This hold runs in parallel with the model request, so it costs nothing unless the model is faster.
 - **Alternatives**: a trained end-of-turn model (another model on a full GPU; attractive if the rules miss the limits); asking the language model whether the turn is over (a round trip for every pause).
 

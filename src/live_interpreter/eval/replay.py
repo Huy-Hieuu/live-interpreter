@@ -16,6 +16,7 @@ from live_interpreter.protocol import (
     PROTOCOL_VERSION,
     SAMPLE_RATE,
     STREAM_PATH,
+    Activity,
     AudioFormat,
     Closed,
     EngineInfo,
@@ -143,7 +144,7 @@ async def replay(url: str, token: str | None, pcm: bytes, realtime: bool) -> Rep
         async def read() -> None:
             async for frame in ws:
                 msg = decode(frame)
-                if isinstance(msg, Partial | Final) or (
+                if isinstance(msg, Partial | Final | Activity) or (
                     isinstance(msg, Translation) and ready.engine.mt
                 ):
                     received.append(Received(msg, time.monotonic()))

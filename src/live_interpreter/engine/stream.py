@@ -10,7 +10,8 @@ import asyncio
 import statistics
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import NoReturn
 
 import numpy as np
@@ -22,6 +23,7 @@ from live_interpreter.protocol import (
     CHANNELS,
     PROTOCOL_VERSION,
     SAMPLE_RATE,
+    Activity,
     Closed,
     Error,
     Final,
@@ -42,7 +44,7 @@ from .log import log, log_text
 from .models import ModelHost
 from .pipeline.segmenter import Segmenter, join
 from .pipeline.translation import TranslationQueue
-from .pipeline.vad import Activity, Speech
+from .pipeline.vad import Heard, Speech, Voice
 from .ports import FloatAudio, Hypothesis, Word
 
 LANGUAGE_PAIRS = {("en", "vi")}
@@ -261,37 +263,52 @@ class Stream:
                 await self._gap(position, "overload")
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
             if vad := self.vad:
-                activity = await self.host.run_asr(lambda a=audio, v=vad: v.push(a))
-                await self._apply_activity(activity)
+                heard = await self.host.run_asr(lambda a=audio, v=vad: v.push(a))
+                await self._apply_heard(heard)
             else:
-                await self._recognise(audio)
+                await self._recognise(partial(self._push_poll, audio), len(audio))
             self.processed = position + len(audio)
             if self.stop_deadline and time.monotonic() > self.stop_deadline:
                 return True
 
-    async def _recognise(self, audio: FloatAudio) -> None:
+    async def _recognise(self, call: Callable[[], Hypothesis], samples: int) -> None:
+        """Run a recognition call for this many new samples, and send what it found."""
         started = time.perf_counter()
-        hypothesis = await self.host.run_asr(lambda: self._push_poll(audio))
+        hypothesis = await self.host.run_asr(call)
         elapsed = time.perf_counter() - started
         self.asr_times.append(elapsed)
         self.asr_recent.append(elapsed)
         self.asr_total += elapsed
-        self.recent_load.append((elapsed, len(audio)))
+        self.recent_load.append((elapsed, samples))
         self.recent_load_s += elapsed
-        self.recent_load_samples += len(audio)
+        self.recent_load_samples += samples
         while self.recent_load_samples > LOAD_WINDOW_SAMPLES:
             old_s, old_samples = self.recent_load.popleft()
             self.recent_load_s -= old_s
             self.recent_load_samples -= old_samples
         await self._apply(hypothesis)
 
-    async def _apply_activity(self, events: list[Activity]) -> None:
+    def _behind(self) -> bool:
+        return self.received - self.processed > PARTIAL_LAG_MS * SAMPLES_PER_MS
+
+    async def _voice(self, event: Voice) -> None:
+        """Say that speech pauses, after the words up to there. An engine that is behind saves
+        the extra recognition and sends no pause; the final follows as always."""
+        if not event.speaking:
+            if self._behind():
+                return
+            await self._recognise(self.transcriber.pause, 0)
+        await self.send(Activity(speaking=event.speaking, at_ms=self.ms(event.at)))
+
+    async def _apply_heard(self, events: list[Heard]) -> None:
         for event in events:
-            if isinstance(event, Speech):
+            if isinstance(event, Voice):
+                await self._voice(event)
+            elif isinstance(event, Speech):
                 if not self._speaking:
                     self.utterance_start = event.start
                     self._speaking = True
-                await self._recognise(event.audio)
+                await self._recognise(partial(self._push_poll, event.audio), len(event.audio))
             else:
                 if event.pause:
                     await self._end_utterance()
@@ -300,7 +317,7 @@ class Stream:
 
     async def _flush_recognition(self) -> None:
         if self.vad:
-            await self._apply_activity(await self.host.run_asr(self.vad.finish))
+            await self._apply_heard(await self.host.run_asr(self.vad.finish))
         await self._end_utterance()
         if self.vad:
             self.committed_ms = max(self.committed_ms, self.ms(self.processed))
@@ -354,10 +371,7 @@ class Stream:
             self.committed_ms, settled if open_start is None else min(settled, open_start)
         )
         now = time.monotonic()
-        lagged = (
-            self.received - self.processed > PARTIAL_LAG_MS * SAMPLES_PER_MS
-            and self.recent_load_s * SAMPLE_RATE > self.recent_load_samples
-        )
+        lagged = self._behind() and self.recent_load_s * SAMPLE_RATE > self.recent_load_samples
         if lagged and now - self.last_partial_at < LAGGED_PARTIAL_INTERVAL_S:
             return
         words = self.segmenter.words + self._timeline(hypothesis.tentative)

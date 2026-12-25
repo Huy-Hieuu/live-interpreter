@@ -82,6 +82,18 @@ Exactly one per segment.
 | `text` | string | yes | Final text of the segment. |
 | `committed_ms` | integer | yes | Committed position; at least `end_ms`, never decreases. |
 
+### `activity`
+
+Speech in the stream starts, pauses or goes on.
+
+An engine may leave these events out, for example while it is overloaded.
+The words before a pause have been sent before it, and a pause does not close the segment.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `speaking` | boolean | yes | Whether somebody speaks from this position on. |
+| `at_ms` | integer | yes | Position on the session timeline where speech started or stopped. |
+
 ### `translation_delta`
 
 The next words of a translation that is still being produced.

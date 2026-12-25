@@ -1,24 +1,29 @@
 """Turns a scenario into the events an engine would send, with their arrival times.
 
 The timing follows the `mac` profile: a decode every second, words confirmed when two decodes
-agree, segments closed by the engine's own segmenter, and a pause of 600 ms.
+agree, segments closed by the engine's own segmenter, and an activity event at every pause. A
+speaker takes a short breath between two sentences, which the scenarios do not write down.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 
 from live_interpreter.engine.pipeline.segmenter import Segment, Segmenter, join
 from live_interpreter.engine.ports import Word
-from live_interpreter.protocol import Final, Message, Partial
+from live_interpreter.protocol import Activity, Final, Message, Partial
 
 from .scenario import ME, THEM, Scenario
 
 SOURCES = {THEM: "system", ME: "mic"}
 STEP_MS = 1000
 DECODE_MS = 200  # measured: 95 to 285 ms for windows of 2 to 12 s
-PAUSE_MS = 600
+PAUSE_MS = 600  # closes the segment; its text is known since the short pause
+HEARD_PAUSE_MS = 480  # measured: 430 and 520 from the end of speech to the event of the pause
+BREATH_MS = 300  # between two sentences of one speaker
+HEARD_AGAIN_MS = 150
 ECHO_DELAY_MS = 80
 ECHO_LOSS = 9  # through loudspeakers every ninth word is lost
 
@@ -69,28 +74,51 @@ def _stream(source: str, words: Iterable[Word]) -> list[Arrival]:
             )
             arrivals.append(Arrival(at_ms, source, msg))
 
+    def activity(at_ms: int, position_ms: int, speaking: bool) -> None:
+        msg = Activity(speaking=speaking, at_ms=position_ms)
+        arrivals.append(Arrival(at_ms, source, msg))
+
+    def show(at_ms: int, open_words: list[Word]) -> None:
+        if open_words:
+            msg = Partial(
+                seg=seg + 1,
+                start_ms=open_words[0].start_ms,
+                end_ms=open_words[-1].end_ms,
+                text=join(open_words),
+                stable=len(segmenter.stable_text()),
+            )
+            arrivals.append(Arrival(at_ms, source, msg))
+
     for utterance in _utterances(words):
         begin, end = utterance[0].start_ms, utterance[-1].end_ms
+        activity(begin + HEARD_AGAIN_MS, begin, True)
+        # (time, whether it is a pause): the engine works through both in order
+        events = [(step + DECODE_MS, False) for step in range(begin + STEP_MS, end, STEP_MS)]
+        pauses = {
+            word.end_ms + HEARD_PAUSE_MS: word.end_ms
+            for word, following in pairwise(utterance)
+            if word.text.endswith((".", "?", "!"))
+        } | {end + HEARD_PAUSE_MS: end}
         confirmed = heard = 0
-        for step in range(begin + STEP_MS, end + PAUSE_MS, STEP_MS):
-            before, heard = heard, sum(word.end_ms <= step for word in utterance)
-            at_ms = step + DECODE_MS
+        for at_ms, pause in sorted([*events, *((at, True) for at in pauses)]):
+            if pause:
+                stopped = pauses[at_ms]
+                show(
+                    at_ms,
+                    segmenter.words + [w for w in utterance[confirmed:] if w.end_ms <= stopped],
+                )
+                activity(at_ms, stopped, False)
+                if stopped != end:
+                    again = stopped + BREATH_MS
+                    activity(max(at_ms, again + HEARD_AGAIN_MS), again, True)
+                continue
+            before, heard = heard, sum(w.end_ms <= at_ms - DECODE_MS for w in utterance)
             close(at_ms, segmenter.add(utterance[confirmed:before]))
             confirmed = max(confirmed, before)
-            open_words = segmenter.words + utterance[confirmed:heard]
-            if open_words:
-                msg = Partial(
-                    seg=seg + 1,
-                    start_ms=open_words[0].start_ms,
-                    end_ms=open_words[-1].end_ms,
-                    text=join(open_words),
-                    stable=len(segmenter.stable_text()),
-                )
-                arrivals.append(Arrival(at_ms, source, msg))
-        at_ms = end + PAUSE_MS + DECODE_MS
-        close(at_ms, segmenter.add(utterance[confirmed:]))
+            show(at_ms, segmenter.words + utterance[confirmed:heard])
+        close(end + PAUSE_MS, segmenter.add(utterance[confirmed:]))
         if last := segmenter.flush():
-            close(at_ms, [last])
+            close(end + PAUSE_MS, [last])
     return arrivals
 
 

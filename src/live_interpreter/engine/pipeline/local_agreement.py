@@ -67,6 +67,10 @@ class LocalAgreementTranscriber:
         self.confirmed_end = 0  # ms, end of the last confirmed word
         self.last_confirmed = ""
         self.previous: list[Word] = []  # the latest decode after the confirmed words
+        # The decode at the latest pause. It is only shown: a full stop that recognition puts at
+        # a short pause must not take part in the agreement and close the sentence.
+        self.at_pause: list[Word] | None = None
+        self.paused_at = 0  # samples, end of the audio of that decode
         self.confirmed: list[Word] = []  # confirmed since the last poll
 
     def window_ms(self) -> int:
@@ -104,7 +108,6 @@ class LocalAgreementTranscriber:
         return self.chunks[0] if len(self.chunks) == 1 else np.concatenate(self.chunks)
 
     def _decode(self) -> list[Word]:
-        self.undecoded = 0
         if self.length == self.window_start:
             return []
         window = self._window()
@@ -130,6 +133,8 @@ class LocalAgreementTranscriber:
         return words
 
     def _step(self) -> None:
+        self.undecoded = 0
+        self.at_pause = None
         words = self._decode()
         agreed = 0
         for old, new in zip(self.previous, words, strict=False):
@@ -153,10 +158,20 @@ class LocalAgreementTranscriber:
 
     def poll(self) -> Hypothesis:
         settled = max(self.confirmed_end, self.window_start // SAMPLES_PER_MS)
-        return self._hypothesis(list(self.previous), settled)
+        shown = self.previous if self.at_pause is None else self.at_pause
+        return self._hypothesis(list(shown), settled)
+
+    def pause(self) -> Hypothesis:
+        if self.undecoded:
+            self.at_pause = self._decode()
+            self.paused_at = self.length
+        return self.poll()
 
     def end_utterance(self) -> Hypothesis:
-        self._confirm(self._decode() if self.undecoded else self.previous)
+        if self.at_pause is not None and self.paused_at == self.length:
+            self._confirm(self.at_pause)
+        else:
+            self._confirm(self._decode() if self.undecoded else self.previous)
         hypothesis = self._hypothesis([], self.length // SAMPLES_PER_MS)
         self._reset()
         return hypothesis

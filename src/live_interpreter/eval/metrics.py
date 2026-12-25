@@ -11,7 +11,7 @@ import jiwer
 import numpy as np
 import sacrebleu
 
-from live_interpreter.protocol import Final, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Partial, Translation
 
 TOLERANCE_MS = 500
 NORMALISE = jiwer.Compose(
@@ -37,7 +37,7 @@ class Utterance:
 
 @dataclass(frozen=True)
 class Received:
-    event: Partial | Final | Translation
+    event: Partial | Final | Translation | Activity
     at: float  # arrival time, time.monotonic()
 
 
@@ -96,10 +96,15 @@ def score(
     finals: list[list[tuple[Final, float]]] = [[] for _ in utterances]
     first_text: list[float | None] = [None] * len(utterances)
     nonspeech = []
+    pauses: list[tuple[int, float]] = []
     translations: dict[int, tuple[Translation, float]] = {}
     for item in received:
         if isinstance(item.event, Translation):
             translations[item.event.seg] = (item.event, item.at)
+            continue
+        if isinstance(item.event, Activity):
+            if not item.event.speaking:
+                pauses.append((item.event.at_ms, item.at))
             continue
         index = _utterance_of(item.event, utterances)
         if index is None:
@@ -125,6 +130,7 @@ def score(
         "nonspeech_segments": len(nonspeech),
         "first_partial_ms": None,
         "final_ms": None,
+        "pause_ms": None,  # from the end of an utterance until the engine says that it ended
         "chrf": None,  # None when the engine has no translation model
         "translation_ms": None,
         "failed_translations": None,
@@ -149,6 +155,14 @@ def score(
         ]
         report["first_partial_ms"] = percentiles(first)
         report["final_ms"] = percentiles(final)
+        report["pause_ms"] = percentiles(
+            [
+                1000 * (at - sent_at(sent, u.end_ms))
+                for u in utterances
+                for position, at in pauses
+                if abs(position - u.end_ms) <= TOLERANCE_MS
+            ]
+        )
         if shown is not None:
             # an utterance's caption is complete when the caption of its last segment shows
             captions = [

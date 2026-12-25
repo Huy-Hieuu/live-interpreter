@@ -107,3 +107,32 @@ def test_window_stays_bounded_without_losing_or_repeating_words() -> None:
     confirmed += texts(transcriber.end_utterance())
     assert largest < 15 * 16_000
     assert confirmed == [f"w{i}" for i in range(7200)]
+
+
+def test_a_pause_shows_all_words_and_changes_nothing_that_is_confirmed() -> None:
+    first = words(("I", 0, 100), ("think", 100, 900))
+    at_pause = words(("I", 0, 100), ("think", 100, 900), ("that.", 900, 1300))
+    later = words(("I", 0, 100), ("think", 100, 900), ("that", 900, 1300), ("works.", 1600, 1950))
+    half = STEP[:8000]
+
+    def transcribe(*outputs: list[Word]) -> LocalAgreementTranscriber:
+        decode, calls = scripted(*outputs)
+        transcriber = LocalAgreementTranscriber(decode, step_ms=1000)
+        transcriber.push(STEP)
+        transcriber.push(half)
+        return transcriber
+
+    paused = transcribe(first, at_pause, later)
+    paused.poll()
+    assert [w.text for w in paused.pause().tentative] == ["I", "think", "that."]
+    paused.push(half[:100])  # the words stay visible until the next step
+    assert [w.text for w in paused.poll().tentative] == ["I", "think", "that."]
+    paused.push(half[100:])
+    plain = transcribe(first, later)
+    plain.push(half)
+    # The full stop of the pause is not confirmed, and the steps come at the same time
+    assert paused.poll() == plain.poll()
+
+    ended = transcribe(first, at_pause)
+    ended.pause()
+    assert texts(ended.end_utterance()) == ["I", "think", "that."]  # without another decode

@@ -32,9 +32,9 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Speaker stops | task 2.1 |
-| Speaker continues after a short pause | task 2.1 |
-| Older engine | task 2.1 |
+| Speaker stops | `tests/contract/test_activity.py::test_the_words_come_before_the_pause_and_the_final_after_it` |
+| Speaker continues after a short pause | `tests/contract/test_activity.py::test_a_pause_of_300_ms_does_not_close_the_segment` |
+| Older engine | `tests/unit/test_copilot_coach.py::test_an_answer_prepared_while_they_speak_appears_when_they_stop` |
 
 ## meeting-context
 

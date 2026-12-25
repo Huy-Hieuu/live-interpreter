@@ -16,6 +16,7 @@ from live_interpreter.engine.pipeline.vad import (
     Quiet,
     Silero,
     Speech,
+    Voice,
     VoiceActivity,
     silero_path,
 )
@@ -29,7 +30,8 @@ def test_quiet_advances_without_discarding_the_preroll() -> None:
     (quiet,) = gate.push(np.zeros(FRAME * (PREROLL_FRAMES + 5), dtype=np.float32))
     assert isinstance(quiet, Quiet) and quiet.settled == FRAME * 5
     speech = gate.push(np.ones(FRAME, dtype=np.float32))
-    assert isinstance(first := speech[0], Speech)
+    assert speech[0] == Voice(True, FRAME * (PREROLL_FRAMES + 5))
+    assert isinstance(first := speech[1], Speech)
     assert first.start == quiet.settled
     assert sum(len(e.audio) for e in speech if isinstance(e, Speech)) == FRAME * (
         PREROLL_FRAMES + 1
@@ -51,12 +53,30 @@ def test_longer_preroll_recovers_audio_before_a_quiet_onset_crosses_threshold() 
 def test_pause_requires_600_ms_of_inactive_frames() -> None:
     gate = VoiceActivity(lambda frame: float(frame.max()))
     gate.push(np.ones(FRAME, dtype=np.float32))
-    assert not gate.push(np.zeros(18 * FRAME, dtype=np.float32))  # 576 ms
+    events = gate.push(np.zeros(18 * FRAME, dtype=np.float32))  # 576 ms
+    assert not any(isinstance(event, Quiet) for event in events)
     (pause,) = gate.push(np.zeros(FRAME, dtype=np.float32))
     assert isinstance(pause, Quiet) and pause.pause  # 608 ms, first frame after 600 ms
     (quiet,) = gate.push(np.zeros(FRAME, dtype=np.float32))
     assert isinstance(quiet, Quiet) and not quiet.pause
     assert quiet.settled > pause.settled
+
+
+def test_a_short_pause_is_reported_once_and_so_is_its_end() -> None:
+    gate = VoiceActivity(lambda frame: float(frame.max()))
+
+    def voice(level: int, frames: int) -> list[Voice]:
+        events = gate.push(np.full(frames * FRAME, level, dtype=np.float32))
+        return [event for event in events if isinstance(event, Voice)]
+
+    assert voice(1, 10) == [Voice(True, 0)]
+    assert not voice(0, 4)  # 128 ms: the gap between two words
+    assert not voice(1, 1)
+    assert not voice(0, 4)
+    assert voice(0, 1) == [Voice(False, 15 * FRAME)]
+    assert not voice(0, 5)
+    assert voice(1, 1) == [Voice(True, 25 * FRAME)]
+    assert voice(0, 30) == [Voice(False, 26 * FRAME)]  # also when the utterance ends
 
 
 @pytest.mark.real_model

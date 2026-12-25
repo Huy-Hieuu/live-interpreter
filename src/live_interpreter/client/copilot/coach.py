@@ -12,16 +12,18 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from live_interpreter.protocol import Final, Message, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Message, Partial, Translation
 
 from . import check, prompt
 from .figures import plain_numbers
 from .gate import People, asks, same, worth_asking
 from .models import Gateway, ModelError, ModelRequest
 from .notes import Notes
-from .turns import THEM, Turns, quiet_needed, words
+from .turns import QUIET_S, THEM, Turns, quiet_needed, words
 
 SETTLE_S = 0.05  # a final in the middle of speech is followed at once by the next partial
+BREATH_S = 0.7  # a shorter pause may be a breath between two sentences
+NOISE_S = 2.0  # voice without new words, for example music: it does not keep a turn open
 EARLY_GAP_S = 1.5  # between two requests made while the other side is speaking
 LATE_S = 5.0  # after the end of the turn an answer is of no use any more
 TIMEOUT_S = 4.5
@@ -104,6 +106,9 @@ class Coach:
         self._shown: _Job | None = None
         self._last_say: str | None = None
         self._ended = False  # the current text of the other side has been dealt with
+        # Whether the other side is speaking; None when the engine does not say it
+        self._hears: bool | None = None
+        self._quiet_from = 0  # ms in the session, where the other side stopped
         self._speaking = False  # the user
         self._spoke_at = float("-inf")
         self._answering = False  # he has spoken since the suggestion appeared
@@ -123,6 +128,10 @@ class Coach:
     def on_event(self, source: str, msg: Message) -> None:
         if isinstance(msg, Translation) and msg.text and source != MIC:
             self._translated(msg.seg, msg.text)
+        if isinstance(msg, Activity):
+            self._origin = min(self._origin, self._loop.time() - msg.at_ms / 1000)
+            if source != MIC:
+                self._activity(msg)
         if not isinstance(msg, Partial | Final) or not msg.text.strip():
             return
         self._origin = min(self._origin, self._loop.time() - msg.end_ms / 1000)
@@ -131,23 +140,53 @@ class Coach:
         else:
             self._they_said(msg)
 
+    def _waiting(self) -> bool:
+        """The answer to this turn is still being prepared."""
+        return self._job is not None and not self._job.shown and not self._job.done
+
+    def _activity(self, msg: Activity) -> None:
+        """The engine heard that the other side stopped or goes on, before it closes the
+        segment. The words up to a pause have come before it."""
+        self._hears = msg.speaking
+        if self._ended and not self._waiting():
+            return
+        text = self.turns.text()
+        if not text:
+            return
+        if not msg.speaking:
+            self._quiet_from = msg.at_ms
+            self._prepare(text, at_pause=True)
+        elif self._job and not self._job.shown and not self._job.wish:
+            self._job.released = False  # the turn may go on
+        self._wait_for_the_end(text)
+
+    def _wait_for_the_end(self, text: str) -> None:
+        quiet = self._loop.time() - self._origin - self._quiet_from / 1000
+        needed = quiet_needed(text)
+        if self._hears:
+            quiet, needed = 0.0, max(needed, NOISE_S)
+        elif self._hears is False:  # without these events, only the long pause sends a final
+            needed = max(needed, BREATH_S)
+        self._timer("turn", max(SETTLE_S, needed - quiet), self._turn_ended)
+
     def _they_said(self, msg: Partial | Final) -> None:
         before = words(self.turns.text())
-        if self._ended:
+        ended = self._ended
+        if ended and not self._waiting():
             # More words after the turn was dealt with begin a new one. While the answer is
             # still being prepared, they belong to the same turn.
-            job = self._job
-            waiting = job is not None and not job.shown and not job.done
-            if not waiting:
-                if job is not self._shown:
-                    self._job = None  # the same question later needs its own answer
-                self.turns.next_turn()
-                before = []
-            self._ended = False
+            if self._job is not self._shown:
+                self._job = None  # the same question later needs its own answer
+            self.turns.next_turn()
+            before = []
         self.turns.heard(msg)
         text = self.turns.text()
         grown = len(words(text)) - len(before)
-        if self._job and not self._job.shown and grown > 0:
+        if ended and grown <= 0:
+            return  # the same words again, now as a final
+        self._ended = False
+        self._quiet_from = msg.end_ms
+        if self._job and not self._job.shown and not self._job.wish and grown > 0:
             self._job.released = False  # the turn goes on
         if self._shown:
             self._words_since += max(0, grown)
@@ -156,9 +195,7 @@ class Coach:
         if self.turns.open:
             self._cancel_timer("turn")
         else:
-            quiet = self._loop.time() - self._origin - msg.end_ms / 1000
-            wait = max(SETTLE_S, quiet_needed(text) - quiet)
-            self._timer("turn", wait, self._turn_ended)
+            self._wait_for_the_end(text)
         self._prepare(text)
 
     def _user_said(self, msg: Partial | Final) -> None:
@@ -172,7 +209,6 @@ class Coach:
         self._cancel_timer("turn")
         self._drop_job()
         self.turns.next_turn()
-        self.turns.open = ""
         self._ended = True
         # Partials stop when he stops, and the final may be missing after a failure
         self._timer("answered", ANSWERED_S if isinstance(msg, Final) else 5.0, self._user_finished)
@@ -184,15 +220,15 @@ class Coach:
 
     # Requests --------------------------------------------------------------------------------
 
-    def _prepare(self, text: str) -> None:
-        """Ask while they are still speaking, when what they said so far is complete."""
+    def _prepare(self, text: str, at_pause: bool = False) -> None:
+        """Ask before the turn has ended, when what they said so far is complete. At a pause it
+        probably ends here; while they speak, only a question or a risk is worth a request."""
         now = self._loop.time()
         if (
             self._speaking
-            or quiet_needed(text) > 0.7
-            or not asks(text)
+            or quiet_needed(text) > QUIET_S["complete"]
             or not self._worth_asking(text)
-            or now - self._early_at < EARLY_GAP_S
+            or not (at_pause or (asks(text) and now - self._early_at >= EARLY_GAP_S))
             or (self._job and same(self._job.text, text))
         ):
             return
@@ -202,7 +238,7 @@ class Coach:
     def _turn_ended(self) -> None:
         text = self.turns.text()
         self._ended = True
-        behind = self._loop.time() - self._origin - self.turns.lines[-1].end_ms / 1000
+        behind = self._loop.time() - self._origin - self._quiet_from / 1000
         self._deadline = self._loop.time() + LATE_S - behind
         if self._speaking or behind > LATE_S or not self._worth_asking(text):
             self._drop_job()
@@ -401,8 +437,8 @@ class Coach:
 
     def what_was_asked(self) -> None:
         """The last question of the other side, from what is already known."""
-        if asks(self.turns.open):
-            job = _Job(self.turns.open)
+        if asks(said := self.turns.unclosed()):
+            job = _Job(said)
         else:
             theirs = [line for line in self.turns.lines if line.who == THEM][-ASKED_LINES:]
             line = next((line for line in theirs[::-1] if asks(line.text)), None)

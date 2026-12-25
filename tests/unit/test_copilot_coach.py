@@ -18,7 +18,7 @@ from live_interpreter.client.copilot.models import Gateway, ModelError, ModelReq
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.config import Config, load_config
-from live_interpreter.protocol import Final, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Partial, Translation
 
 ANSWER = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
 SAY = "I can start in June."
@@ -104,6 +104,26 @@ class Call:
         times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
         self.coach.on_event(source, Partial(seg=self.seg + 1, text=text, stable=0, **times))
 
+    async def activity(self, speaking: bool, at: float) -> None:
+        await self.until(at + (0.15 if speaking else 0.43))
+        self.coach.on_event("system", Activity(speaking=speaking, at_ms=round(at * 1000)))
+
+    async def pauses(self, start: float, end: float, text: str) -> None:
+        """All words so far as a partial, and then the news that the speaker stopped."""
+        times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
+        await self.until(end + 0.42)
+        self.coach.on_event("system", Partial(seg=self.seg + 1, text=text, stable=0, **times))
+        await self.activity(False, end)
+
+    async def closes(self, start: float, end: float, text: str) -> None:
+        """The final after a long pause, from an engine that reports the short one."""
+        await self.until(end + 0.6)
+        self.seg += 1
+        times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
+        self.coach.on_event(
+            "system", Final(seg=self.seg, text=text, committed_ms=times["end_ms"], **times)
+        )
+
     def of(self, what: str) -> list[tuple[float, str]]:
         return [(at, text) for at, name, text in self.screen if name == what]
 
@@ -160,6 +180,83 @@ def test_nothing_appears_while_the_speaker_pauses_in_a_sentence() -> None:
     call, _ = run(Model(ANSWER), script)
     [(at, _)] = call.of("show")
     assert at >= 5.7  # 0.7 s of quiet after a sentence without a question mark
+
+
+QUESTION = "When can you start?"
+
+
+def test_the_pause_starts_the_request_and_the_final_does_not_repeat_it() -> None:
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, QUESTION)
+        await call.closes(1, 3, QUESTION)
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at == 4.22  # the words are known at 3.42, and the English after 0.8 s
+    assert len(call.model.asked) == 1
+
+    call, _ = run(Model(ANSWER, first_s=0.0), script)
+    [(at, _)] = call.of("show")
+    assert 3.7 <= at <= 3.9  # not in a breath, however fast the model is
+    assert len(call.model.asked) == 1  # the final comes before the suggestion here
+
+
+def test_speech_after_a_breath_belongs_to_the_same_turn() -> None:
+    whole = f"{QUESTION} We need somebody in May, is that possible?"
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, QUESTION)
+        await call.activity(True, 3.4)
+        await call.partial("system", 1, 4.4, f"{QUESTION} We need somebody")
+        assert not call.of("show")
+        await call.pauses(1, 6, whole)
+        await call.closes(1, 6, whole)
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at >= 7 and whole in call.model.asked[-1].prompt
+
+
+def test_words_that_follow_in_the_same_segment_do_not_ask_the_question_again() -> None:
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, QUESTION)
+        await call.until(5)  # it is on the screen, and the segment is still open
+        await call.activity(True, 5)
+        await call.pauses(1, 7, f"{QUESTION} My sister asked me.")
+        await call.closes(1, 7, f"{QUESTION} My sister asked me.")
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    assert len(call.of("show")) == 1 and len(call.model.asked) == 1
+
+
+def test_a_voice_without_words_does_not_hold_the_answer_back() -> None:
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, QUESTION)
+        await call.activity(True, 3.5)  # a cough, then music
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at <= 6
+
+
+def test_what_he_asks_for_does_not_wait_until_they_stop() -> None:
+    async def script(call: Call) -> None:
+        await call.partial("system", 0, 2, "We had a lot of rain here")
+        call.coach.help()
+        await call.partial("system", 0, 2.5, "We had a lot of rain here and the garden")
+        await call.partial("system", 0, 3.5, "We had a lot of rain here and the garden is full of")
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at == 3.1
 
 
 def test_nothing_new_appears_once_the_user_speaks() -> None:

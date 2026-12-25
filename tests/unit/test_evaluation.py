@@ -20,7 +20,7 @@ from live_interpreter.eval.replay import NONSPEECH_S, PAUSE_S, layout, replay
 from live_interpreter.eval.report import check
 from live_interpreter.eval.screen import Frame, score_screen
 from live_interpreter.eval.translation_cases import Case, missing_facts, repeats, run_case
-from live_interpreter.protocol import SAMPLE_RATE, Final, Partial, Translation
+from live_interpreter.protocol import SAMPLE_RATE, Activity, Final, Partial, Translation
 
 UTTERANCES = [
     Utterance(1000, 4000, "One bomb exploded.", "Một quả bom đã phát nổ."),
@@ -49,6 +49,10 @@ def test_score_assigns_finals_to_known_utterances() -> None:
         Received(final(2, 2600, 4300, "exploded."), 5.0),  # split utterance, end off by 300
         Received(final(3, 11_000, 11_400, "you"), 11.6),  # nothing was said there
         Received(final(4, 6700, 9100, "Go home now."), 10.0),  # start off by 700
+        Received(Activity(speaking=False, at_ms=2600), 3.0),  # a pause inside the utterance
+        Received(Activity(speaking=False, at_ms=4100), 4.4),
+        Received(Activity(speaking=True, at_ms=6000), 6.2),
+        Received(Activity(speaking=False, at_ms=9000), 9.6),
     ]
     result = score(UTTERANCES, received, sent)
     assert result["wer"] == 0
@@ -58,6 +62,7 @@ def test_score_assigns_finals_to_known_utterances() -> None:
     # first text: 1 s and 4 s after the speech start was sent; finals: 1 s after the speech end
     assert result["first_partial_ms"] == {"p50": 2500, "p95": 3850}
     assert result["final_ms"] == {"p50": 1000, "p95": 1000}
+    assert result["pause_ms"] == {"p50": 500, "p95": 590}
     assert score(UTTERANCES, received, None)["final_ms"] is None
     assert result["chrf"] is None and result["translation_ms"] is None
 
@@ -116,6 +121,7 @@ def report(**fields: Any) -> dict[str, Any]:
         "nonspeech_segments": 0,
         "first_partial_ms": {"p50": 1800, "p95": 2600},
         "final_ms": {"p50": 1500, "p95": 3000},
+        "pause_ms": {"p50": 450, "p95": 700},
     }
     return base | fields
 
