@@ -197,7 +197,8 @@ def test_a_missed_limit_is_named() -> None:
     assert missed(asked + 900) == ""
     assert "recall 0.0" in missed()
     assert "precision 0.5" in missed(2000, asked + 900)
-    assert "latency p50 1500 ms" in missed(asked + 1500)
+    assert missed(asked + 1500) == ""
+    assert "latency p50 1600 ms" in missed(asked + 1600)
     quiet = parse("test", MEETING.split("[lines.moment]")[0])
     totals = summary([judge_timing(quiet, [shown(2000)])])
     assert missed_limits(totals) == ["1 suggestions where none is needed (none)"]

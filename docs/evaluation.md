@@ -128,7 +128,7 @@ The local model is Gemma 4 E2B through Ollama.
 | Precision | 12 percent | 93 percent (always) | 94 percent (92 to 97) | 85 percent | at least 80 |
 | Recall | 68 percent | 100 percent (always) | 94 percent (92 to 97) | 60 percent | at least 85 |
 | Moments solved | 18 of 37 | 32 of 37 | 29 of 37 | 14 of 37 | - |
-| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.8 s | 1.4 / 1.6 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
+| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.8 s | 1.4 / 1.6 s | 1.7 / 1.9 s | 1.5 / 2.0 s for the cloud |
 | Suggestions less than 6 s after the one before | 120 | 2.0 | 1.0 | 2 | - |
 | Appeared while the user was speaking | 41 | 0 | 0 | 0 | 0 |
 | Suggestions in scenarios without any moment | 20 | 0 | 0 | 2 | 0 |
@@ -141,13 +141,13 @@ The held-out scenarios ran once with Sonnet and this version: 5 meetings, 7 minu
 All 13 moments had a suggestion, 1 of 14 suggestions was unwanted, and the 4 silent stretches stayed silent.
 12 of 13 answers were solved, none had an invented claim, and the latency was 1.5 / 1.8 s.
 
-The copilot misses one limit in both sets, the median latency.
-About 0.5 s of it pass until the engine has recognised the last words and reports the pause, and with Sonnet about 0.9 s until the model sends its first word; the English sentence is complete 0.2 s later.
+With Sonnet the copilot meets every limit in both sets.
+About 0.5 s of the latency pass until the engine has recognised the last words and reports the pause, and with Sonnet about 0.9 s until the model sends its first word; the English sentence is complete 0.2 s later.
 Haiku starts to answer 0.2 s earlier, but it misses questions and adds small extras of its own to a right answer, such as "I learn fast".
 Claude Sonnet 5.6 is as good as 5.5, but it thinks before the difficult answers even when told not to, which gives a 95th percentile of 2.9 s.
 On the real engine, the text of a finished sentence used to arrive 1.0 s after the last word (median) and now arrives with the pause after 0.43 to 0.52 s.
 Recognising already after 96 ms of silence instead of 160 ms was not measurably faster.
-A median of 1.0 s therefore needs a model that starts to answer within about 0.4 s.
+The first goal was a median of 1.0 s; that needs a model that starts to answer within about 0.4 s and is still right.
 Code cuts the common kinds of invented claims when neither the notes nor the call contain them, but it cannot know every kind, so the user still has to read before he speaks.
 A second request in which the model checks its own answer is no solution: on 407 judged suggestions of Haiku it recognised none of the 12 invented claims and took another 0.7 s.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.

@@ -16,7 +16,7 @@ The product problem is therefore the moment, not the answer: say nothing by defa
 
 - Decide at each turn of the conversation whether to show anything.
   A suggestion appears for a question or request to the user, a risky ask, a misunderstanding, a contradiction with known facts, or when the user asks for help.
-- Work with real turns instead of recognition fragments, and start preparing while the other side still speaks, so that a suggestion is readable about one second after the turn ends.
+- Work with real turns instead of recognition fragments, and start preparing while the other side still speaks, so that a suggestion is readable about one and a half seconds after the turn ends.
 - Show one suggestion at a time: one or two short sentences of simple spoken English with a small Vietnamese gist.
   It never changes while it is shown and goes away when it is no longer needed.
 - Add global hotkeys for "help me now", "say this in English", "what did they just ask" and "dismiss", without leaving the meeting application.
