@@ -182,6 +182,7 @@ If it is missed, the levers in order are: a shorter first sentence, 500 ms decod
 - **Consequence**: the English text is shown when it is complete, not word by word.
   That costs about 0.2 s and gives text that never changes under the reader's eyes.
 - **Limit**: the check finds invented figures and names, not every invented claim ("I have done this many times").
+  Cutting known kinds of claims is a second net, not the solution: with a small model every run brought another kind, so a model that rarely invents is chosen instead, although it starts to answer 0.2 s later.
   The scoring run judges those, and every shown suggestion of the held-out run is read by a person.
 
 ### D6. Rules for the screen, as a state machine

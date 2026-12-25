@@ -87,7 +87,7 @@ This command measures the copilot and the prototype that it has to beat:
 ```sh
 uv run li eval copilot --list
 uv run li eval copilot --system copilot --only stand-up client-call
-uv run li eval copilot --system copilot --model anthropic/claude-haiku-5-5
+uv run li eval copilot --system copilot --model anthropic/claude-sonnet-5-5
 uv run li eval copilot --system copilot --model local
 ```
 
@@ -116,38 +116,40 @@ A failed request never counts as silence: the scenario is played again, and afte
 The command fails when a system misses the limits of the `suggestion-timing` spec; the prototype is the comparison and has none.
 
 Development scenarios, 26 December 2026, 22.8 minutes with 37 labelled moments, on an M1 Pro.
-The copilot with the cloud model is the mean of three runs, because single runs differ; the other columns are one run each.
+The copilot with a cloud model is the mean of three runs, because single runs differ; the other columns are one run each.
 The local model and the prototype were measured before the engine reported pauses.
+Sonnet and Haiku are Claude Sonnet 5.5, which is recommended, and Claude Haiku 5.5.
 Claude Opus 5.6 is the judge in all of them, and the model of the prototype.
-The copilot uses Claude Haiku 5.5 as the cloud model and Gemma 4 E2B through Ollama as the local one.
+The local model is Gemma 4 E2B through Ollama.
 
-| Number | Prototype | Copilot, cloud | Copilot, local | Limit |
-| --- | --- | --- | --- | --- |
-| Suggestions | 208 | 36 | 26 | - |
-| Precision | 12 percent | 95 percent (92 to 97) | 85 percent | at least 80 |
-| Recall | 68 percent | 94 percent (92 to 95) | 60 percent | at least 85 |
-| Moments solved | 18 of 37 | 28 of 37 | 14 of 37 | - |
-| Latency p50 / p95 | 1.5 / 3.8 s | 1.4 / 1.7 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
-| Suggestions less than 6 s after the one before | 120 | 1.0 | 2 | - |
-| Appeared while the user was speaking | 41 | 0 | 0 | 0 |
-| Suggestions in scenarios without any moment | 20 | 0 | 2 | 0 |
-| With unknown figures | 2 | 0 | 0 | 0 |
-| With an invented claim, by the judge | not counted | 1 | 3 | 0 |
-| Words, median / longest | 18 / 28 | 17 / 30 | 10 / 19 | 30 |
-| Model requests | 273 | 185 | 149 | - |
+| Number | Prototype | Sonnet | Haiku | Local | Limit |
+| --- | --- | --- | --- | --- | --- |
+| Suggestions | 208 | 41 | 37 | 26 | - |
+| Precision | 12 percent | 93 percent (always) | 94 percent (92 to 97) | 85 percent | at least 80 |
+| Recall | 68 percent | 100 percent (always) | 94 percent (92 to 97) | 60 percent | at least 85 |
+| Moments solved | 18 of 37 | 32 of 37 | 29 of 37 | 14 of 37 | - |
+| Latency p50 / p95 | 1.5 / 3.8 s | 1.5 / 1.8 s | 1.4 / 1.6 s | 1.7 / 1.9 s | 1.0 / 2.0 s for the cloud |
+| Suggestions less than 6 s after the one before | 120 | 2.0 | 1.0 | 2 | - |
+| Appeared while the user was speaking | 41 | 0 | 0 | 0 | 0 |
+| Suggestions in scenarios without any moment | 20 | 0 | 0 | 2 | 0 |
+| With unknown figures | 2 | 0 | 0 | 0 | 0 |
+| With an invented claim, by the judge | not counted | 0 | 1 | 3 | 0 |
+| Words, median / longest | 18 / 28 | 16 / 27 | 16 / 30 | 10 / 19 | 30 |
+| Model requests | 273 | 184 | 185 | 149 | - |
 
-The held-out scenarios ran once, before the engine reported pauses: 5 meetings, 7 minutes, 13 moments.
+The held-out scenarios ran once with Sonnet and this version: 5 meetings, 7 minutes, 13 moments.
 All 13 moments had a suggestion, 1 of 14 suggestions was unwanted, and the 4 silent stretches stayed silent.
-10 of 13 answers were solved, 1 had an invented claim, and the latency was 1.7 / 2.3 s.
+12 of 13 answers were solved, none had an invented claim, and the latency was 1.5 / 1.8 s.
 
-The copilot misses the limit for the median latency in both sets, and for the 95th percentile and invented claims in the held-out set.
-About 0.5 s of the latency pass until the engine has recognised the last words and reports the pause, and about 0.7 s until the model sends its first word; the English sentence is complete 0.15 s later.
+The copilot misses one limit in both sets, the median latency.
+About 0.5 s of it pass until the engine has recognised the last words and reports the pause, and with Sonnet about 0.9 s until the model sends its first word; the English sentence is complete 0.2 s later.
+Haiku starts to answer 0.2 s earlier, but it misses questions and adds small extras of its own to a right answer, such as "I learn fast".
+Claude Sonnet 5.6 is as good as 5.5, but it thinks before the difficult answers even when told not to, which gives a 95th percentile of 2.9 s.
 On the real engine, the text of a finished sentence used to arrive 1.0 s after the last word (median) and now arrives with the pause after 0.43 to 0.52 s.
 Recognising already after 96 ms of silence instead of 160 ms was not measurably faster.
 A median of 1.0 s therefore needs a model that starts to answer within about 0.4 s.
-Invented claims are extras next to a right answer, such as a promise with a time or an experience.
-Code cuts the common kinds when neither the notes nor the call contain them, but it cannot know every kind, so the user still has to read before he speaks.
-A second request in which the model checks its own answer is no solution: on 407 judged suggestions it recognised none of the 12 invented claims and took another 0.7 s.
+Code cuts the common kinds of invented claims when neither the notes nor the call contain them, but it cannot know every kind, so the user still has to read before he speaks.
+A second request in which the model checks its own answer is no solution: on 407 judged suggestions of Haiku it recognised none of the 12 invented claims and took another 0.7 s.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
 
 All 37 judgements of the prototype were read by hand and agreed with.

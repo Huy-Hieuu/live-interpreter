@@ -199,6 +199,13 @@ KNOWN = "Rate: 45 dollars. One internal tool in Go. The photos come next week. P
         ("It is 45 dollars. I can talk about a better rate.", "It is 45 dollars."),
         ("I can't give a discount or do it for free.", None),
         ("I'll check it and come back to you.", None),
+        ("I'll ask Tom and come back to you with a name.", "I'll ask Tom and come back to you."),
+        ("I can't guarantee that date. The photos come next week.", None),
+        ("The photos come next week, I guarantee it.", "The photos come next week."),
+        ("It's 212. Once we agree, I can show it quickly.", "It's 212."),
+        ("We pay every two weeks. It is 45 dollars.", "It is 45 dollars."),
+        ("I need fourteen days to pay.", ""),
+        ("You have fourteen days to pay.", None),
     ],
 )
 def test_claims_that_nobody_has_said_are_cut(say: str, left: str | None) -> None:
