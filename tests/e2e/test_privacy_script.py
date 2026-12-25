@@ -6,7 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-from support import silence, tone, write_config, write_wav
+import pytest
+from support import copilot_config, silence, tone, write_config, write_wav
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_privacy.py"
 
@@ -29,6 +30,20 @@ def test_a_local_session_talks_only_to_loopback_and_writes_no_audio(tmp_path: Pa
     assert "pass  the session completed" in lines
     assert any(line.startswith("pass  destination 127.0.0.1:") for line in lines), lines
     assert "pass  no audio file was created" in lines
+
+
+@pytest.mark.parametrize("mode", ["ok", "leak"])
+def test_a_copilot_model_on_this_mac_must_not_contact_anything_else(
+    tmp_path: Path, mode: str
+) -> None:
+    audio = write_wav(tmp_path / "public.wav", tone(3.2, amplitude=0.52) + silence(3.0))
+    config = copilot_config(tmp_path, mode, text="enabled = true\n")
+    result = check(
+        "session", "--file", str(audio), "--config", str(config), "--root", str(tmp_path)
+    )
+    foreign = "FAIL  destination 192.0.2.1:9" in result.stdout.splitlines()
+    assert (result.returncode, foreign) == ((1, True) if mode == "leak" else (0, False)), result
+    assert "pass  the session completed" in result.stdout
 
 
 def test_audio_files_are_found_by_name_and_by_content(tmp_path: Path) -> None:

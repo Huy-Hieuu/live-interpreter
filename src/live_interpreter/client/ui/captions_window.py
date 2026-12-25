@@ -12,7 +12,7 @@ import html
 import signal
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 from live_interpreter.config import Config
 
 from ..audio import AudioError
+from ..copilot.runner import open_copilot
 from ..headless import ConsolePrinter
 from ..session import Session, recover_sessions, session_sources
 from .app import PostingSink, SessionThread
@@ -466,6 +467,9 @@ def run_window_session(
     printer = ConsolePrinter(events=False)  # statuses and the transcript location
     poster = Poster()
     model = CaptionsModel(config.caption_lines, config.show_original, config.show_mic)
+    copilot = open_copilot(config, printer, printer.on_status)
+    if copilot:
+        config = replace(config, mic=True)
     try:
         sources = session_sources(
             config, file, fast, lambda text: poster.post(lambda: model.on_status(text))
@@ -476,7 +480,7 @@ def run_window_session(
     recover_sessions(config, printer.on_status)
     run_as_accessory()
     sinks = [printer, PostingSink(model, poster.post)]
-    session = Session(config, config_path, sources, sinks, title, fast)
+    session = Session(config, config_path, sources, sinks, title, fast, copilot)
     model.on_shown = session.metrics.shown
     markdown, error = show_session(config, model, session, poster)
     printer.saved(markdown)

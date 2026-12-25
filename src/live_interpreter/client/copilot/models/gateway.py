@@ -23,7 +23,9 @@ WARM_UP_S = 120.0  # a local model may have to be read from the disk first
 class AgreementNeeded(ModelError):
     def __init__(self, recipient: str) -> None:
         self.recipient = recipient
-        super().__init__(f"the copilot needs your agreement to send text to {recipient}")
+        super().__init__(
+            f"the copilot needs your agreement to send text to {recipient}; run li copilot check"
+        )
 
 
 class LimitReached(ModelError):

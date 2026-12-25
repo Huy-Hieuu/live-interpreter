@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import TextIO
 
@@ -12,6 +13,7 @@ from live_interpreter.config import Config, redact
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, Translation
 
 from .audio import AudioError
+from .copilot.runner import open_copilot
 from .session import Session, SessionError, recover_sessions, session_sources
 from .status import Status
 from .transcript.model import clock
@@ -27,6 +29,7 @@ class ConsolePrinter:
         self.out = out
         self.err = err
         self.events = events
+        self._noticed = ""
 
     def _line(self, text: str) -> None:
         print(redact(text), file=self.out, flush=True)
@@ -56,6 +59,24 @@ class ConsolePrinter:
         if status.state != "starting":
             self.on_status(status.describe())
 
+    # Copilot ---------------------------------------------------------------------------------
+
+    def show(self, say: str, vi: str, why: str) -> None:
+        self._line(f"suggestion {say}")
+        self.gist(vi, why)
+
+    def gist(self, vi: str, why: str) -> None:
+        if vi:
+            self._line(f"suggestion meaning {vi}{f' ({why})' if why else ''}")
+
+    def hide(self) -> None:
+        self._line("suggestion gone")
+
+    def notice(self, text: str) -> None:
+        if text and text != self._noticed:
+            self.on_status(text)
+        self._noticed = text
+
     def saved(self, markdown: Path | None) -> None:
         if markdown is None:
             self.on_status("no speech was recognised; nothing was saved")
@@ -67,13 +88,16 @@ def run_headless(
     config: Config, config_path: Path | None, file: Path | None, fast: bool, title: str | None
 ) -> int:
     printer = ConsolePrinter()
+    copilot = open_copilot(config, printer, printer.on_status)
+    if copilot:
+        config = replace(config, mic=True)
     try:
         sources = session_sources(config, file, fast, printer.on_status)
     except AudioError as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 2
     recover_sessions(config, printer.on_status)
-    session = Session(config, config_path, sources, [printer], title, fast)
+    session = Session(config, config_path, sources, [printer], title, fast, copilot)
 
     async def main() -> None:
         loop = asyncio.get_running_loop()

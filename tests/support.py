@@ -260,6 +260,41 @@ def write_config(tmp_path: Path, text: str = "", client: str = "") -> Path:
     return path
 
 
+# A copilot model in the dialect of `kind = "command"`; the argument is what it does:
+# `ok` answers, `leak` also opens a connection, `crash` ends, anything else never answers.
+COPILOT_MODEL = """
+import json, socket, sys
+mode = sys.argv[1]
+def send(**frame):
+    print(json.dumps(frame), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] != "prompt":
+        send(type="response", id=message["id"], success=True)
+    elif mode == "crash":
+        sys.exit(3)
+    elif mode in ("ok", "leak"):
+        if mode == "leak":  # an address for documentation; connecting UDP sends nothing
+            out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            out.connect(("192.0.2.1", 9))
+        for text in ("question\\n", "EN: I can do that.\\n", "VI: Được.\\n"):
+            send(type="message_update", assistantMessageEvent={"type": "text_delta", "delta": text})
+        send(type="prompt_result", id=message["id"])
+"""
+
+
+def copilot_config(tmp_path: Path, mode: str, recipient: str = "local", text: str = "") -> Path:
+    """`write_config` with the model above for the copilot; `text` adds keys to its table."""
+    script = tmp_path / "model.py"
+    script.write_text(COPILOT_MODEL)
+    command = json.dumps([sys.executable, str(script), mode, "{system_file}"])
+    return write_config(
+        tmp_path,
+        f'[copilot]\nmodel = "stub"\n{text}[models.stub]\nkind = "command"\n'
+        f'command = {command}\nrecipient = "{recipient}"\n',
+    )
+
+
 @contextmanager
 def running_engine(
     tmp_path: Path,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
@@ -9,17 +10,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from live_interpreter.client.copilot.models import ModelError
+from live_interpreter.client.copilot import notes, prompt
+from live_interpreter.client.copilot.coach import Coach
+from live_interpreter.client.copilot.models import Gateway, ModelError
+from live_interpreter.client.copilot.models.base import TextModel
 from live_interpreter.client.copilot.models.command import SYSTEM_FILE, CommandModel
+from live_interpreter.client.copilot.models.factory import create_model
+from live_interpreter.config import load_config
 
 from . import judge, prototype, score
 from .clock import TimedModel, run_warped
-from .replay import MakeSystem, replay
+from .replay import MakeSystem, Screen, replay
 from .scenario import Scenario, set_summary
 
 HELD_OUT_RUNS = Path("eval/copilot-held-out-runs.jsonl")
 SEED = 7
 ATTEMPTS = 3
+UNLIMITED = 1_000_000  # requests per hour: the clock of a replay is not a real one
 
 
 def command(model: str) -> list[str]:
@@ -31,6 +38,13 @@ def command(model: str) -> list[str]:
     )
 
 
+def _model(name: str, keep_history: bool = False) -> TextModel:
+    """`provider/model` runs through `omp`; a plain name is a [models.<name>] table."""
+    if "/" in name:
+        return CommandModel(command(name), recipient=None, keep_history=keep_history)
+    return create_model(load_config(), name)
+
+
 @dataclass(frozen=True)
 class SystemUnderTest:
     make: Callable[[TimedModel], MakeSystem]
@@ -39,7 +53,20 @@ class SystemUnderTest:
     has_limits: bool = True
 
 
+def _coach(model: TimedModel) -> MakeSystem:
+    def make(scenario: Scenario, screen: Screen) -> Coach:
+        clock = asyncio.get_running_loop().time
+        return Coach(Gateway(model, UNLIMITED, clock), notes.parse(scenario.notes), screen)
+
+    return make
+
+
 SYSTEMS = {
+    "copilot": SystemUnderTest(
+        _coach,
+        lambda scenario: prompt.system(notes.parse(scenario.notes)),
+        keep_history=False,
+    ),
     "prototype": SystemUnderTest(
         lambda model: lambda scenario, screen: prototype.Prototype(scenario, screen, model),
         prototype.instructions,
@@ -71,7 +98,7 @@ def _play_once(
     system: SystemUnderTest, scenario: Scenario, model: str, usage: Usage
 ) -> score.Result:
     async def run() -> score.Result:
-        raw = CommandModel(command(model), recipient=None, keep_history=system.keep_history)
+        raw = _model(model, system.keep_history)
         timed = TimedModel(raw)
         try:
             await raw.warm_up(system.instructions(scenario))
@@ -79,7 +106,7 @@ def _play_once(
         finally:
             usage.requests += timed.requests
             usage.failed += timed.failed
-            usage.cost_usd += raw.cost_usd
+            usage.cost_usd += getattr(raw, "cost_usd", 0.0)  # only a command reports it
             await raw.aclose()
         return score.judge_timing(scenario, shown)
 
@@ -142,8 +169,6 @@ def evaluate(
     judge_model: str | None,
     progress: Callable[[str], None],
 ) -> dict[str, Any]:
-    import asyncio
-
     usage, judge_usage = Usage(), Usage()
     results: dict[str, Sequence[score.Result]] = {}
     for name in names:

@@ -34,9 +34,16 @@ class Screen:
     def now_ms(self) -> int:
         return round((asyncio.get_running_loop().time() - self._started) * 1000)
 
-    def show(self, say: str, vi: str = "", reason: str = "") -> None:
+    def show(self, say: str, vi: str = "", why: str = "") -> None:
         self.hide()
-        self.shown.append(Shown(self.now_ms(), say, vi, reason))
+        self.shown.append(Shown(self.now_ms(), say, vi, why))
+
+    def gist(self, vi: str, why: str) -> None:
+        if self.shown:
+            self.shown[-1].vi, self.shown[-1].reason = vi, why
+
+    def notice(self, text: str) -> None:
+        pass
 
     def hide(self) -> None:
         if self.shown and self.shown[-1].until_ms is None:

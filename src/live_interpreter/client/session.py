@@ -4,12 +4,14 @@ transcript store and the caption view) and Session, which adds the transcript fi
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import itertools
+import json
 import sys
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from live_interpreter.config import Config, redact
 from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Translation
@@ -19,6 +21,7 @@ from .audio.file import FileSource
 from .audio.mic import MicSource
 from .audio.source import SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
+from .copilot.runner import Copilot
 from .endpoints import EndpointError, EnginePool
 from .link import Connected, EngineLink, LinkError
 from .metrics import SessionMetrics
@@ -35,6 +38,7 @@ from .transcript.model import (
     new_session_id,
 )
 
+SUGGESTIONS = "copilot.jsonl"  # what the copilot showed, beside the transcript
 LOG_TEXT_WARNING = "warning: debug.log_text is on; session text is written to the engine log"
 
 
@@ -218,6 +222,7 @@ class Session:
         sinks: Sequence[SessionSink],
         title: str | None = None,
         fast: bool = False,
+        copilot: Copilot | None = None,
     ) -> None:
         started_at = datetime.now().astimezone()
         info = SessionInfo(
@@ -229,14 +234,27 @@ class Session:
         self.writer = SessionWriter(history.sessions_dir(config.data_dir), info)
         recorder = TranscriptRecorder(self.writer)
         self.metrics = SessionMetrics()
-        self.controller = SessionController(
-            config, config_path, sources, [*sinks, recorder, self.metrics], fast=fast
-        )
+        self.copilot = copilot
+        all_sinks = [*sinks, recorder, self.metrics, *([copilot] if copilot else [])]
+        self.controller = SessionController(config, config_path, sources, all_sinks, fast=fast)
         self.controller.on_audio = self.metrics.audio
 
     async def run(self) -> None:
         """Run until the sources end or `stop` is called; raises SessionError."""
-        await self.controller.run()
+        if self.copilot is None:
+            return await self.controller.run()
+        await self.copilot.start(self._suggested)
+        try:
+            await self.controller.run()
+        finally:
+            await self.copilot.aclose()
+            self.metrics.copilot = self.copilot.report()
+
+    def _suggested(self, entry: dict[str, Any]) -> None:
+        # Losing this file must not cost him the suggestion. The directory exists, because a
+        # suggestion follows a final.
+        with contextlib.suppress(OSError), (self.writer.directory / SUGGESTIONS).open("a") as file:
+            file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def stop(self) -> None:
         self.controller.stop()
