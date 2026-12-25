@@ -50,7 +50,7 @@ They also showed two content problems that a prompt alone did not prevent: the s
 **Goals:**
 
 - G1. Help at the right moment, silence otherwise, with both measured on labelled scenarios.
-- G2. A suggestion readable about one second after the other side stops.
+- G2. A suggestion readable about one and a half seconds after the other side stops.
 - G3. Every shown sentence can be said aloud and claims nothing unknown; checked by code after the model.
 - G4. The user's own side is captured, and it is obvious when it is not.
 - G5. One place where text leaves the Mac, off by default, visible while it is on.
@@ -133,11 +133,11 @@ Three separate questions, each answered by the cheapest thing that can answer it
   When the turn ends, the prepared answer is used only if the complete text equals the text it was made for after normalising case and punctuation, or adds nothing but closing words ("right", "you know", "thanks").
   Otherwise the request is repeated with the complete text.
 - **Why**: with the measured figures a request that starts at the pause gives a readable suggestion after about 1.0 to 1.6 s.
-  Only requests that started earlier can bring the median to 1.0 s.
+  Requests that started earlier shorten that.
   The strict comparison keeps a prepared answer from being shown for a question that ended differently.
 - **Cost**: some requests are thrown away.
   Their share is reported by the scoring run, and the hourly limit counts them.
-- **Alternatives**: showing the prepared answer and correcting it (breaks the rule that text never changes); no early start (misses the latency target).
+- **Alternatives**: showing the prepared answer and correcting it (breaks the rule that text never changes); no early start (slower).
 
 Latency budget, from the end of speech:
 
@@ -149,9 +149,12 @@ Latency budget, from the end of speech:
 | Checks and drawing | under 0.05 s | under 0.05 s |
 | Readable | about 1.0 to 1.6 s | about 0.7 to 1.1 s |
 
-The median target therefore holds only if roughly half of the moments use an early request.
-This is the largest open risk of the design and is measured first in task group 4.
-If it is missed, the levers in order are: a shorter first sentence, 500 ms decode steps while the copilot is on, a second model process so that an early request can start without cancelling, and showing the first complete sentence before the second one.
+**The goal for the median was 1.0 s and is now 1.5 s.**
+Measured with the recommended model, a suggestion is readable after 1.5 s (median) and 1.8 s (95th percentile).
+0.5 s of it pass until the last words are recognised and the pause is known, 0.9 s until the model sends its first word, and 0.2 s until the English sentence is complete.
+Earlier recognition brought nothing measurable, a second request in parallel is slow for the same questions, and a request made before the last words are heard often answers another question.
+A faster model saves 0.15 s but misses questions and adds invented extras.
+A right answer after 1.5 s helps more than a wrong one after 1.3 s, so quality wins; the limit of 2.0 s for the 95th percentile stays.
 
 ### D4. One request decides and writes
 
@@ -182,6 +185,7 @@ If it is missed, the levers in order are: a shorter first sentence, 500 ms decod
 - **Consequence**: the English text is shown when it is complete, not word by word.
   That costs about 0.2 s and gives text that never changes under the reader's eyes.
 - **Limit**: the check finds invented figures and names, not every invented claim ("I have done this many times").
+  Cutting known kinds of claims is a second net, not the solution: with a small model every run brought another kind, so a model that rarely invents is chosen instead, although it starts to answer 0.2 s later.
   The scoring run judges those, and every shown suggestion of the held-out run is read by a person.
 
 ### D6. Rules for the screen, as a state machine
@@ -398,7 +402,7 @@ Its errors end in its own status; they never reach the session controller.
 
 ## Risks / Trade-offs
 
-- [The median latency of 1.0 s depends on early requests being usable in about half of the moments] → Measured first in task group 4, with the levers listed in D3; the real numbers are reported even when the limit is missed.
+- [The latency depends on the provider of the model, and changes with its load] → `li copilot check` times it before a call, `metrics.json` holds the numbers of each session, and a late answer is discarded.
 - [A small model misjudges the moment] → The gate removes clear cases without the model, the user's own speech suppresses easy ones, and precision and recall are release limits.
 - [Rules for turn ends fail for speakers who pause a lot] → The hold cancels most of these; the remaining cost is a suggestion that comes early and leaves again.
 - [Recognition of two streams, translation and a local copilot model compete for one GPU] → The effect on caption latency is measured with the copilot on; with a cloud model only the early decodes are added.

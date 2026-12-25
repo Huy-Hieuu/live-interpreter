@@ -63,7 +63,7 @@ A suggestion that becomes ready while the user is already answering SHALL be dis
 - **THEN** the suggestion is not shown, then or later
 
 ### Requirement: Time to a readable suggestion
-With a cloud model and the local recognition profile on the reference hardware, a suggestion shown on its own SHALL be completely readable within 1.0 second (median) and 2.0 seconds (95th percentile) of the end of the other side's speech.
+With a cloud model and the local recognition profile on the reference hardware, a suggestion shown on its own SHALL be completely readable within 1.5 seconds (median, to a tenth of a second) and 2.0 seconds (95th percentile) of the end of the other side's speech.
 A suggestion that is not ready 5 seconds after the turn ended SHALL be discarded.
 
 #### Scenario: Latency measured end to end

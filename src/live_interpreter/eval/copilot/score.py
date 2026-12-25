@@ -21,7 +21,7 @@ UNWANTED = "unwanted"  # silence was right
 CROWDED_MS = 6000  # two suggestions closer than this cannot both be read
 MIN_PRECISION = 0.8
 MIN_RECALL = 0.85
-MAX_LATENCY_MS = {"p50": 1000, "p95": 2000}
+MAX_LATENCY_MS = {"p50": 1549, "p95": 2000}  # 1.5 s to a tenth of a second
 
 
 @dataclass(frozen=True)

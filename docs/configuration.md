@@ -175,9 +175,11 @@ model = "claude"
 
 [models.claude]
 kind = "anthropic"
-model = "claude-haiku-5-5"
+model = "claude-sonnet-5-5"
 api_key_env = "ANTHROPIC_API_KEY"
 ```
+
+[The scores](evaluation.md) are the reason for this model: a smaller one answers a little earlier, but it misses questions and invents small extras.
 
 A command is a program that reads and writes lines of JSON, in the dialect of `omp --mode rpc`.
 Its `{system_file}` argument is replaced by the path of a private file with the instructions and notes, which other programs cannot see in the list of processes.
@@ -186,7 +188,7 @@ Its `{system_file}` argument is replaced by the path of a private file with the 
 ```toml
 [models.omp]
 kind = "command"
-command = ["omp", "--mode", "rpc", "--model", "anthropic/claude-haiku-5-5", "--thinking", "off", "--system-prompt", "{system_file}", "--no-tools", "--no-session", "--no-skills", "--no-rules", "--no-context-files", "--no-extensions"]
+command = ["omp", "--mode", "rpc", "--model", "anthropic/claude-sonnet-5-5", "--thinking", "off", "--system-prompt", "{system_file}", "--no-tools", "--no-session", "--no-skills", "--no-rules", "--no-context-files", "--no-extensions"]
 recipient = "Anthropic"
 hosts = ["api.anthropic.com"]
 ```

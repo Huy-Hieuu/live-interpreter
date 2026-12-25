@@ -15,7 +15,7 @@ MAX_SENTENCES = 2
 _MARKS = re.compile(r"[\[\]{}<>*#_|`]|https?:|www\.|^\s*(?:[-•]|\d+[.)])\s", re.MULTILINE)
 _REMARK = re.compile(
     r"\b(?:replace (?:this|the|with)|fill in|insert|you (?:could|can|should|might) (?:say|answer)"
-    r"|he (?:could|can|should) say|note:|as an ai|your notes|(?:not|nothing) in my notes"
+    r"|he (?:could|can|should) say|note:|as an ai|your notes|(?:not|nothing) in (?:my|the) notes"
     r"|private)\b|^(?:say|option)\b",
     re.IGNORECASE,
 )
@@ -35,20 +35,27 @@ _COMMON = {
 # compares the answer with the notes recognised none of them.
 _CLAIM = re.compile(
     # limits and absolutes
-    r"\b(?P<limit>lower|lowest|minimum|maximum|guarantee\w*|certified|nobody|always|never)\b"
+    r"\b(?P<limit>lower|lowest|minimum|maximum|certified|nobody|always|never)\b"
+    # to refuse a guarantee is no claim: "I can't guarantee that date"
+    r"|(?<!can't )(?<!cannot )(?<!not )(?<!no )\b(?P<promise>guarantee\w*)\b"
     r"|\b(?P<only>only (?:our|my|we|i))\b"
     # what he knows or has already done
-    r"|\bi(?:'m| am| have|'ve|) (?:\w+ )?(?P<done>learning|familiar|comfortable|expert|checked"
+    r"|\bi(?:'m| am| have|'ve|) (?:\w+ )?(?P<done>learn(?:ing)?|familiar|comfortable|expert|checked"
     r"|tested|asked|talked|spoken|discussed|confirmed|sent)\b"
     # what he gives away; "I can't do it for free" is no such offer
     r"|\b(?:i|we) (?:can|could|will) (?:\w+ ){0,5}?(?P<offer>(?:better|lower) (?:rate|price)"
     r"|discount|cheaper|for free|free of charge|(?:no|without) extra cost)\b"
-    # when he will do something
-    r"|\b(?P<when>today|tomorrow|tonight|(?:this|next) (?:morning|afternoon|evening|week|month)"
-    r"|right away|after lunch|after (?:the|this) (?:call|meeting)|by the end of"
+    # who pays: a small model turns "every two weeks, 14 days to pay" around
+    r"|\b(?P<pays>(?:i|we) (?:pay|need (?:[\w-]+ ){1,2}days to pay))\b"
+    # when he will do something, and how fast
+    r"|\b(?P<when>quickly|soon|shortly|today|tomorrow|tonight|right away"
+    r"|(?:this|next) (?:morning|afternoon|evening|week|month)|after lunch"
+    r"|after (?:the|this) (?:call|meeting)|by the end of"
     r"|in an? (?:few )?(?:minute|hour|day|week)s?)\b",
     re.IGNORECASE,
 )
+# "I'll come back to you" is true. What he brings with him then is a promise.
+_BRINGS = re.compile(r"\b(come back to you) with [^.,?!]+", re.IGNORECASE)
 # This many words in a row from the private notes are a quotation; shorter runs are often just
 # English, such as "the price for the first version". Figures never pass anyway.
 PRIVATE_RUN = 6
@@ -71,6 +78,9 @@ def trimmed(say: str) -> str:
 
 
 _CLAUSE = re.compile(r",? (?:and|but|so) |, ")
+_DEPENDENT = re.compile(
+    r"(?:once|if|when|after|before|as|since|because|while|until)\b", re.IGNORECASE
+)
 
 
 def _parts(text: str) -> list[str]:
@@ -95,7 +105,8 @@ def _kept(sentence: str, notes: str, call: str) -> str:
     if not _unsourced(sentence, notes, call):
         return sentence
     for match in reversed(list(_CLAUSE.finditer(sentence))):
-        if not _unsourced(head := sentence[: match.start()], notes, call):
+        head = sentence[: match.start()]
+        if not _DEPENDENT.match(head) and not _unsourced(head, notes, call):
             return head + "."
     return ""
 
@@ -103,6 +114,7 @@ def _kept(sentence: str, notes: str, call: str) -> str:
 def sourced(say: str, vi: str | None, notes: str, call: str) -> tuple[str, str | None]:
     """The words without what claims something nobody has said, and their meaning. The meaning
     is left out when it cannot be told which part of it still belongs to the words."""
+    say = _BRINGS.sub(r"\1", say)
     parts = _parts(say)
     kept = [_kept(part, notes, call) for part in parts]
     if kept == parts:
