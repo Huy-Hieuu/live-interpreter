@@ -193,6 +193,35 @@ Change them under `[hotkeys]` in the configuration.
 
 The model sometimes gives no words, or declines; the status line then says so.
 A suggestion can be wrong, so say only what you know is true.
+
+**After the call.**
+When you stop the session, the transcript is saved first, and then the same model writes the recap: summary, decisions, what each side promised, open questions, and a draft message to the other side.
+With a cloud model this takes a few seconds; a model on this Mac needs up to a minute for every ten minutes of talk, and it misses more than it finds.
+The notification opens the recap, and the menu has "Open last recap" and "Copy draft message".
+From the terminal:
+
+```bash
+uv run li recap <id>
+uv run li recap <id> --message
+```
+
+Under each point you see when it was said and the words themselves.
+A point that the transcript does not support is left out, and the recap says how many there were.
+`li` never sends the message; read it first.
+`--again` writes a recap anew, and a session without the copilot can get one this way too.
+
+**When something is wrong.**
+
+| You see | What it means | What to do |
+| --- | --- | --- |
+| "microphone is silent" in amber | No sound at all arrives, so the copilot cannot know when you answer. | Look for a mute switch, then check the input in System Settings, Sound. |
+| "microphone has not heard you yet" | There is sound, but none of your words so far. | Say a few words; choose the microphone you speak into as the input. |
+| "copilot not available" | The model did not answer. | Captions go on. Check the network, or start Ollama, and run `uv run li copilot check` after the call. |
+| "the notes are too long for" a model | Ollama reads only a part of them. | Start Ollama with `OLLAMA_CONTEXT_LENGTH=16384`, or shorten the notes. |
+| "The copilot is off" when the session starts | The configuration, the key, the notes folder or your agreement is missing; the text says which. | Correct it and start again. |
+| "no recap" | The model could not be reached after the call. | The transcript is saved. Run the command that the message names. |
+
+**The other people.**
 Tell the other side that you use an assistant when your agreement with them, or the law where you are, asks for it.
 
 ## 6. Interpreting a recording
@@ -207,7 +236,7 @@ uv run li start --file talk.wav
 
 ## 7. Where transcripts are stored
 
-Every session is saved in its own directory under `~/Library/Application Support/live-interpreter/sessions/`, with the transcript as Markdown (`transcript.md`) and JSON (`transcript.json`).
+Every session is saved in its own directory under `~/Library/Application Support/live-interpreter/sessions/`, with the transcript as Markdown (`transcript.md`) and JSON (`transcript.json`), and after a session with the copilot also the recap (`recap.md`, `recap.json`) and the suggestions you saw (`copilot.jsonl`).
 A session is saved while it runs, so a crash or a power cut does not lose it.
 Audio is never saved.
 [transcript-format.md](transcript-format.md) describes the files, and `client.data_dir` in the [configuration](configuration.md) moves them.

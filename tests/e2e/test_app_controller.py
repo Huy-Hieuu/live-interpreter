@@ -67,6 +67,28 @@ def test_session_started_and_stopped_from_the_menu_is_listed_and_opens(
     assert opened == [markdown.parent]
 
 
+def test_the_recap_follows_the_transcript(tmp_path: Path) -> None:
+    audio = write_wav(tmp_path / "talk.wav", tone(3.2, amplitude=0.52) + silence(0.8))
+    app = controller(tmp_path, audio, [])
+    app.config = load_config(copilot_config(tmp_path, "ok"))
+    app.view = ConsolePrinter()
+    app.copilot_on = True
+    events: list[str] = []
+    written = threading.Event()
+    app.on_saved = lambda markdown, error: events.append("transcript")
+
+    def on_recap(markdown: Path | None, error: str | None) -> None:
+        events.append("recap")
+        written.set()
+
+    app.on_recap = on_recap
+    app.start()
+    assert written.wait(30)
+    assert events == ["transcript", "recap"] and not app.recapping
+    recap = app.last_recap()
+    assert recap and "## Decisions\n\nNo decision was found." in recap.read_text()
+
+
 def test_a_source_that_cannot_start_is_reported(tmp_path: Path) -> None:
     app = controller(tmp_path, tmp_path / "unused.wav", [])
 

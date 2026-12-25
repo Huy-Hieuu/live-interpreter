@@ -57,6 +57,8 @@ Use invented notes and a public video with questions, or a test call with someon
 - [ ] Muting the input in System Settings shows an amber warning within 5 seconds, and the captions go on.
 - [ ] A headset connected during the call becomes the microphone within 3 seconds.
 - [ ] Your own answer removes the suggestion.
+- [ ] In a real call with headphones, the first words after a question are readable while you still think, and nothing appears while others talk to each other.
+- [ ] After Stop, the notification opens the recap; every decision and promise in it was really made.
 
 ## Menu bar app
 
@@ -84,6 +86,7 @@ These need the reference hardware and real models; see [evaluation.md](evaluatio
 - [ ] Contract suite against the `gpu` engine through the tunnel: `LI_ENGINE_URL=ws://127.0.0.1:9443 LI_ENGINE_TOKEN=<token> LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
 - [ ] Translation check set with the real models: `uv run li eval cases --profile mac` on the Mac, and `uv run li eval cases --profile gpu` on the GPU server.
 - [ ] Latency through the complete client, for `mac` and for `gpu`: `uv run li eval run --client`, then `uv run li eval check` on the report.
+- [ ] The copilot by voice, on the `mac` engine with Ollama running for the translation: `uv run li eval copilot --voice --model <the model you use>` passes its limits.
 - [ ] Soak, 3 hours, for `mac` and for `gpu`: `uv run python scripts/soak.py --minutes 180`.
 - [ ] Privacy with the default configuration: `uv run python scripts/check_privacy.py session --file <a public sample>` reports only loopback destinations and no audio file.
 - [ ] Privacy with the GPU endpoint: the same command with `--config <the GPU configuration>`, then `uv run python scripts/check_privacy.py find-audio --since <the printed time>` on the GPU server.

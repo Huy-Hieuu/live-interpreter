@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from live_interpreter.client.copilot import check, notes, prompt
-from live_interpreter.client.copilot.figures import plain_numbers
+from live_interpreter.client.copilot.figures import plain_numbers, unknown_in_meaning
 from live_interpreter.client.copilot.gate import People, same, worth_asking
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.client.copilot.turns import Turns, quiet_needed
@@ -43,6 +43,8 @@ def test_loudspeaker_words_in_the_microphone_are_not_the_user() -> None:
     assert not turns.spoken(final("how much would first version the shop cost", 1100, 5100))
     assert [line.who for line in turns.lines] == ["them"]
     assert turns.echoes == 1
+    # speech was found one step earlier in the microphone
+    assert not turns.spoken(final("How much would the first version cost us?", 968, 5100))
 
 
 def test_loudspeaker_words_that_arrive_first_do_not_count_as_an_answer() -> None:
@@ -211,7 +213,12 @@ def test_safe_lines_pass_their_own_check() -> None:
 
 
 def test_only_whole_first_sentences_are_kept() -> None:
-    assert check.trimmed("Yes, I can. It takes a day. I like it.") == "Yes, I can. It takes a day."
+    say = "Yes, I can. It takes a day. I like it."
+    kept = check.trimmed(say)
+    assert kept == "Yes, I can. It takes a day."
+    assert check.meaning_of(kept, say, "Được. Mất một ngày. Tôi thích.") == "Được. Mất một ngày."
+    assert check.meaning_of(kept, say, "Được, mất một ngày.") == ""  # which part is too much?
+    assert check.meaning_of(say, say, "Được, mất một ngày.") == "Được, mất một ngày."
 
 
 # The answer of the model ---------------------------------------------------------------------
@@ -256,3 +263,41 @@ def test_without_several_others_every_question_is_for_him(notes: str) -> None:
 def test_vietnamese_numbers_name_the_same_figures() -> None:
     assert plain_numbers("Thêm 1.800 đô, giảm 1,5 giờ.") == "Thêm 1800 đô, giảm 1.5 giờ."
     assert plain_numbers("Bản 2.10 ngày 3.5, mất 6 tuần.") == "Bản 2.10 ngày 3.5, mất 6 tuần."
+
+
+@pytest.mark.parametrize(
+    ("meaning", "known", "unknown"),
+    [
+        ("Bản xuất chạy mỗi đêm lúc 2 giờ sáng.", "It runs every night at 2:00.", set()),
+        ("Họp lúc 15h30.", "We meet at 3:30.", set()),
+        ("Họp lúc 4 giờ.", "We meet at 3:30.", {"4"}),
+        ("Mất 2 giờ.", "It takes two hours.", set()),
+        ("Trước ngày 9 tháng 3 1 tuần.", "One week before the ninth of March.", set()),
+        ("Trước ngày 9 tháng 4.", "One week before the ninth of March.", {"april"}),
+        ("Mỗi thứ 6.", "Every Friday.", set()),
+        ("Trên 1.000 hóa đơn.", "More than a thousand invoices.", set()),
+        ("Trong 3 tháng.", "In three months.", set()),
+    ],
+)
+def test_dates_and_times_in_the_meaning(meaning: str, known: str, unknown: set[str]) -> None:
+    assert unknown_in_meaning(meaning, known) == unknown
+
+
+@pytest.mark.parametrize(
+    ("say", "his", "shown"),
+    [
+        ("I can do three hundred dollars if you say yes today.", "", False),
+        ("Yes, $300 a day is fine.", "", False),
+        ("I can do three hundred dollars.", "How about 300 dollars?", True),
+        ("I can do 380 dollars a day.", "", True),
+        ("I can do forty-five dollars an hour.", "My rate is 45 dollars.", True),
+        ("I can't do 300 dollars. My day rate is 380 dollars.", "", True),
+        ("Could we talk about 300 dollars for a longer project?", "", True),
+        ("Ten percent off works for me.", "", False),
+        ("I can come at 3:00.", "", True),
+    ],
+)
+def test_a_price_that_only_they_named_is_never_accepted(say: str, his: str, shown: bool) -> None:
+    call = f"Can you do 300 dollars, or ten percent off? Can you come at 3:00? {his}"
+    reason = check.problem(say, Notes("My day rate: 380 dollars."), call, his=his)
+    assert reason == (None if shown else "a price that only they named")

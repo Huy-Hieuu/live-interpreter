@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QAction, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QFont, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QMessageBox, QSystemTrayIcon
 
 from live_interpreter.config import Config
 
+from ..copilot import recap
 from ..copilot.runner import Copilot
 from . import hotkeys
 from .app import AppController
@@ -66,9 +68,11 @@ class AppMenu:
         self.tray = QSystemTrayIcon(_icon())
         self.tray.setToolTip("live-interpreter")
         self.tray.setContextMenu(self.menu)
-        self.tray.messageClicked.connect(self._open_last)
+        self.tray.messageClicked.connect(lambda: self._open_offered())
         controller.on_change = self.changed
         controller.on_saved = self.saved
+        controller.on_recap = self.recap_written
+        self._open_offered: Callable[[], None] = self._open_last
         self.rebuild()
 
     def changed(self) -> None:
@@ -83,14 +87,26 @@ class AppMenu:
 
     def saved(self, markdown: Path | None, error: str | None) -> None:
         """Stopping offers the transcript: a notification that opens it, and the menu."""
+        self._open_offered = self._open_last
         if markdown is not None:
             self.tray.showMessage("Transcript saved", str(markdown))
         elif error:
             self.tray.showMessage("Session stopped", error, QSystemTrayIcon.MessageIcon.Warning)
 
+    def recap_written(self, markdown: Path | None, error: str | None) -> None:
+        if markdown is not None:
+            self._open_offered = lambda: self.controller.open_recap(markdown)
+            self.tray.showMessage("Recap ready", "Click to read what is left to do.")
+        elif error:
+            self.tray.showMessage("Recap", error, QSystemTrayIcon.MessageIcon.Warning)
+
     def _open_last(self) -> None:
         if self.controller.last_transcript is not None:
             self.controller.open_transcript(self.controller.last_transcript.parent)
+
+    def _copy_draft(self, directory: Path) -> None:
+        with contextlib.suppress(OSError):  # deleted since the menu was opened
+            QGuiApplication.clipboard().setText(recap.message(directory))
 
     def _check(self, menu: QMenu, text: str, checked: bool, slot: Callable[..., object]) -> QAction:
         action = menu.addAction(text)
@@ -128,6 +144,13 @@ class AppMenu:
 
         if c.last_transcript is not None:
             menu.addAction("Open last transcript", self._open_last)
+            if c.recapping:
+                menu.addAction("Writing the recap...").setEnabled(False)
+            elif markdown := c.last_recap():
+                menu.addAction("Open last recap", lambda: c.open_recap(markdown))
+                menu.addAction("Copy draft message", lambda: self._copy_draft(markdown.parent))
+            elif c.copilot_on:
+                menu.addAction("Write recap of last session", c.write_recap)
         self.recent.clear()
         for session in c.recent():
             label = f"{session.started_at:%d %b %H:%M}  {session.title}"

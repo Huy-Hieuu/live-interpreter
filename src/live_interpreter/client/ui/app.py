@@ -17,7 +17,7 @@ from live_interpreter.protocol import EngineInfo, Message
 
 from ..audio import AudioError, AudioSource
 from ..audio.tap import helper_path, running_apps
-from ..copilot import consent, notes
+from ..copilot import consent, notes, recap
 from ..copilot.coach import View
 from ..copilot.models import AgreementNeeded, ModelError, open_gateway
 from ..copilot.runner import Copilot, open_copilot
@@ -149,6 +149,8 @@ class AppController:
         self.quitting = False
         self.on_change: Callable[[], None] = lambda: None
         self.on_saved: Callable[[Path | None, str | None], None] = lambda markdown, error: None
+        self.recapping: Path | None = None  # the session whose recap is being written
+        self.on_recap: Callable[[Path | None, str | None], None] = lambda markdown, error: None
         self.on_quit: Callable[[], None] = lambda: None
         self.on_show_original: Callable[[bool], None] = model.set_show_original
 
@@ -204,6 +206,7 @@ class AppController:
             self.thread.stop()
 
     def _done(self, markdown: Path | None, error: str | None) -> None:
+        chosen = self.copilot.notes if self.copilot else None
         self.thread = None  # it returns right after handing over the result
         self.copilot = None
         self.on_copilot(None)
@@ -214,6 +217,43 @@ class AppController:
         self.on_change()
         if self.quitting:
             self.on_quit()
+        elif markdown and chosen:
+            self._recap(markdown.parent, chosen)
+
+    def write_recap(self) -> None:
+        """The recap of the last session, when it has none."""
+        if self.last_transcript:
+            try:
+                chosen = notes.load(self.config.data_dir, self.notes)
+            except notes.NotesError:
+                chosen = notes.Notes()
+            self._recap(self.last_transcript.parent, chosen)
+
+    def _recap(self, directory: Path, chosen: notes.Notes) -> None:
+        """Written in the background: another call may begin meanwhile."""
+        self.recapping = directory
+        self.on_change()
+
+        def work() -> None:
+            markdown = error = None
+            try:
+                markdown = recap.create(self.config, directory, chosen)
+            except (ModelError, TranscriptError, OSError) as exc:
+                error = recap.later(directory.name, exc)
+            self.post(lambda: done(markdown, error))
+
+        def done(markdown: Path | None, error: str | None) -> None:
+            if self.recapping == directory:
+                self.recapping = None
+            self.on_recap(markdown, error)
+            self.on_change()
+
+        threading.Thread(target=work, name="recap", daemon=True).start()
+
+    def last_recap(self) -> Path | None:
+        """The recap of the last session, if there is one."""
+        found = self.last_transcript and self.last_transcript.parent / recap.RECAP_MD
+        return found if found and found.is_file() else None
 
     def set_source(self, source: str) -> None:
         """`system`, or `app:<bundle identifier>`; used by the next session."""
@@ -278,8 +318,14 @@ class AppController:
         ]
 
     def open_transcript(self, directory: Path) -> None:
+        self._open(self.opener, directory)
+
+    def open_recap(self, markdown: Path) -> None:
+        self._open(history.open_file, markdown)
+
+    def _open(self, opener: Callable[[Path], None], path: Path) -> None:
         try:
-            self.opener(directory)
+            opener(path)
         except (OSError, TranscriptError) as exc:
             self.error = str(exc)
             self.on_change()

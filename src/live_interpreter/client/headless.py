@@ -14,6 +14,8 @@ from live_interpreter.protocol import EngineInfo, Final, Gap, Message, Partial, 
 
 from .audio import AudioError
 from .audio.mic import HEARD, MicState
+from .copilot import recap
+from .copilot.models import ModelError
 from .copilot.runner import open_copilot
 from .session import Session, SessionError, recover_sessions, session_sources
 from .status import Status
@@ -89,6 +91,21 @@ class ConsolePrinter:
         else:
             self.on_status(f"transcript saved: {markdown}")
 
+    def recap(self, session: Session, markdown: Path | None) -> None:
+        """Writes the recap of a session with the copilot; the transcript is already saved."""
+        if markdown is None or not session.copilot:
+            return
+        signal.signal(signal.SIGINT, signal.default_int_handler)  # it ended the session before
+        self.on_status("writing the recap; Ctrl+C skips it")
+        session_id = markdown.parent.name
+        try:
+            self.on_status(f"recap saved: {session.recap()}")
+            self.on_status(f"a draft message to send: li recap {session_id} --message")
+        except KeyboardInterrupt:
+            self.on_status(recap.later(session_id, "skipped"))
+        except ModelError as exc:
+            self.on_status(recap.later(session_id, exc))
+
 
 def run_headless(
     config: Config, config_path: Path | None, file: Path | None, fast: bool, title: str | None
@@ -121,5 +138,7 @@ def run_headless(
     except SessionError:  # the printer has shown the reason
         status = 1
     # Whatever happened, keep what was received.
-    printer.saved(session.finish())
+    markdown = session.finish()
+    printer.saved(markdown)
+    printer.recap(session, markdown)
     return status

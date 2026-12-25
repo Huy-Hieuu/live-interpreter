@@ -37,6 +37,13 @@ def start(
     return result.stdout.splitlines(), result.stderr
 
 
+def li(tmp_path: Path, *args: str) -> str:
+    command = [sys.executable, "-m", "live_interpreter", "--config", str(tmp_path / "config.toml")]
+    result = subprocess.run([*command, *args], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
 def session_dir(tmp_path: Path) -> Path:
     [found] = [p for p in (tmp_path / "data" / "sessions").iterdir() if p.is_dir()]
     return found
@@ -59,6 +66,10 @@ def test_a_suggestion_is_shown_and_kept_with_the_session(tmp_path: Path) -> None
     copilot = json.loads((directory / "metrics.json").read_text())["copilot"]
     assert copilot["requests"] >= 1 and copilot["counts"]["shown"] == 1
     assert "I can do that" not in (directory / "metrics.json").read_text()
+    assert f"recap saved: {directory / 'recap.md'}" in status
+    assert li(tmp_path, "recap", directory.name, "--message").startswith("Hi,\n\nThank you")
+    li(tmp_path, "delete", directory.name, "--yes")
+    assert not directory.exists()
 
 
 @pytest.mark.parametrize("mode", ["crash", "stall"])
@@ -66,7 +77,9 @@ def test_a_broken_model_changes_nothing_in_captions_and_transcript(
     tmp_path: Path, mode: str
 ) -> None:
     plain, _ = start(tmp_path / "plain", None)
-    lines, _ = start(tmp_path / mode, mode)
+    lines, status = start(tmp_path / mode, mode)
+    saved, no_recap = status.index("transcript saved"), status.index("no recap: ")
+    assert saved < no_recap and f"li recap {session_dir(tmp_path / mode).name}" in status
     assert captions(plain) and captions(lines) == captions(plain)
     assert not any(line.startswith("suggestion") for line in lines)
     texts = []

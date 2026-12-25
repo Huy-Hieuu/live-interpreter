@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from itertools import pairwise
 
-from .figures import unknown_figures
+from .figures import DATES, unknown_figures
 from .notes import Notes
 from .turns import words
 
@@ -54,6 +54,18 @@ _CLAIM = re.compile(
     r"|in an? (?:few )?(?:minute|hour|day|week)s?)\b",
     re.IGNORECASE,
 )
+# an amount with its currency: "$300", "three hundred dollars", "10 percent"
+_MONEY = re.compile(
+    r"[$€£] ?[\d,.]*\d|(?:[\w,.-]+ ){0,3}[\w,.-]+ ?(?:dollars?|euros?|pounds?|usd|eur|percent|%)",
+    re.IGNORECASE,
+)
+_AGREES = re.compile(
+    r"\b(?:i|we)(?:'ll|'m| can| could| will| would| am| are)? (?:\w+ )?(?:do|accept|take|agree|go"
+    r"|offer|work|make|give|start|lower|okay|ok|fine|happy)\b"
+    r"|^(?:yes|yeah|sure|okay|ok|deal|agreed|fine)\b|\b(?:works|is (?:fine|okay|ok|good))\b",
+    re.IGNORECASE,
+)
+_REFUSES = re.compile(r"\b(?:no|not|never|cannot)\b|n't\b|\?", re.IGNORECASE)
 # "I'll come back to you" is true. What he brings with him then is a promise.
 _BRINGS = re.compile(r"\b(come back to you) with [^.,?!]+", re.IGNORECASE)
 # This many words in a row from the private notes are a quotation; shorter runs are often just
@@ -63,6 +75,24 @@ PRIVATE_RUN = 6
 
 def _names(text: str) -> set[str]:
     return {name.lower().replace("’", "'").removesuffix("'s") for name in _CAPITAL.findall(text)}
+
+
+def unknown_names(text: str, *known: str) -> set[str]:
+    """Capitalised words inside the sentences of `text` that occur in none of the known texts.
+    Days and months are no names; `unknown_figures` knows their forms."""
+    found = {word.removesuffix("'s") for word in words(" ".join(known))}
+    return _names(text) - found - _COMMON - DATES
+
+
+def accepts_a_price(say: str, *his: str) -> bool:
+    """Whether the words agree to an amount of money that his notes and his own words do not
+    contain, so that only the other side has named it. Only he can decide that."""
+    return any(
+        _AGREES.search(sentence)
+        and not _REFUSES.search(sentence)
+        and unknown_figures(" ; ".join(_MONEY.findall(sentence)), *his)
+        for sentence in _parts(say)
+    )
 
 
 def _runs(text: str) -> set[tuple[str, ...]]:
@@ -87,6 +117,15 @@ def _parts(text: str) -> list[str]:
     text = text.strip()
     ends = [0, *(match.end() for match in _SENTENCE.finditer(text)), len(text)]
     return [part for a, b in pairwise(ends) if (part := text[a:b].strip())]
+
+
+def meaning_of(kept: str, say: str, vi: str) -> str:
+    """The part of the meaning that belongs to `kept`, the first sentences of `say`; empty when
+    that cannot be told."""
+    count, parts = len(_parts(kept)), _parts(vi)
+    if count == len(_parts(say)):
+        return vi
+    return " ".join(parts[:count]) if len(parts) == len(_parts(say)) else ""
 
 
 def _unsourced(sentence: str, notes: str, call: str) -> bool:
@@ -128,9 +167,10 @@ def sourced(say: str, vi: str | None, notes: str, call: str) -> tuple[str, str |
     return left, " ".join(part for part, k in zip(meaning, kept, strict=True) if k)
 
 
-def problem(say: str, notes: Notes, call: str, his_own: bool = False) -> str | None:
+def problem(say: str, notes: Notes, call: str, his_own: bool = False, his: str = "") -> str | None:
     """Why this text must not be shown, or None. The reason contains no text of the call.
-    With `his_own`, it is a translation of what he typed: the facts are his."""
+    With `his_own`, it is a translation of what he typed: the facts are his. `his` is what he
+    said in the call."""
     count = len(say.split())
     if not count:
         return "empty"
@@ -145,9 +185,10 @@ def problem(say: str, notes: Notes, call: str, his_own: bool = False) -> str | N
     # Private figures are in neither text, so they count as unknown and never pass
     if unknown_figures(say, notes.public, call):
         return "a figure without a source"
-    known = {word.removesuffix("'s") for word in words(f"{notes.public} {call}")}
-    if _names(say) - known - _COMMON:
+    if unknown_names(say, notes.public, call):
         return "a name without a source"
+    if accepts_a_price(say, notes.public, his):
+        return "a price that only they named"
     if _runs(say) & (_runs(notes.private) - _runs(notes.public) - _runs(call)):
         return "private notes"
     return None

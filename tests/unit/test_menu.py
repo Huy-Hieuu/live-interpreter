@@ -30,6 +30,9 @@ class FakeController:
         self.last_transcript: Path | None = Path("/sessions/1/transcript.md")
         self.on_change: Any = None
         self.on_saved: Any = None
+        self.on_recap: Any = None
+        self.recapping: Path | None = None
+        self.recap: Path | None = None
 
     def status(self) -> str:
         return "live on gpu (fallback)" if self.running else "not running"
@@ -70,6 +73,15 @@ class FakeController:
 
     def set_source(self, source: str) -> None:
         self.calls.append(("set_source", (source,)))
+
+    def last_recap(self) -> Path | None:
+        return self.recap
+
+    def write_recap(self) -> None:
+        self.calls.append(("write_recap", ()))
+
+    def open_recap(self, markdown: Path) -> None:
+        self.calls.append(("open_recap", (markdown,)))
 
     def open_transcript(self, directory: Path) -> None:
         self.calls.append(("open_transcript", (directory,)))
@@ -150,3 +162,28 @@ def test_the_copilot_is_chosen_in_the_menu_and_can_be_asked_there(app: QApplicat
     assert actions(menu.notes)["shop"].isChecked()
     items["Help me now\t\u2303\u2325H"].trigger()
     assert screen.pressed == ["help"]
+
+
+def test_the_recap_is_written_opened_and_its_message_copied(
+    app: QApplication, tmp_path: Path
+) -> None:
+    fake = FakeController()
+    menu = AppMenu(fake, None)  # type: ignore[arg-type]
+    assert "Write recap of last session" not in actions(menu.menu)  # the copilot is off
+    fake.copilot_on = True
+    menu.rebuild()
+    actions(menu.menu)["Write recap of last session"].trigger()
+    fake.recapping = tmp_path
+    menu.rebuild()
+    assert not actions(menu.menu)["Writing the recap..."].isEnabled()
+
+    fake.recapping, fake.recap = None, tmp_path / "recap.md"
+    (tmp_path / "recap.json").write_text('{"message": "Hi Ruth, thank you."}')
+    menu.recap_written(fake.recap, None)
+    menu.tray.messageClicked.emit()  # the notification opens it
+    menu.rebuild()
+    actions(menu.menu)["Open last recap"].trigger()
+    actions(menu.menu)["Copy draft message"].trigger()
+    assert QApplication.clipboard().text() == "Hi Ruth, thank you."
+    opened = ("open_recap", (fake.recap,))
+    assert fake.calls == [("write_recap", ()), opened, opened]

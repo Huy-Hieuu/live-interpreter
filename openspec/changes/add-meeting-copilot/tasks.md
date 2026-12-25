@@ -49,8 +49,8 @@ Scenarios, notes and expected answers are invented.
 
 ## 7. Recap and follow-up
 
-- [ ] 7.1 Implement the recap with checked sources, `li recap <session>`, the entry in the menu, and deletion with the session. Spec: `meeting-recap`. Accept: tests with a stub model cover an invalid source, a figure without support, an empty call, a failing model and a long transcript processed in parts.
-- [ ] 7.2 Implement the follow-up draft from checked points, with an entry to copy it. Spec: `meeting-recap`. Accept: tests show that private figures and points without a source never reach the draft; the recaps of all development scenarios are read by hand, and the pull request states how many points were right, wrong and missing.
+- [x] 7.1 Implement the recap with checked sources, `li recap <session>`, the entry in the menu, and deletion with the session. Spec: `meeting-recap`. Accept: tests with a stub model cover an invalid source, a figure without support, an empty call, a failing model and a long transcript processed in parts.
+- [x] 7.2 Implement the follow-up draft from checked points, with an entry to copy it. Spec: `meeting-recap`. Accept: tests show that private figures and points without a source never reach the draft; the recaps of all development scenarios are read by hand, and the pull request states how many points were right, wrong and missing.
 
 ## 8. Proof and user guide
 

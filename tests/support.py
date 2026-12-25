@@ -261,7 +261,8 @@ def write_config(tmp_path: Path, text: str = "", client: str = "") -> Path:
 
 
 # A copilot model in the dialect of `kind = "command"`; the argument is what it does:
-# `ok` answers, `leak` also opens a connection, `crash` ends, anything else never answers.
+# `ok` answers, `leak` also opens a connection, `crash` ends, anything else never answers. Only
+# `ok` can write a recap; the others end.
 COPILOT_MODEL = """
 import json, socket, sys
 mode = sys.argv[1]
@@ -271,13 +272,17 @@ for line in sys.stdin:
     message = json.loads(line)
     if message["type"] != "prompt":
         send(type="response", id=message["id"], success=True)
-    elif mode == "crash":
+    elif mode == "crash" or (mode != "ok" and message["message"].startswith("Transcript:")):
         sys.exit(3)
     elif mode in ("ok", "leak"):
         if mode == "leak":  # an address for documentation; connecting UDP sends nothing
             out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             out.connect(("192.0.2.1", 9))
-        for text in ("question\\n", "EN: I can do that.\\n", "VI: Được.\\n"):
+        if message["message"].startswith("Transcript:"):
+            answer = ("ME [1] Do that.\\n",)
+        else:
+            answer = ("question\\n", "EN: I can do that.\\n", "VI: Được.\\n")
+        for text in answer:
             send(type="message_update", assistantMessageEvent={"type": "text_delta", "delta": text})
         send(type="prompt_result", id=message["id"])
 """

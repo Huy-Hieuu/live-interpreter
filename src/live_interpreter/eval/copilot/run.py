@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
-from live_interpreter.client.copilot import notes, prompt
+from live_interpreter.client.copilot import consent, notes, prompt
 from live_interpreter.client.copilot.coach import Coach
 from live_interpreter.client.copilot.models import Gateway, ModelError
 from live_interpreter.client.copilot.models.base import TextModel
@@ -18,7 +19,7 @@ from live_interpreter.client.copilot.models.command import SYSTEM_FILE, CommandM
 from live_interpreter.client.copilot.models.factory import create_model
 from live_interpreter.config import load_config
 
-from . import judge, prototype, score
+from . import judge, prototype, score, voice
 from .clock import TimedModel, run_warped
 from .replay import MakeSystem, Screen, replay
 from .scenario import Scenario, set_summary
@@ -86,12 +87,38 @@ class Usage:
     cost_usd: float = 0.0
 
 
-def play(name: str, scenario: Scenario, model: str, usage: Usage) -> score.Result:
+def _play_voice(scenario: Scenario, model: str, usage: Usage) -> score.Result:
+    """The copilot in a complete session on the configured engine, with spoken lines."""
+    with TemporaryDirectory(prefix="li-eval-") as folder:
+        config = replace(load_config(), data_dir=Path(folder))
+        if "/" in model:
+            table = {"kind": "command", "command": command(model), "recipient": "local"}
+            config = replace(config, models={**config.models, "voice": table})
+            model = "voice"
+        config = replace(config, copilot=replace(config.copilot, model=model))
+        if recipient := create_model(config).recipient:
+            consent.agree(config.data_dir, recipient)  # only invented text goes there
+        spoken, paths = voice.speak(scenario, Path(folder))
+        shown, session = voice.replay(spoken, paths, config, None)
+        assert session.copilot
+        report = session.copilot.report()
+        usage.requests += report["requests"]
+        usage.failed += report["failed"]
+        usage.cost_usd += getattr(session.copilot.gateway.model, "cost_usd", 0.0)
+    return score.judge_timing(spoken, shown)
+
+
+def play(
+    name: str, scenario: Scenario, model: str, usage: Usage, spoken: bool = False
+) -> score.Result:
     """Play one scenario. A failed request would look like silence, so the scenario is played
     again, and after the last attempt there is no result at all."""
     for _ in range(ATTEMPTS):
         failed = usage.failed
-        result = _play_once(SYSTEMS[name], scenario, model, usage)
+        if spoken:
+            result = _play_voice(scenario, model, usage)
+        else:
+            result = _play_once(SYSTEMS[name], scenario, model, usage)
         if usage.failed == failed:
             return result
     raise ModelError(f"{scenario.name}: the model failed in {ATTEMPTS} attempts, nothing scored")
@@ -172,13 +199,14 @@ def evaluate(
     model: str,
     judge_model: str | None,
     progress: Callable[[str], None],
+    spoken: bool = False,
 ) -> dict[str, Any]:
     usage, judge_usage = Usage(), Usage()
     results: dict[str, Sequence[score.Result]] = {}
     for name in names:
         done = []
         for scenario in scenarios:
-            result = play(name, scenario, model, usage)
+            result = play(name, scenario, model, usage, spoken)
             done.append(result)
             progress(
                 f"{name}  {scenario.name}: {len(result.judged)} suggestions, "
@@ -188,6 +216,7 @@ def evaluate(
     report: dict[str, Any] = {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "model": model,
+        "voice": spoken,
         "judge_model": judge_model,
         "held_out": any(s.held_out for s in scenarios),
         "set": set_summary(scenarios),
@@ -220,6 +249,6 @@ def evaluate(
 def note_held_out_run(report: dict[str, Any], path: Path = HELD_OUT_RUNS) -> None:
     """Every look at the held-out set is written down, because each one makes it weaker."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    line = {key: report[key] for key in ("created_at", "model", "systems")}
+    line = {key: report[key] for key in ("created_at", "model", "voice", "systems")}
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(line, ensure_ascii=False) + "\n")

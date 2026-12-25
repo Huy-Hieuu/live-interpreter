@@ -16,7 +16,7 @@ from typing import Any, Protocol
 from live_interpreter.protocol import Activity, Final, Message, Partial, Translation
 
 from . import check, prompt
-from .figures import plain_numbers
+from .figures import unknown_in_meaning
 from .gate import People, asks, same, worth_asking
 from .memory import Memory
 from .models import Gateway, ModelError, ModelRequest
@@ -347,7 +347,9 @@ class Coach:
                 job.unchecked = check.trimmed(say)
                 say, _ = check.sourced(job.unchecked, None, self.notes.public, job.call)
                 self.counts["shortened"] += say != job.unchecked
-            reason = check.problem(say, self.notes, self.turns.said(), bool(job.typed))
+            reason = check.problem(
+                say, self.notes, self.turns.said(), bool(job.typed), self.turns.said_by_him()
+            )
             if reason is None:
                 job.say = say
             else:
@@ -404,12 +406,13 @@ class Coach:
         vi = job.answer.vi or ""
         if job.typed:
             return vi, ""
+        vi = check.meaning_of(job.unchecked, job.answer.say or "", vi)
         vi = check.sourced(job.unchecked, vi, self.notes.public, job.call)[1] or ""
         why = "" if job.answer.kind == "question" else job.answer.why or ""
         known = (self.notes.public, self.turns.said())
-        if check.unknown_figures(plain_numbers(vi), *known):
+        if unknown_in_meaning(vi, *known):
             vi = ""
-        return vi, "" if check.unknown_figures(plain_numbers(why), *known) else why
+        return vi, "" if unknown_in_meaning(why, *known) else why
 
     def _hide(self, reason: str) -> None:
         if self._shown is None:

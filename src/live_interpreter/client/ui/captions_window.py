@@ -527,4 +527,5 @@ def run_window_session(
     markdown, error = show_session(config, model, session, poster, on_window)
     screen.stop()
     printer.saved(markdown)
+    printer.recap(session, markdown)
     return 1 if error else 0

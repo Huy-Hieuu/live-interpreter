@@ -103,7 +103,7 @@ The MVP change defines nine capabilities:
 | `data-privacy` | Where audio and text may go, and what is never stored or logged. |
 
 The change `add-meeting-copilot` adds an optional helper that suggests what to say next in a meeting.
-It can be tried: see [the user guide](docs/user-guide.md#5-the-meeting-copilot); better microphone monitoring, call memory and the recap come next.
+After the call it writes a recap with decisions, promises and a draft message; [the user guide](docs/user-guide.md#5-the-meeting-copilot) shows how to use it.
 Its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it will do and how it affects privacy.
 
 Suggested reading order: `proposal.md`, then `design.md`, then the specs, then `tasks.md`.
