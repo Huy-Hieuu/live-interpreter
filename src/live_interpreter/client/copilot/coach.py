@@ -17,7 +17,7 @@ from live_interpreter.protocol import Activity, Final, Message, Partial, Transla
 
 from . import check, prompt
 from .figures import plain_numbers
-from .gate import People, asks, same, worth_asking
+from .gate import People, asks, has_content, same, whole_question, worth_asking
 from .memory import Memory
 from .models import Gateway, ModelError, ModelRequest
 from .notes import Notes
@@ -25,9 +25,9 @@ from .terms import Terms
 from .turns import QUIET_S, THEM, Turns, quiet_needed, words
 
 SETTLE_S = 0.05  # a final in the middle of speech is followed at once by the next partial
-BREATH_S = 0.7  # a shorter pause may be a breath between two sentences
+BREATH_S = 0.3  # a shorter pause may be a breath between two sentences
 NOISE_S = 2.0  # voice without new words, for example music: it does not keep a turn open
-EARLY_GAP_S = 1.5  # between two requests made while the other side is speaking
+EARLY_GAP_S = 0.8  # between two requests made while the other side is speaking
 LATE_S = 5.0  # after the end of the turn an answer is of no use any more
 TIMEOUT_S = 4.5
 TAKES_PART_S = 60.0  # after his own words, a question in a group can still be for him
@@ -37,10 +37,16 @@ MOVED_ON_WORDS = 8  # of the other side, after which a suggestion belongs to the
 MIC = "mic"
 WISH_TIMEOUT_S = 10.0  # he asked for it and waits
 ASKED, TYPED = "asked", "typed"
+READ_S = 4.0  # to read words that nobody waits for, before others replace them
+FOLLOW_GAP_S = 3.0  # between requests for such words while the other side goes on
 ASKED_LINES = 40  # how far back a question is still "just now"
 KEPT_TRANSLATIONS = 200
 # Only he himself replaces what he asked for within this time; reading a question is quicker
 HELD_S, ASKED_HELD_S = 10.0, 4.0
+NOT_AVAILABLE = "copilot not available"  # followed by the reason
+PREPARING = "copilot: preparing…"
+NOTHING_SAID = "copilot: nobody has said anything yet"
+LIMIT_REACHED = "copilot: hourly limit reached, only on request"
 
 
 class View(Protocol):
@@ -57,6 +63,11 @@ class View(Protocol):
 
     def hide(self) -> None: ...
 
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        """Only with `always`: an answer to the words `about` that came too late to be the
+        current one. He may still want it."""
+        ...
+
     def notice(self, text: str) -> None:
         """The state of the copilot; empty when it works."""
         ...
@@ -72,8 +83,10 @@ class _Job:
         self.typed = ""  # what he wants to say, in Vietnamese
         self.seg = 0  # of the words of the other side that are shown
         self.released = False  # the turn has ended with this text
+        self.ended = False  # it had ended once, even if they went on afterwards
         self.shown = False
         self.done = False  # the answer is complete, or there will be none
+        self.aside = False  # the talk went on, but the answer is still wanted
         self.received = ""
         self.answer = prompt.Answer()
         self.say: str | None = None  # after the check
@@ -92,14 +105,18 @@ class Coach:
         view: View,
         log: Callable[[dict[str, Any]], None] = lambda entry: None,
         on_request: Gateway | None = None,
+        always: bool = False,
     ) -> None:
+        """With `always` there are words for every turn; those that nobody waits for have the
+        kind `prompt.FOLLOW`."""
+        self.always = always
         self.gateway = gateway
         # Its instructions differ, and a command would have to start again for each change
         self.on_request = on_request or gateway
         self.notes = notes
         self.view = view
         self.log = log  # what was shown, for the session directory
-        self.system = prompt.system(notes)
+        self.system = prompt.system(notes, prompt.ALWAYS if always else prompt.DECIDE)
         self.request_system = prompt.system(notes, prompt.ON_REQUEST)
         self.people = People.of(notes.public)
         self.terms = Terms.of(notes.public)
@@ -128,6 +145,11 @@ class Coach:
         self._ways = 0  # how often he asked for another way to say it
         self._translations: dict[int, str] = {}
 
+    @property
+    def about(self) -> str:
+        """The words of the other side that the suggestion on the screen belongs to."""
+        return self._shown.text if self._shown else ""
+
     # Session events --------------------------------------------------------------------------
 
     def on_event(self, source: str, msg: Message) -> None:
@@ -148,8 +170,9 @@ class Coach:
             self._they_said(msg)
 
     def _waiting(self) -> bool:
-        """The answer to this turn is still being prepared."""
-        return self._job is not None and not self._job.shown and not self._job.done
+        """The answer to this turn is still being prepared, or held back until the turn ends."""
+        job = self._job
+        return job is not None and not job.shown and (not job.done or job.say is not None)
 
     def _activity(self, msg: Activity) -> None:
         """The engine heard that the other side stopped or goes on, before it closes the
@@ -167,9 +190,17 @@ class Coach:
             self._job.released = False  # the turn may go on
         self._wait_for_the_end(text)
 
+    def _quiet_needed(self, text: str) -> float:
+        """The recogniser can send the question mark a second after the words. With `always`
+        the words of a question are enough."""
+        needed = quiet_needed(text)
+        if self.always and whole_question(text):
+            return min(needed, QUIET_S["complete"])
+        return needed
+
     def _wait_for_the_end(self, text: str) -> None:
         quiet = self._loop.time() - self._origin - self._quiet_from / 1000
-        needed = quiet_needed(text)
+        needed = self._quiet_needed(text)
         if self._hears:
             quiet, needed = 0.0, max(needed, NOISE_S)
         elif self._hears is False:  # without these events, only the long pause sends a final
@@ -192,18 +223,21 @@ class Coach:
         if ended and grown <= 0:
             return  # the same words again, now as a final
         self._ended = False
-        self._quiet_from = msg.end_ms
+        # Words can arrive after the pause that follows them; the pause began at its own time
+        paused = self._hears is False
+        if not paused:
+            self._quiet_from = msg.end_ms
         if self._job and not self._job.shown and not self._job.wish and grown > 0:
             self._job.released = False  # the turn goes on
         if self._shown:
             self._words_since += max(0, grown)
             if self._words_since >= MOVED_ON_WORDS and self._loop.time() >= self._held_until:
                 self._hide("moved_on")
-        if self.turns.open:
+        if self.turns.open and not paused:
             self._cancel_timer("turn")
         else:
             self._wait_for_the_end(text)
-        self._prepare(text)
+        self._prepare(text, at_pause=paused)
 
     def _user_said(self, msg: Partial | Final) -> None:
         if not self.turns.spoken(msg):
@@ -234,13 +268,20 @@ class Coach:
         if (
             self._speaking
             or quiet_needed(text) > QUIET_S["complete"]
+            and not (at_pause and self._quiet_needed(text) <= QUIET_S["complete"])
             or not self._worth_asking(text)
-            or not (at_pause or (asks(text) and now - self._early_at >= EARLY_GAP_S))
+            or not (at_pause or self._worth_preparing(text, now - self._early_at))
             or (self._job and same(self._job.text, text))
         ):
             return
         self._early_at = now
         self._start(text, early=True)
+
+    def _worth_preparing(self, text: str, since: float) -> bool:
+        """While they speak: a request now, `since` seconds after the last one?"""
+        if asks(text):
+            return since >= EARLY_GAP_S
+        return self.always and since >= FOLLOW_GAP_S
 
     def _turn_ended(self) -> None:
         text = self.turns.text()
@@ -253,14 +294,15 @@ class Coach:
         if not (self._job and same(self._job.text, text)):
             self._start(text, early=False)
         if self._job:
-            self._job.released = True
+            self._job.released = self._job.ended = True
             self.counts["turns"] += 1
             self.counts["prepared"] += self._job.early
             self._show()
 
     def _worth_asking(self, text: str) -> bool:
         takes_part = self._loop.time() - self._spoke_at < TAKES_PART_S
-        return worth_asking(text) and self.people.may_mean_him(text, takes_part)
+        worth = has_content(text) if self.always else worth_asking(text)
+        return worth and self.people.may_mean_him(text, takes_part)
 
     def _start(self, text: str, early: bool) -> None:
         self._drop_job()
@@ -268,7 +310,7 @@ class Coach:
             return  # he waits for something that he asked for
         if self.gateway.limited():
             if not self._limited:
-                self.view.notice("copilot: hourly limit reached, only on request")
+                self.view.notice(LIMIT_REACHED)
             self._limited = True
             return
         self._limited = False
@@ -293,8 +335,20 @@ class Coach:
             return
         self._job = None
         # An answer on the screen still gets its Vietnamese
-        if job and job.task and not job.shown:
+        if job is None or job.shown or job.task is None:
+            return
+        if self.always and job.ended and not job.wish:
+            job.aside = True
+            if job.done:
+                self._beside(job)
+        else:
             job.task.cancel()
+
+    def _beside(self, job: _Job) -> None:
+        if job.say:
+            self.counts["beside"] += 1
+            kind = job.answer.kind or "question"
+            self.view.beside(job.text, kind, job.say, *self._gist(job))
 
     async def _ask(self, job: _Job, body: str) -> None:
         timeout = WISH_TIMEOUT_S if job.wish else TIMEOUT_S
@@ -311,20 +365,22 @@ class Coach:
             try:
                 job.received = await gateway.ask(request, received, by_user=bool(job.wish))
             except ModelError as exc:
-                self.view.notice(f"copilot not available: {exc}")
+                self.view.notice(f"{NOT_AVAILABLE}: {exc}")
                 late = not job.wish and self._loop.time() > self._deadline - 1
-                if attempt == 2 or not job.released or late:
+                if attempt == 2 or not job.released or late or job.aside:
                     if self._job is job:
                         self._job = None  # the end of the turn asks again
                     return
                 continue
             self.view.notice("")
             answer = prompt.read(job.received, complete=True)
-            if answer.kind in prompt.KINDS and not answer.say and attempt == 1:
+            if answer.kind in (*prompt.KINDS, prompt.FOLLOW) and not answer.say and attempt == 1:
                 self.counts["incomplete"] += 1  # it decided that he needs words, and stopped
                 continue
             job.done = True
             self._read(job, complete=True)
+            if job.aside:
+                self._beside(job)
             if job.answer.kind is None:  # it declined or talked about the task: not a silence
                 self.counts["no_answer"] += 1
             if job.wish and not job.shown:
@@ -363,13 +419,23 @@ class Coach:
 
     def _show(self) -> None:
         job = self._job
-        if job is None or job.shown or not job.released or job.say is None:
+        if job is None or job.shown or job.say is None:
             return
-        if not job.wish and (self._speaking or self._loop.time() > self._deadline):
+        follows = job.answer.kind == prompt.FOLLOW and not job.wish
+        if not job.released and not (follows and not self._speaking):
+            return  # words that nobody waits for may come while the other side goes on
+        shown = self._shown
+        if follows and shown and shown.answer.kind != prompt.FOLLOW and not self._answering:
+            self.counts["kept"] += 1  # he has not answered the question yet
+            self._drop_job()
+            return
+        late = job.released and self._loop.time() > self._deadline
+        if not job.wish and (self._speaking or late):
             self.counts["too_late"] += 1
             self._drop_job()
             return
-        if not job.wish and self._shown and self._loop.time() < self._held_until:
+        urgent = not follows and shown and shown.answer.kind == prompt.FOLLOW and not shown.wish
+        if not job.wish and shown and not urgent and self._loop.time() < self._held_until:
             self._deadline = max(self._deadline, self._held_until + 1)
             self._timer("held", self._held_until - self._loop.time(), self._show)
             return
@@ -393,9 +459,12 @@ class Coach:
         self._answering = False
         self._words_since = 0
         held = ASKED_HELD_S if kind == ASKED else HELD_S if job.wish else 0
+        if kind == prompt.FOLLOW:
+            held = READ_S
         self._held_until = self._loop.time() + held
         self.view.show(kind, text, *gist)
-        self._timer("stays", STAYS_S, lambda: self._hide("old"))
+        if not self.always:
+            self._timer("stays", STAYS_S, lambda: self._hide("old"))
 
     def _gist(self, job: _Job) -> tuple[str, str]:
         """The meaning in Vietnamese, and a reason where he may not have seen the problem."""
@@ -405,7 +474,7 @@ class Coach:
         if job.typed:
             return vi, ""
         vi = check.sourced(job.unchecked, vi, self.notes.public, job.call)[1] or ""
-        why = "" if job.answer.kind == "question" else job.answer.why or ""
+        why = "" if job.answer.kind in ("question", prompt.FOLLOW) else job.answer.why or ""
         known = (self.notes.public, self.turns.said())
         if check.unknown_figures(plain_numbers(vi), *known):
             vi = ""
@@ -432,7 +501,7 @@ class Coach:
             self._ways = 0
             text = self.turns.latest()
         if not text:
-            self.view.notice("copilot: nobody has said anything yet")
+            self.view.notice(NOTHING_SAID)
             return
         self._wish(_Job(text, wish=wish))
 
@@ -445,7 +514,7 @@ class Coach:
         self._drop_job(by_user=True)
         job.released = True
         self.counts["asked_for"] += 1
-        self.view.notice("copilot: preparing…")
+        self.view.notice(PREPARING)
         self._request(job)
 
     def what_was_asked(self) -> None:

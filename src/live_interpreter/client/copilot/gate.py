@@ -39,9 +39,40 @@ def asks(text: str) -> bool:
     return bool(_QUESTION.search(text) or (_RISK.search(text) and _YOU.search(text)))
 
 
+_AUX = r"(?:can|could|would|will|do|does|did|is|are|have|has|should|may)"
+_OPENS_QUESTION = re.compile(
+    r"\s*(?:(?:and|so|but|okay|ok|well|then|also)\b[,\s]*)*"
+    rf"(?:(?:who|what|why|how|where)\b|(?:when|which)\s+{_AUX}\b"
+    rf"|{_AUX}\s+(?:you|we|i|it|they|the|your|that|this|there)\b)",
+    re.IGNORECASE,
+)
+
+
+# A statement does not end with "that" or "for", a question does: "What would you charge for that".
+_QUESTION_GOES_ON = re.compile(
+    r"\b(?:and|or|but|so|because|if|when|the|a|an|of|is|are|was|i|we|my|your|our|um|uh|hmm)$",
+    re.IGNORECASE,
+)
+
+
+def whole_question(text: str) -> bool:
+    """The last sentence has the words of a question; only its mark may still be missing."""
+    sentence = re.split(r"[.!?]\s+", text.strip())[-1]
+    return bool(
+        sentence[-1:].isalnum()
+        and _OPENS_QUESTION.match(sentence)
+        and not _QUESTION_GOES_ON.search(sentence)
+    )
+
+
+def has_content(text: str) -> bool:
+    """More than fillers and "can you hear me"."""
+    return substance(_CHECK.sub(" ", text)) >= 2
+
+
 def worth_asking(text: str) -> bool:
     """The turn has ended: may it need an answer from the user?"""
-    if substance(_CHECK.sub(" ", text)) < 2:
+    if not has_content(text):
         return False
     return bool(asks(text) or _YOU.search(text) or _RISK.search(text) or figures(text))
 

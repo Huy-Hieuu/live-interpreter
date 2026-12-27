@@ -64,11 +64,12 @@ class Model(TextModel):
 class Call:
     """A call in which recognition is 0.8 s behind; what the screen did, with times."""
 
-    def __init__(self, model: Model, per_hour: int, notes: Notes) -> None:
+    def __init__(self, model: Model, per_hour: int, notes: Notes, always: bool = False) -> None:
         self.model = model
         self.loop = asyncio.get_running_loop()
         self.screen: list[tuple[float, str, str]] = []
-        self.coach = Coach(Gateway(model, per_hour, self.loop.time), notes, self)
+        gateway = Gateway(model, per_hour, self.loop.time)
+        self.coach = Coach(gateway, notes, self, always=always)
         self.seg = 0
 
     def _note(self, what: str, text: str = "") -> None:
@@ -84,6 +85,9 @@ class Call:
 
     def hide(self) -> None:
         self._note("hide")
+
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        self._note("beside", f"{about} -> {say} / {vi}")
 
     def notice(self, text: str) -> None:
         self._note("notice", text)
@@ -134,9 +138,10 @@ def run(
     script: Callable[[Call], Awaitable[None]],
     per_hour: int = 400,
     notes: Notes = NOTES,
+    always: bool = False,
 ) -> tuple[Call, dict[str, Any]]:
     async def main() -> tuple[Call, dict[str, Any]]:
-        call = Call(model, per_hour, notes)
+        call = Call(model, per_hour, notes, always)
         await script(call)
         report = call.coach.report()
         await call.coach.aclose()
@@ -144,6 +149,79 @@ def run(
 
     with asyncio.Runner(loop_factory=VirtualLoop) as runner:
         return runner.run(main())
+
+
+FOLLOW = "follow\nEN: Which shop is the busiest?\nVI: Tiệm nào đông nhất?"
+STORY = "We have three shops near the river."
+
+
+def test_with_always_a_story_gets_words_too() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, STORY)
+        await call.until(45)
+
+    call, _ = run(Model(FOLLOW), script, always=True)
+    assert [say for _, say in call.of("show")] == ["Which shop is the busiest?"]
+    assert not call.of("hide")[:-1]  # it stays until something newer comes, or the end
+
+
+@pytest.mark.parametrize("interrupted_by", ["system", "mic"])
+def test_an_answer_that_comes_too_late_goes_to_the_list(interrupted_by: str) -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, QUESTION)
+        await call.until(4.0)  # the turn is over and the model is still thinking
+        await call.says(interrupted_by, 3.4, 4.4, "Well, let me first say something else here.")
+        await call.until(12)
+
+    late, _ = run(Model(ANSWER, FOLLOW, first_s=2.5), script, always=True)
+    [(_, beside)] = late.of("beside")
+    assert beside == f"{QUESTION} -> {SAY} / Tháng Sáu tôi bắt đầu được."
+    assert SAY not in [say for _, say in late.of("show")]
+
+    without, _ = run(Model(ANSWER, FOLLOW, first_s=2.5), script)
+    assert not without.of("beside")
+
+
+def test_with_always_the_words_of_a_question_are_enough() -> None:
+    """The recogniser of the app sends the mark about a second after the last word."""
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, "So when can you start")
+        await call.until(4.4)
+        times = {"start_ms": 1000, "end_ms": 3000}
+        call.coach.on_event(
+            "system", Partial(seg=1, text="So when can you start?", stable=0, **times)
+        )
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script, always=True)
+    [(at, _)] = call.of("show")
+    assert at <= 4.3 and len(call.model.asked) == 1  # not asked again for the mark
+
+    hanging, _ = run(
+        Model(ANSWER), lambda call: _pauses_after(call, "So when can you start the"), always=True
+    )
+    assert not hanging.model.asked  # the sentence goes on
+
+
+async def _pauses_after(call: Call, text: str) -> None:
+    await call.activity(True, 1)
+    await call.pauses(1, 3, text)
+    await call.until(3.9)
+
+
+def test_a_remark_does_not_take_the_place_of_an_open_answer() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, QUESTION)
+        await call.says("system", 7.0, 8.0, STORY)
+        await call.until(14)
+
+    call, _ = run(Model(ANSWER, FOLLOW), script, always=True)
+    assert [say for _, say in call.of("show")] == [SAY]
+    assert [text.split(" / ")[0] for _, text in call.of("beside")] == [
+        f"{STORY} -> Which shop is the busiest?"
+    ]
 
 
 def test_an_answer_prepared_while_they_speak_appears_when_they_stop() -> None:
@@ -203,7 +281,7 @@ def test_the_pause_starts_the_request_and_the_final_does_not_repeat_it() -> None
 
     call, _ = run(Model(ANSWER, first_s=0.0), script)
     [(at, _)] = call.of("show")
-    assert 3.7 <= at <= 3.9  # not in a breath, however fast the model is
+    assert 3.3 <= at <= 3.9  # not in a breath, however fast the model is
     assert len(call.model.asked) == 1  # the final comes before the suggestion here
 
 

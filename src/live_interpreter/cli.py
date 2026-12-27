@@ -127,12 +127,20 @@ def cmd_context(args: argparse.Namespace) -> int:
 
 
 def cmd_app(args: argparse.Namespace) -> int:
-    config = load_config(args.config)
+    from live_interpreter.client.live import install
+
+    load_config(args.config)  # a mistake is easier to read here than in the app
     try:
-        from live_interpreter.client.ui.menu import run_app
-    except ImportError as exc:
-        raise UsageError(f"the menu bar app needs Qt: {CLIENT_HINT}") from exc
-    return run_app(config, args.config)
+        return install.run(args.config, args.notes)
+    except install.AppError as exc:
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
+        return 1
+
+
+def cmd_brain(args: argparse.Namespace) -> int:
+    from live_interpreter.client.live import brain
+
+    return brain.run(load_config(args.config))
 
 
 def cmd_apps(args: argparse.Namespace) -> int:
@@ -491,8 +499,12 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
 
-    app = commands.add_parser("app", help="run in the menu bar, with the caption window")
+    app = commands.add_parser("app", help="open the app for live calls; builds it when needed")
+    app.add_argument("notes", nargs="?", help="start to listen at once, with this notes folder")
     app.set_defaults(func=cmd_app)
+
+    brain = commands.add_parser("brain", help="the part of the app that thinks; started by it")
+    brain.set_defaults(func=cmd_brain)
 
     copilot = commands.add_parser("copilot", help="suggestions for what to say in a meeting")
     copilot_commands = copilot.add_subparsers(
@@ -574,7 +586,7 @@ def build_parser() -> argparse.ArgumentParser:
     copilot.add_argument(
         "--system",
         action="append",
-        choices=["copilot", "prototype"],
+        choices=["copilot", "live", "prototype"],
         help="what to measure (default: all)",
     )
     copilot.add_argument("--only", nargs="+", metavar="NAME", help="only these scenarios")

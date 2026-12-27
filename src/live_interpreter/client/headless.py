@@ -73,6 +73,9 @@ class ConsolePrinter:
     def hide(self) -> None:
         self._line("suggestion gone")
 
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        self._line(f"earlier suggestion {say}")
+
     def notice(self, text: str) -> None:
         if text and text != self._noticed:
             self.on_status(text)

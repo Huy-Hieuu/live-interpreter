@@ -11,6 +11,7 @@ from .turns import ME, Line
 
 SILENT = "silent"
 KINDS = ("question", "risk", "misunderstanding", "contradiction")
+FOLLOW = "follow"  # words he may say, although nobody waits for them
 
 _WORDS = """\
 The words (EN):
@@ -106,6 +107,58 @@ EN: The logo is not part of this offer. Shall we talk about it separately?
 VI: Logo không nằm trong báo giá. Mình bàn riêng về logo nhé?
 WHY: Họ tưởng logo đã bao gồm
 """
+)
+
+# The same decision, but there is always something he could say next
+ALWAYS = (
+    DECIDE.replace(
+        """\
+Most turns need nothing. An unneeded text distracts him, so answer "silent" when Them:
+""",
+        """\
+There is always something he could say next, so he always gets words. What matters most is that \
+he sees at once whether Them waits for him. Nobody waits, and you answer "follow", when Them:
+""",
+    )
+    .replace(
+        """\
+one of two forms. Either one word:
+silent
+Or three or four lines:
+<question,""",
+        """\
+one form, three or four lines:
+<follow, question,""",
+    )
+    .replace(
+        "\nExamples with other notes",
+        """\
+- follow: one short friendly sentence that moves the talk on: a simple question about what Them \
+just said, or a reaction that shows he understood. Prefer a question that helps him to do the \
+work well. A fact from the notes only when it fits what Them said. Never promise or offer \
+anything, and never ask what the call or the notes already answer.
+- follow, when Them has not finished: what he could say if they stopped here.
+
+Examples with other notes""",
+    )
+    .replace(
+        "Them: We used to have a plant in that corner, and one day it was just gone.\nsilent\n",
+        """\
+Them: We used to have a plant in that corner, and one day it was just gone.
+follow
+EN: Oh no. Did you ever find out what happened to it?
+VI: Ôi. Rồi có biết chuyện gì xảy ra với nó không?
+""",
+    )
+    .replace(
+        "Them: So who takes the keys on Monday? Probably Tom again, he lives close.\nsilent\n",
+        """\
+Them: So who takes the keys on Monday? Probably Tom again, he lives close.
+follow
+EN: Okay, Tom takes the keys. What time does he come?
+VI: Vâng, Tom giữ chìa khoá. Mấy giờ anh ấy đến?
+""",
+    )
 )
 
 ON_REQUEST = (
@@ -227,7 +280,11 @@ def read(text: str, complete: bool) -> Answer:
             answer.vi = answer.vi or value
         elif colon and name == "WHY" and value:
             answer.why = answer.why or value
-        elif re.sub(r"[^a-z]", "", line.lower()) in (SILENT, *KINDS):  # not a word in a sentence
+        elif re.sub(r"[^a-z]", "", line.lower()) in (
+            SILENT,
+            FOLLOW,
+            *KINDS,
+        ):  # not a word in a sentence
             answer.kind = answer.kind or re.sub(r"[^a-z]", "", line.lower())
     if answer.say and answer.kind is None:
         answer.kind = "risk" if answer.why else "question"

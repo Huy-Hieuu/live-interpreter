@@ -254,6 +254,9 @@ class _View:
     def hide(self) -> None:
         self._post(lambda panel: panel.hide())
 
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        pass  # this window has no list
+
     def notice(self, text: str) -> None:
         self.screen.post(lambda: self.screen.notice(text))
 

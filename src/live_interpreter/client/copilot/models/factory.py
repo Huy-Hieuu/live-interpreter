@@ -11,12 +11,14 @@ from live_interpreter.config import Config, secret
 from .base import SetupError, TextModel
 from .command import CommandModel
 from .http import ANTHROPIC_URL, AnthropicModel, OpenAIModel
+from .relay import RelayModel
 
 # Keys per kind: True when the key is required.
 KEYS: dict[str, dict[str, bool]] = {
     "openai": {"base_url": True, "model": True, "api_key_env": False, "reasoning_effort": False},
     "anthropic": {"model": True, "api_key_env": True, "base_url": False},
     "command": {"command": True, "recipient": True, "hosts": False},
+    "relay": {"command": True, "model": True, "recipient": True, "hosts": False},
 }
 LISTS = {"command", "hosts"}
 LOCAL = "local"  # as the recipient of a command that sends the text nowhere
@@ -54,6 +56,13 @@ def create_model(config: Config, name: str | None = None) -> TextModel:
     """The named model, or the one of `copilot.model`. Raises SetupError."""
     name = name or config.copilot.model
     kind, options = _options(config, name)
+    if kind == "relay":
+        recipient = options["recipient"]
+        return RelayModel(
+            options["command"],
+            options["model"],
+            None if recipient.lower() == LOCAL else recipient,
+        )
     if kind == "command":
         recipient = options["recipient"]
         try:
@@ -81,7 +90,7 @@ def create_model(config: Config, name: str | None = None) -> TextModel:
 def model_hosts(config: Config, name: str | None = None) -> set[str]:
     """The hosts the model may contact, for the privacy check."""
     kind, options = _options(config, name or config.copilot.model)
-    if kind == "command":
+    if kind in ("command", "relay"):
         return set(options.get("hosts", []))
     host = urlsplit(options.get("base_url", ANTHROPIC_URL)).hostname
     return {host} if host else set()

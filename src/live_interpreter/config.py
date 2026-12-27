@@ -131,6 +131,9 @@ def default_data_dir() -> Path:
     return Path(base) / APP_NAME
 
 
+FAST_MODEL = "anthropic/claude-haiku-5-5"
+
+
 def defaults() -> dict[str, Any]:
     return {
         "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
@@ -146,7 +149,24 @@ def defaults() -> dict[str, Any]:
             "dismiss": "ctrl+option+x",
         },
         "copilot": {"enabled": False, "model": "local", "notes": "", "requests_per_hour": 400},
+        # The app for live calls: which model suggests, and which one translates
+        "live": {"suggest": "claude", "translate": "claude-relay"},
         "models": {
+            "claude": {
+                "kind": "command",
+                "command": ["omp", "--mode", "rpc", "--thinking", "off", "--model", FAST_MODEL]
+                + ["--system-prompt", "{system_file}", "--no-tools", "--no-session"]
+                + ["--no-skills", "--no-rules", "--no-context-files", "--no-extensions"],
+                "recipient": "Anthropic",
+                "hosts": ["api.anthropic.com"],
+            },
+            "claude-relay": {
+                "kind": "relay",
+                "command": ["omp", "auth-gateway", "stdio"],
+                "model": FAST_MODEL,
+                "recipient": "Anthropic",
+                "hosts": ["api.anthropic.com"],
+            },
             "local": {
                 "kind": "openai",
                 "base_url": "http://127.0.0.1:11434/v1",
@@ -233,6 +253,14 @@ class EngineConfig:
 
 
 @dataclass(frozen=True)
+class LiveConfig:
+    """Names of [models.<name>] tables for the app."""
+
+    suggest: str
+    translate: str
+
+
+@dataclass(frozen=True)
 class CopilotConfig:
     enabled: bool
     model: str  # names a table of `models`
@@ -254,6 +282,7 @@ class Config:
     log_text: bool  # debug only: session text in the engine log
     copilot: CopilotConfig
     hotkeys: dict[str, str]  # of the copilot: action and keys such as ctrl+option+h
+    live: LiveConfig
     models: dict[str, dict[str, Any]]  # checked when used, so a mistake never stops captions
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
 
@@ -268,6 +297,7 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "debug": {"log_text": bool},
     "copilot": {"enabled": bool, "model": str, "notes": str, "requests_per_hour": int},
     "hotkeys": {"help": str, "asked": str, "say": str, "dismiss": str},
+    "live": {"suggest": str, "translate": str},
     "models": None,
     "profiles": None,
 }
@@ -421,6 +451,7 @@ def build(raw: dict[str, Any], path: str) -> Config:
         log_text=raw["debug"]["log_text"],
         copilot=CopilotConfig(**raw["copilot"]),
         hotkeys=raw["hotkeys"],
+        live=LiveConfig(**raw["live"]),
         models=raw["models"],
         raw=raw,
     )
