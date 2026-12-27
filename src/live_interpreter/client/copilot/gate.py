@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .figures import figures
-from .turns import after as text_after
 from .turns import substance, words
 
 _CHECK = re.compile(
@@ -62,9 +61,14 @@ _CHANGES = re.compile(
 
 
 _REASON = re.compile(
-    r"\W*(?:because|since|so (?:that )?(?:we|i|they|he|she|my|our))\b[^.!?]*[.!?]*\s*$",
+    r"\W+(?:because|since|so (?:that )?(?:we|i|they|he|she|my|our))\b[^.!?]*[.!?]*\s*$",
     re.IGNORECASE,
 )
+
+
+def without_reason(text: str) -> str:
+    """The question alone, when they end with why they ask it."""
+    return _REASON.sub("", text)
 
 
 def _last_sentence(text: str) -> str:
@@ -117,11 +121,6 @@ def same(prepared: str, complete: str) -> bool:
     return _CLOSING.fullmatch(" ".join(after[len(before) :])) is not None
 
 
-def gives_reason(question: str, complete: str) -> bool:
-    """After the words of `question` came only why they ask it, so the question has ended."""
-    return _REASON.match(text_after(complete, len(words(question)))) is not None
-
-
 def covers(prepared: str, complete: str) -> bool:
     """True when an answer to `prepared`, the words of a question so far, can be shown for
     `complete`: only a few words or its reason came after it, and nothing that can turn the
@@ -133,8 +132,10 @@ def covers(prepared: str, complete: str) -> bool:
     if not marked and not whole_question(prepared):
         return False
     rest = " ".join(after[len(before) :])
-    few = len(after) - len(before) <= 4 or gives_reason(prepared, complete)
-    return few and not (
+    asked = len(words(without_reason(complete)))
+    if asked < len(before):
+        asked = len(after)
+    return asked - len(before) <= 4 and not (
         _RISK.search(rest)
         or _CHANGES.search(rest)
         or figures(rest)

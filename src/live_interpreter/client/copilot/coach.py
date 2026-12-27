@@ -21,11 +21,11 @@ from .gate import (
     People,
     asks,
     covers,
-    gives_reason,
     half_question,
     has_content,
     same,
     whole_question,
+    without_reason,
     worth_asking,
 )
 from .memory import Memory
@@ -300,9 +300,11 @@ class Coach:
         if job and not job.shown and not job.wish and same(job.text, text):
             job.text = text  # the mark at the end comes later than the words
             self._show()
-        elif job and not job.shown and self._fits(job, text) and gives_reason(job.text, text):
-            job.text = job.text.rstrip(".!?") + "?"  # finished: he can read while they explain
-            self._show()
+        elif job and not job.shown and not job.wish and self._fits(job, text):
+            asked = without_reason(text)
+            if asked != text and covers(job.text, asked):
+                job.text = f"{asked}?"  # finished: he can read while they explain
+                self._show()
         if (
             self._speaking
             or self._quiet_needed(text) > QUIET_S["complete"]
