@@ -655,7 +655,7 @@ def test_help_answers_a_statement_and_again_gives_other_ways() -> None:
     assert len(call.of("hide")) == 4  # each one leaves once, the last with the session
     asked = [request.prompt for request in call.model.asked]
     assert all("a lot of rain" in prompt for prompt in asked)
-    tasks = [prompt.rsplit("Task: ", 1)[1] for prompt in asked]
+    tasks = [prompt.rsplit("Task: ", 1)[1].splitlines()[0] for prompt in asked]
     assert tasks == ["help", "shorter", "ask back", "decline"]
     assert call.of("notice")[-1][1] == ""
 

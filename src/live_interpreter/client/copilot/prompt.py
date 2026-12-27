@@ -259,6 +259,10 @@ def request(
             "Answer the question that these words point to, as if it was complete."
         )
     parts.append(f"Task: {task}" if task else "Does he need words for what Them says in <now>?")
+    # Measured: without this Sonnet thought in 18 of 28 requests, for up to 4 s, with it in 6
+    parts.append(
+        "Answer at once: write the first line immediately, without thinking about it first."
+    )
     return "\n".join(parts)
 
 
