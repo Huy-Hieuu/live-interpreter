@@ -144,6 +144,31 @@ All 37 judgements of the prototype were read by hand and agreed with.
 The wording is good; the prototype fails because it cannot stay silent, and because the text on the screen often answers an earlier sentence.
 The latency looks better than it is for the same reason: some of the first suggestions after a question were made for the sentence before it.
 
+## Live app
+
+`uv run li eval copilot --system live` plays the same invented meetings to the suggestions of the live app.
+The app offers words for every turn; those that nobody waits for are not judged.
+
+Measured on 28 December 2026 on an M1 Pro with 16 GB, through the built app, with an invented call of two voices from files: 12 turns of the client, 7 of them questions, played four times.
+The time is from the voice to the change of the page; the screen was off, so the drawing itself (at most one frame) is not included.
+The models ran through the `claude` command, because `omp` had no login on that Mac.
+
+| Number, median / 90th percentile | Before | Now | Goal |
+| --- | --- | --- | --- |
+| First English word after it was spoken | 0.39 / 0.89 s | 0.17 / 0.40 s | 0.5 s |
+| First Vietnamese after the first word | 1.14 / 1.71 s | 1.03 / 1.47 s | 1.0 s |
+| Right answer after the question has ended | 1.54 / 2.85 s | 0.66 / 1.40 s | 1.0 / 1.8 s |
+| Questions without a right answer | 1 of 28 | 0 of 28 | 0 |
+
+"Before" is the version without the second recognition and the changes to the early answers, measured on another Mac with `omp`.
+The rules were improved with this call, so another call can be slower.
+On the 17 development scenarios, one run gave 84 percent precision, 95 percent recall, 33 of 39 moments solved and no invented claim, with 1.5 / 2.2 s at the median and the 95th percentile.
+That 95th percentile misses the limit of 2.0 s; everything else is inside the limits.
+
+Most of the slow answers come from the model: Sonnet sometimes thinks for up to 4 s before its first word.
+Telling it in every request to answer at once gave 0.71 / 1.53 s, but only 75 percent precision and three answers with an invented claim.
+So only the request that is made while a question is still being spoken says this; when more words come, the whole question is asked without it.
+
 ## Contract suite against a real engine
 
 The contract suite runs against the `fake` profile in CI.
