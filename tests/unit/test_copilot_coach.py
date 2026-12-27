@@ -170,7 +170,7 @@ def test_an_answer_that_comes_too_late_goes_to_the_list(interrupted_by: str) -> 
     async def script(call: Call) -> None:
         await call.says("system", 0, 2.0, QUESTION)
         await call.until(4.0)  # the turn is over and the model is still thinking
-        await call.says(interrupted_by, 3.4, 4.4, "Well, let me first say something else here.")
+        await call.says(interrupted_by, 3.4, 4.4, "But let me first say something else here.")
         await call.until(12)
 
     late, _ = run(Model(ANSWER, FOLLOW, first_s=2.5), script, always=True)
@@ -276,7 +276,7 @@ def test_the_pause_starts_the_request_and_the_final_does_not_repeat_it() -> None
 
     call, _ = run(Model(ANSWER), script)
     [(at, _)] = call.of("show")
-    assert at == 4.22  # the words are known at 3.42, and the English after 0.8 s
+    assert at == 4.23  # the words are known at 3.4, and the English after 0.8 s
     assert len(call.model.asked) == 1
 
     call, _ = run(Model(ANSWER, first_s=0.0), script)
@@ -399,7 +399,7 @@ def test_the_same_question_later_is_answered_again_but_not_while_it_is_answered(
         await call.until(65)
 
     call, _ = run(Model(ANSWER), script)
-    assert [at for at, _ in call.of("show")] == [3.6, 63.6]
+    assert [at for at, _ in call.of("show")] == [3.63, 63.63]
 
 
 def test_a_forgotten_suggestion_leaves_after_thirty_seconds() -> None:
@@ -409,7 +409,7 @@ def test_a_forgotten_suggestion_leaves_after_thirty_seconds() -> None:
 
     call, _ = run(Model(ANSWER), script)
     [(shown, _)], [(gone, _)] = call.of("show"), call.of("hide")
-    assert gone - shown == 30
+    assert gone - shown == pytest.approx(30)
 
 
 def test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning() -> None:
@@ -466,7 +466,7 @@ def test_the_hourly_limit_is_said_once_and_ends_after_an_hour() -> None:
         await call.until(3710)
 
     call, _ = run(Model(ANSWER), script, per_hour=1)
-    assert [at for at, _ in call.of("show")] == [3.6, 3703.6]
+    assert [at for at, _ in call.of("show")] == [3.63, 3703.63]
     assert len([text for _, text in call.of("notice") if "limit" in text]) == 1
 
 

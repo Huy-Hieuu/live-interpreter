@@ -50,8 +50,12 @@ _OPENS_QUESTION = re.compile(
 
 # A statement does not end with "that" or "for", a question does: "What would you charge for that".
 _QUESTION_GOES_ON = re.compile(
-    r"\b(?:and|or|but|so|because|if|when|the|a|an|of|is|are|was|i|we|my|your|our|um|uh|hmm)$",
+    r"\b(?:and|or|but|so|because|if|when|the|a|an|of|is|are|was|i|we|my|your|our|um|uh|hmm"
+    r"|you|they|would|could|can|will|does|did|should|has)$",
     re.IGNORECASE,
+)
+_CHANGES = re.compile(
+    r"\b(?:not|no|never|without|instead|or|but|than|except|only)\b|n't\b", re.IGNORECASE
 )
 
 
@@ -60,6 +64,7 @@ def whole_question(text: str) -> bool:
     sentence = re.split(r"[.!?]\s+", text.strip())[-1]
     return bool(
         sentence[-1:].isalnum()
+        and len(words(sentence)) >= 4
         and _OPENS_QUESTION.match(sentence)
         and not _QUESTION_GOES_ON.search(sentence)
     )
@@ -89,6 +94,24 @@ def same(prepared: str, complete: str) -> bool:
     if before != after[: len(before)]:
         return False
     return _CLOSING.fullmatch(" ".join(after[len(before) :])) is not None
+
+
+def covers(prepared: str, complete: str) -> bool:
+    """True when an answer to `prepared`, the words of a question so far, can be shown for
+    `complete`: only a few words came after it, and none that can turn the answer around."""
+    before, after = words(prepared), words(complete)
+    if before != after[: len(before)]:
+        return False
+    marked = prepared.rstrip().endswith("?")
+    if not marked and not whole_question(prepared):
+        return False
+    rest = " ".join(after[len(before) :])
+    return len(after) - len(before) <= 4 and not (
+        _RISK.search(rest)
+        or _CHANGES.search(rest)
+        or figures(rest)
+        or (marked and _OPENS_QUESTION.match(rest))
+    )
 
 
 # In the notes: "Me: Hieu (Hugh, Hew), developer" with ways his name is misheard, and

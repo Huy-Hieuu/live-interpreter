@@ -132,6 +132,9 @@ def default_data_dir() -> Path:
 
 
 FAST_MODEL = "anthropic/claude-haiku-5-5"
+# 0.2 s slower. With suggestions at every turn the fast one missed 7 of 39 moments of the invented
+# meetings and once stated a wrong delivery date; this one missed none.
+CAREFUL_MODEL = "anthropic/claude-sonnet-5-5"
 
 
 def defaults() -> dict[str, Any]:
@@ -154,7 +157,7 @@ def defaults() -> dict[str, Any]:
         "models": {
             "claude": {
                 "kind": "command",
-                "command": ["omp", "--mode", "rpc", "--thinking", "off", "--model", FAST_MODEL]
+                "command": ["omp", "--mode", "rpc", "--thinking", "off", "--model", CAREFUL_MODEL]
                 + ["--system-prompt", "{system_file}", "--no-tools", "--no-session"]
                 + ["--no-skills", "--no-rules", "--no-context-files", "--no-extensions"],
                 "recipient": "Anthropic",

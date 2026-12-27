@@ -137,7 +137,10 @@ one form, three or four lines:
 just said, or a reaction that shows he understood. Prefer a question that helps him to do the \
 work well. A fact from the notes only when it fits what Them said. Never promise or offer \
 anything, and never ask what the call or the notes already answer.
-- follow, when Them has not finished: what he could say if they stopped here.
+- follow, when Them has not finished: words that fit what Them has said so far. Never say that he \
+did not hear or understand, and never ask Them to repeat or to go on.
+- small talk about his weather, his weekend or how things are at his place: nobody told you, so \
+state nothing about it. Give a friendly word and ask Them back.
 
 Examples with other notes""",
     )

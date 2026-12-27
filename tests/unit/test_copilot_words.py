@@ -6,7 +6,7 @@ import pytest
 
 from live_interpreter.client.copilot import check, notes, prompt
 from live_interpreter.client.copilot.figures import plain_numbers
-from live_interpreter.client.copilot.gate import People, same, whole_question, worth_asking
+from live_interpreter.client.copilot.gate import People, covers, same, whole_question, worth_asking
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.client.copilot.turns import Turns, quiet_needed
 from live_interpreter.protocol import Final, Partial
@@ -240,6 +240,25 @@ def test_a_line_is_read_only_when_it_is_complete() -> None:
 )
 def test_a_question_is_known_by_its_beginning(text: str, asked: bool) -> None:
     assert whole_question(text) is asked
+
+
+@pytest.mark.parametrize(
+    ("prepared", "complete", "enough"),
+    [
+        ("Have you built a booking system", "Have you built a booking system like this?", True),
+        ("So what do you need from", "So what do you need from me to get started?", True),
+        ("Could you do the first week", "Could you do the first week for free?", False),
+        ("Can you finish the app", "Can you finish the app in two weeks?", False),
+        ("Would you work with Tom", "Would you work with Tom or with Anna?", False),
+        ("Who does the menu?", "Who does the menu? That's Sven, he told me.", False),
+        ("Does it work on a phone?", "Does it work on a phone? And who pays?", False),
+        ("The bookings live in", "The bookings live in one place.", False),
+    ],
+)
+def test_an_early_answer_is_enough_when_the_last_words_change_nothing(
+    prepared: str, complete: str, enough: bool
+) -> None:
+    assert covers(prepared, complete) is enough
 
 
 def test_an_explanation_instead_of_words_is_not_shown() -> None:
