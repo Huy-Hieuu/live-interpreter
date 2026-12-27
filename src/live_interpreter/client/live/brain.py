@@ -4,7 +4,8 @@ It reads lines of JSON from standard input and writes them to standard output:
 
 - the app sends what he presses (`{"do": "start", "notes": "marta"}`), whether the words of a side
   are late (`{"slow": "them", "on": true}`), the words of both sides
-  (`{"hear": "them", "seg", "text", "final", "start", "end", "db"}`), when a voice starts and
+  (`{"hear": "them", "seg", "text", "final", "start", "end", "db"}`), the words of a second
+  recognition of the client (`{"ahead": "...", "final", "end"}`), when a voice starts and
   stops (`{"voice": "them", "on", "at"}`), and whether the sound of the Mac is digital silence
   (`{"silent": true}`);
 - the brain sends events for the page (`{"show": [...]}`, see `page/page.js`), and
@@ -54,6 +55,7 @@ from ..transcript.model import (
     TranslationRecord,
     new_session_id,
 )
+from .ahead import Ahead
 from .lost import Watch
 from .translate import SYSTEM, Interpreter
 
@@ -85,6 +87,8 @@ class Call:
         self.terms = Terms.of(self.notes.public)
         self.turns = Turns()  # to know the voice of the client in the microphone
         self.watch = Watch()
+        self.ahead = Ahead()
+        self._open_seg, self._open_start = 0, None  # of the client: the segment that is not final
         self.suggested = ""
         self.suggestions = 0
         # After a restart in the middle of a call, the page still has the lines from before
@@ -192,6 +196,24 @@ class Call:
             self._mic_lines.clear()
 
     def hear(
+        self, side: str, seg: int, text: str, final: bool, start: int, end: int, db: int
+    ) -> None:
+        if side == THEM:
+            self.ahead.first(text, final)
+            self._open_seg, self._open_start = (seg + 1, None) if final else (seg, start)
+            if not final:
+                text = self.ahead.text() or text  # words on the screen must not go away again
+        self._words(side, seg, text, final, start, end, db)
+
+    def hear_ahead(self, text: str, final: bool, end: int) -> None:
+        """The second recognition of the client. Its finals come with silence, and then the first
+        one has the same words."""
+        self.ahead.second(text, final)
+        if not final and (text := self.ahead.text()):
+            start = end if self._open_start is None else self._open_start
+            self._words(THEM, self._open_seg, text, False, start, end, 0)
+
+    def _words(
         self, side: str, seg: int, text: str, final: bool, start: int, end: int, db: int
     ) -> None:
         text = self.terms.correct(text)
@@ -357,6 +379,9 @@ class Brain:
             if call:
                 keys = ("seg", "text", "final", "start", "end", "db")
                 call.hear(side, *(message[key] for key in keys))
+        elif "ahead" in message:
+            if call:
+                call.hear_ahead(message["ahead"], message["final"], message["end"])
         elif side := message.get("voice"):
             if call:
                 call.voice(side, message["on"], message["at"])

@@ -14,6 +14,7 @@ import pytest
 from live_interpreter.client.copilot.models import Gateway, ModelRequest
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.live import brain
+from live_interpreter.client.live.ahead import Ahead
 from live_interpreter.client.live.lost import Watch
 from live_interpreter.config import Config, load_config
 
@@ -177,3 +178,42 @@ def test_his_own_long_answer_is_not_taken_for_the_client() -> None:
     watch.heard_them()
     watch.silent(True, 0.0)
     assert [watch.spoken(i, 6, LOUD, 2.0 + i) for i in range(10)] == [""] * 10
+
+
+def test_words_of_the_second_recognition_come_sooner_and_are_shown_once(config: Config) -> None:
+    async def script(call: brain.Call) -> None:
+        call.hear("them", 0, "Have you built a", False, 0, 1000, LOUD)
+        call.hear_ahead("Have you built a booking system", False, 1500)
+        assert [e["en"] for e in page_lines(call)] == ["Have you built a booking system"]
+        call.hear("them", 0, CLIENT, True, 0, 2000, LOUD)
+        call.hear_ahead(CLIENT, True, 2000)
+        call.hear_ahead("before? And how long", False, 3000)
+        call.hear("them", 1, "And how long does it take?", True, 2500, 4000, LOUD)
+
+    def page_lines(call: brain.Call) -> list[dict[str, Any]]:
+        assert isinstance(call.send, Page)
+        return list(call.send.lines().values())
+
+    lines = play(config, script).lines().values()
+    assert [line["en"] for line in lines] == [CLIENT, "And how long does it take?"]
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "joined"),
+    [
+        ("Nice and how long would the", "how long would the first version", None),
+        ("Nice and how long would the 1", "how long would the 1st version", None),
+        ("Nice and how long would the", "how long would the", ""),
+        ("Nice and how long would the", "a sentence that is not there at all", ""),
+        ("Nice", "Nice and how long", ""),  # one word can agree by chance
+        ("we have the", "we have the " + "bike " * 9, ""),
+    ],
+)
+def test_only_words_after_the_same_words_are_added(
+    first: str, second: str, joined: str | None
+) -> None:
+    both = Ahead()
+    both.first(first, False)
+    both.second(second, False)
+    whole = "Nice and how long would the " + second.split("the ")[-1] if joined is None else joined
+    assert both.text() == whole

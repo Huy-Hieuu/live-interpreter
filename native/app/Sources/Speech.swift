@@ -16,8 +16,12 @@ final class Voice: @unchecked Sendable {
 
     private let origin: Date
     private let queue: DispatchQueue
-    private var analyzer: SpeechAnalyzer?
-    private var input: AsyncStream<AnalyzerInput>.Continuation?
+    /// The words of the recognition come in steps of about a second. For the client a second one
+    /// runs half a step apart, so the last words of a question are there up to half a second
+    /// sooner; `client/live/ahead.py` joins the two.
+    private static let step = 0.96
+    private var analyzers: [SpeechAnalyzer] = []
+    private var inputs: [AsyncStream<AnalyzerInput>.Continuation] = []
     private var format: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var fedSeconds = 0.0
@@ -43,6 +47,29 @@ final class Voice: @unchecked Sendable {
     private var nowMs: Int { Int(Date().timeIntervalSince(origin) * 1000) }
 
     func start() async throws {
+        let first = try await recognise(shift: 0) { [weak self] in self?.heard($0) }
+        var all = [first]
+        if side == .them {
+            all.append(try await recognise(shift: Self.step / 2) { [weak self] in self?.ahead($0) })
+        }
+        queue.sync {
+            format = first.format
+            analyzers = all.map(\.analyzer)
+            inputs = all.map(\.input)
+            converter = nil
+            fedSeconds = 0
+            fedSince = Date()
+        }
+    }
+
+    private typealias Running = (
+        analyzer: SpeechAnalyzer, input: AsyncStream<AnalyzerInput>.Continuation,
+        format: AVAudioFormat?
+    )
+
+    private func recognise(
+        shift: Double, heard: @escaping (SpeechTranscriber.Result) -> Void
+    ) async throws -> Running {
         let transcriber = SpeechTranscriber(
             locale: Locale(identifier: "en-US"), transcriptionOptions: [],
             reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
@@ -56,38 +83,53 @@ final class Voice: @unchecked Sendable {
             options: .init(priority: .userInitiated, modelRetention: .whileInUse))
         let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
         try await analyzer.start(inputSequence: stream)
-        queue.sync {
-            self.format = format
-            self.analyzer = analyzer
-            self.input = input
-            converter = nil
-            fedSeconds = 0
-            fedSince = Date()
+        if shift > 0, let format,
+            let silence = AVAudioPCMBuffer(
+                pcmFormat: format, frameCapacity: AVAudioFrameCount(shift * format.sampleRate))
+        {
+            silence.frameLength = silence.frameCapacity
+            for buffer in UnsafeMutableAudioBufferListPointer(silence.mutableAudioBufferList) {
+                memset(buffer.mData, 0, Int(buffer.mDataByteSize))
+            }
+            input.yield(AnalyzerInput(buffer: silence))
         }
         Task { [weak self] in
             do {
-                for try await result in transcriber.results { self?.heard(result) }
+                for try await result in transcriber.results { heard(result) }
             } catch {
                 note("\(self?.side.rawValue ?? "") speech: \(error)")
                 await self?.restart()
             }
         }
+        return (analyzer, input, format)
     }
 
     private func restart() async {
-        guard queue.sync(execute: { input != nil }) else { return }  // stopped on purpose
+        // Stopped on purpose, or the other one has failed as well and starts both
+        guard queue.sync(execute: { !inputs.isEmpty }) else { return }
+        await stop()
         try? await Task.sleep(for: .milliseconds(300))
         do { try await start() } catch { note("speech cannot start again: \(error)") }
     }
 
     func stop() async {
         let old = queue.sync {
-            input?.finish()
-            input = nil
-            defer { analyzer = nil }
-            return analyzer
+            inputs.forEach { $0.finish() }
+            inputs = []
+            defer { analyzers = [] }
+            return analyzers
         }
-        await old?.cancelAndFinishNow()
+        for analyzer in old { await analyzer.cancelAndFinishNow() }
+    }
+
+    private func ahead(_ result: SpeechTranscriber.Result) {
+        let text = String(result.text.characters).trimmingCharacters(in: .whitespaces)
+        queue.async { [self] in
+            if text.isEmpty { return }
+            let late = fedSeconds + Self.step / 2 - result.range.end.seconds
+            let end = nowMs - Int(max(0, late.isFinite ? late : 0) * 1000)
+            send(["ahead": text, "final": result.isFinal, "end": end])
+        }
     }
 
     private func heard(_ result: SpeechTranscriber.Result) {
@@ -129,7 +171,7 @@ final class Voice: @unchecked Sendable {
     func feed(_ buffer: AVAudioPCMBuffer) {
         queue.async { [self] in
             lastBuffer = Date()
-            guard let format, let input else { return }
+            guard let format, !inputs.isEmpty else { return }
             if converter?.inputFormat != buffer.format {
                 converter = AVAudioConverter(from: buffer.format, to: format)
             }
@@ -153,7 +195,7 @@ final class Voice: @unchecked Sendable {
                 behind.toggle()
                 note("\(side.rawValue) sound is \(String(format: "%.1f", lag)) s behind")
             }
-            input.yield(AnalyzerInput(buffer: out))
+            for input in inputs { input.yield(AnalyzerInput(buffer: out)) }
         }
     }
 

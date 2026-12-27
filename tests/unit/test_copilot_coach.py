@@ -109,9 +109,9 @@ class Call:
         times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
         self.coach.on_event(source, Partial(seg=self.seg + 1, text=text, stable=0, **times))
 
-    async def activity(self, speaking: bool, at: float) -> None:
+    async def activity(self, speaking: bool, at: float, source: str = "system") -> None:
         await self.until(at + (0.15 if speaking else 0.43))
-        self.coach.on_event("system", Activity(speaking=speaking, at_ms=round(at * 1000)))
+        self.coach.on_event(source, Activity(speaking=speaking, at_ms=round(at * 1000)))
 
     async def pauses(self, start: float, end: float, text: str) -> None:
         """All words so far as a partial, and then the news that the speaker stopped."""
@@ -469,6 +469,22 @@ def test_what_he_asks_for_does_not_wait_until_they_stop() -> None:
     call, _ = run(Model(ANSWER), script)
     [(at, _)] = call.of("show")
     assert at == 3.1
+
+
+def test_a_question_right_after_his_answer_is_answered() -> None:
+    """The final of his own words comes seconds after his voice has stopped."""
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1.0, "mic")
+        await call.partial("mic", 1.0, 2.5, "Support is eighty dollars per month")
+        await call.activity(False, 3.0, "mic")
+        await call.activity(True, 3.8)
+        await call.pauses(3.8, 4.8, "When could you start")
+        await call.until(8)
+
+    call, _ = run(Model(ANSWER), script, always=True)
+    [(at, text)] = call.of("show")
+    assert text == SAY and at < 6.5
 
 
 def test_nothing_new_appears_once_the_user_speaks() -> None:

@@ -230,10 +230,11 @@ def request(
     typed: str = "",
     new: Sequence[str] = (),
     earlier: Sequence[Line] = (),
+    guess: bool = False,
 ) -> str:
-    """`new` are the figures of `now` that his notes do not contain: a small model does not
-    see by itself that forty is not the 20 of the notes. `earlier` are sentences from long before
-    `lines`."""
+    """With `guess` the question is still being spoken. `new` are the figures of `now` that his
+    notes do not contain: a small model does not see by itself that forty is not the 20 of the
+    notes. `earlier` are sentences from long before `lines`."""
     parts = [
         f"<{name}>\n"
         + "\n".join(f"{'He' if line.who == ME else 'Them'}: {_data(line.text)}" for line in said)
@@ -251,6 +252,11 @@ def request(
         parts.append(
             f"Not in his notes: {', '.join(new)}. When the notes have another figure for the same "
             "thing, this is a contradiction."
+        )
+    if guess:
+        parts.append(
+            "Them is still speaking and asks a question. Its last words may be missing in <now>. "
+            "Answer the question that these words point to, as if it was complete."
         )
     parts.append(f"Task: {task}" if task else "Does he need words for what Them says in <now>?")
     return "\n".join(parts)

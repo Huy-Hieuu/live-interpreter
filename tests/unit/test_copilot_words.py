@@ -6,7 +6,14 @@ import pytest
 
 from live_interpreter.client.copilot import check, notes, prompt
 from live_interpreter.client.copilot.figures import plain_numbers
-from live_interpreter.client.copilot.gate import People, covers, same, whole_question, worth_asking
+from live_interpreter.client.copilot.gate import (
+    People,
+    covers,
+    half_question,
+    same,
+    whole_question,
+    worth_asking,
+)
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.client.copilot.turns import Turns, quiet_needed
 from live_interpreter.protocol import Final, Partial
@@ -231,6 +238,7 @@ def test_a_line_is_read_only_when_it_is_complete() -> None:
         ("What would you charge for that", True),
         ("Thanks. And who owns the code when the project is finished", True),
         ("Could you do the first week for free", True),
+        ("Nice and how long would the first version take", True),
         ("So when can you start the", False),
         ("What do you need from me?", False),
         ("When we opened the second shop it was winter", False),
@@ -240,6 +248,12 @@ def test_a_line_is_read_only_when_it_is_complete() -> None:
 )
 def test_a_question_is_known_by_its_beginning(text: str, asked: bool) -> None:
     assert whole_question(text) is asked
+
+
+def test_half_a_question_is_not_worth_a_request() -> None:
+    assert half_question("Nice, and how long would the")
+    assert not half_question("Nice, and how long would the first version")
+    assert not half_question("The bookings live in one big")
 
 
 @pytest.mark.parametrize(

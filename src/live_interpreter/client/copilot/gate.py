@@ -41,7 +41,8 @@ def asks(text: str) -> bool:
 
 _AUX = r"(?:can|could|would|will|do|does|did|is|are|have|has|should|may)"
 _OPENS_QUESTION = re.compile(
-    r"\s*(?:(?:and|so|but|okay|ok|well|then|also)\b[,\s]*)*"
+    r"\s*(?:(?:and|so|but|okay|ok|well|then|also|nice|great|good|cool|perfect|sure|right|alright"
+    r"|yeah|yes|no|hmm|oh|i see|got it|thanks|thank you)\b[,\s]*)*"
     rf"(?:(?:who|what|why|how|where)\b|(?:when|which)\s+{_AUX}\b"
     rf"|{_AUX}\s+(?:you|we|i|it|they|the|your|that|this|there)\b)",
     re.IGNORECASE,
@@ -59,9 +60,22 @@ _CHANGES = re.compile(
 )
 
 
+def _last_sentence(text: str) -> str:
+    return re.split(r"[.!?]\s+", text.strip())[-1]
+
+
+def half_question(text: str) -> bool:
+    """The last sentence begins as a question, and its words do not yet say which one: an answer
+    to them could never be shown."""
+    sentence = _last_sentence(text)
+    return bool(
+        sentence[-1:].isalnum() and _OPENS_QUESTION.match(sentence) and not whole_question(text)
+    )
+
+
 def whole_question(text: str) -> bool:
     """The last sentence has the words of a question; only its mark may still be missing."""
-    sentence = re.split(r"[.!?]\s+", text.strip())[-1]
+    sentence = _last_sentence(text)
     return bool(
         sentence[-1:].isalnum()
         and len(words(sentence)) >= 4

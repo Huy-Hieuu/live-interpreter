@@ -17,7 +17,16 @@ from live_interpreter.protocol import Activity, Final, Message, Partial
 
 from . import check, prompt
 from .figures import plain_numbers
-from .gate import People, asks, covers, has_content, same, whole_question, worth_asking
+from .gate import (
+    People,
+    asks,
+    covers,
+    half_question,
+    has_content,
+    same,
+    whole_question,
+    worth_asking,
+)
 from .memory import Memory
 from .models import Gateway, ModelError, ModelRequest
 from .notes import Notes
@@ -132,6 +141,7 @@ class Coach:
         self._hears: bool | None = None
         self._quiet_from = 0  # ms in the session, where the other side stopped
         self._speaking = False  # the user
+        self._voice: bool | None = None  # whether his voice is heard; None when nobody says it
         self._spoke_at = float("-inf")
         self._answering = False  # he has spoken since the suggestion appeared
         self._held_until = 0.0  # what he asked for stays on the screen
@@ -154,7 +164,9 @@ class Coach:
     def on_event(self, source: str, msg: Message) -> None:
         if isinstance(msg, Activity):
             self._origin = min(self._origin, self._loop.time() - msg.at_ms / 1000)
-            if source != MIC:
+            if source == MIC:
+                self._voice = msg.speaking
+            else:
                 self._activity(msg)
         if not isinstance(msg, Partial | Final) or not msg.text.strip():
             return
@@ -217,6 +229,10 @@ class Coach:
         self.turns.heard(msg)
         text = self.turns.text()
         grown = len(words(text)) - len(before)
+        if self._speaking and self._voice is False and grown > 0:
+            # They talk and he is quiet: his last words can take seconds to become final
+            self._cancel_timer("answered")
+            self._user_finished()
         if ended and grown <= 0:
             return  # the same words again, now as a final
         self._ended = False
@@ -303,6 +319,8 @@ class Coach:
 
     def _worth_preparing(self, text: str, since: float) -> bool:
         """While they speak: a request now, `since` seconds after the last one?"""
+        if self.always and half_question(text):
+            return False
         if asks(text) or (self.always and whole_question(text)):
             return since >= EARLY_GAP_S
         return self.always and since >= FOLLOW_GAP_S
@@ -375,8 +393,9 @@ class Coach:
         lines = self.turns.recent()
         recall = self.memory.recall
         earlier = recall(self.turns.lines, lines[0].start_ms, job.text) if lines else []
+        guess = self.always and job.early and whole_question(job.text)
         body = prompt.request(
-            lines, job.text, self._last_say, job.wish, job.typed, sorted(new), earlier
+            lines, job.text, self._last_say, job.wish, job.typed, sorted(new), earlier, guess
         )
         job.task = asyncio.create_task(self._ask(job, body))
         self._tasks.add(job.task)
