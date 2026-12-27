@@ -144,7 +144,8 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balan
   #say::after { display: none; }
   #say > #before { grid-column: 2; grid-row: 1 / span 6; margin: 0; }
   #before li:first-child { border-top: 0; padding-top: 5px; }
-  #say button { position: static; grid-row: 1; justify-self: end; }
+  #say :is(h2, button) { grid-row: 1; }
+  #say button { position: static; justify-self: end; }
   #heard { flex: 1; }
   .meters { flex-basis: 260px; order: -1; margin-right: 6px; }
   #status { order: -2; }
