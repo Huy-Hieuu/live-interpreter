@@ -220,6 +220,7 @@ def system(notes: Notes, rules: str = DECIDE) -> str:
 # The tasks of ON_REQUEST. "Help me now" goes on to the next way while its answer is visible.
 HELP, TRANSLATE = "help", "translate"
 OTHER_WAYS = ("shorter", "ask back", "decline")
+AT_ONCE = "Answer at once: write the first line immediately, without thinking about it first."
 
 
 def request(
@@ -259,10 +260,10 @@ def request(
             "Answer the question that these words point to, as if it was complete."
         )
     parts.append(f"Task: {task}" if task else "Does he need words for what Them says in <now>?")
-    # Measured: without this Sonnet thought in 18 of 28 requests, for up to 4 s, with it in 6
-    parts.append(
-        "Answer at once: write the first line immediately, without thinking about it first."
-    )
+    if guess:
+        # Sonnet thinks for up to 4 s before some answers, and invents more when it does not.
+        # Here speed counts: when more words come, the whole question is asked without this.
+        parts.append(AT_ONCE)
     return "\n".join(parts)
 
 

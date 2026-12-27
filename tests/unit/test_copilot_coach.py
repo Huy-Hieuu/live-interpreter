@@ -14,6 +14,7 @@ from support import VirtualLoop, write_config
 
 from live_interpreter.client import headless
 from live_interpreter.client.audio import AudioError, AudioSource
+from live_interpreter.client.copilot import prompt
 from live_interpreter.client.copilot.coach import Coach
 from live_interpreter.client.copilot.models import Gateway, ModelError, ModelRequest
 from live_interpreter.client.copilot.models.base import OnText, TextModel
@@ -238,6 +239,8 @@ def test_an_answer_that_was_ready_early_is_shown_when_he_stops_and_then_checked(
     [(at, say)] = call.of("show")
     assert say == "Yes, I built one for a school." and at < 4.9  # before the last words came
     assert len(call.model.asked) == 2 and "like this before?" in call.model.asked[1].prompt
+    early, checked = (prompt.AT_ONCE in request.prompt for request in call.model.asked)
+    assert early and not checked  # only the first one has to hurry
 
 
 def test_an_early_answer_gives_way_when_the_whole_question_needs_another_one() -> None:
@@ -655,7 +658,7 @@ def test_help_answers_a_statement_and_again_gives_other_ways() -> None:
     assert len(call.of("hide")) == 4  # each one leaves once, the last with the session
     asked = [request.prompt for request in call.model.asked]
     assert all("a lot of rain" in prompt for prompt in asked)
-    tasks = [prompt.rsplit("Task: ", 1)[1].splitlines()[0] for prompt in asked]
+    tasks = [prompt.rsplit("Task: ", 1)[1] for prompt in asked]
     assert tasks == ["help", "shorter", "ask back", "decline"]
     assert call.of("notice")[-1][1] == ""
 
