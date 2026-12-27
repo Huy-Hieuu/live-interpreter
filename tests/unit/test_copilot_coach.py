@@ -280,6 +280,29 @@ def test_a_ready_answer_does_not_wait_until_they_stop_talking(second: str, shown
     assert len(says) == shown
 
 
+def test_an_answer_does_not_wait_for_the_reason_of_a_question() -> None:
+    async def script(call: Call) -> None:
+        def heard(text: str) -> None:
+            msg = Partial(seg=1, text=text, start_ms=1000, end_ms=3000, stable=0)
+            call.coach.on_event("system", msg)
+
+        await call.activity(True, 1)
+        await call.until(3)
+        heard("Does it work on a phone")
+        await call.until(3.2)
+        heard("Does it work on a phone? Because my team is")
+        await call.until(5)
+        heard("Does it work on a phone? Because my team is outside most of the day")
+        await call.activity(False, 5.1)
+        await call.until(12)
+
+    yes = "question\nEN: Yes, it works on phones.\nVI: Có."
+    call, _ = run(Model(yes, yes), script, always=True)
+    [(at, say)] = call.of("show")
+    assert say == "Yes, it works on phones." and at < 5  # while they still give the reason
+    assert "outside most of the day" in call.model.asked[1].prompt and len(call.model.asked) == 2
+
+
 def test_a_remark_about_half_a_question_is_never_shown() -> None:
     call = _asked_in_two_parts(
         SOON, "like this before?", "follow\nEN: Sure, go ahead.\nVI: Vâng.", BUILT

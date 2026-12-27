@@ -256,6 +256,9 @@ def test_half_a_question_is_not_worth_a_request() -> None:
     assert not half_question("The bookings live in one big")
 
 
+TEAM = "Because my team is outside most of the day"
+
+
 @pytest.mark.parametrize(
     ("prepared", "complete", "enough"),
     [
@@ -267,6 +270,10 @@ def test_half_a_question_is_not_worth_a_request() -> None:
         ("Who does the menu?", "Who does the menu? That's Sven, he told me.", False),
         ("Does it work on a phone?", "Does it work on a phone? And who pays?", False),
         ("The bookings live in", "The bookings live in one place.", False),
+        ("Does it work on a phone", f"Does it work on a phone? {TEAM}?", True),
+        ("Could you do a demo", "Could you do a demo so we can see how it goes with them?", True),
+        ("Does it work on a phone", f"Does it work on a phone? {TEAM}. Who pays for it?", False),
+        ("Can you start in June", "Can you start in June, because the price goes up then?", False),
     ],
 )
 def test_an_early_answer_is_enough_when_the_last_words_change_nothing(

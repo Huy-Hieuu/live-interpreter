@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .figures import figures
+from .turns import after as text_after
 from .turns import substance, words
 
 _CHECK = re.compile(
@@ -57,6 +58,12 @@ _QUESTION_GOES_ON = re.compile(
 )
 _CHANGES = re.compile(
     r"\b(?:not|no|never|without|instead|or|but|than|except|only)\b|n't\b", re.IGNORECASE
+)
+
+
+_REASON = re.compile(
+    r"\W*(?:because|since|so (?:that )?(?:we|i|they|he|she|my|our))\b[^.!?]*[.!?]*\s*$",
+    re.IGNORECASE,
 )
 
 
@@ -110,9 +117,15 @@ def same(prepared: str, complete: str) -> bool:
     return _CLOSING.fullmatch(" ".join(after[len(before) :])) is not None
 
 
+def gives_reason(question: str, complete: str) -> bool:
+    """After the words of `question` came only why they ask it, so the question has ended."""
+    return _REASON.match(text_after(complete, len(words(question)))) is not None
+
+
 def covers(prepared: str, complete: str) -> bool:
     """True when an answer to `prepared`, the words of a question so far, can be shown for
-    `complete`: only a few words came after it, and none that can turn the answer around."""
+    `complete`: only a few words or its reason came after it, and nothing that can turn the
+    answer around."""
     before, after = words(prepared), words(complete)
     if before != after[: len(before)]:
         return False
@@ -120,7 +133,8 @@ def covers(prepared: str, complete: str) -> bool:
     if not marked and not whole_question(prepared):
         return False
     rest = " ".join(after[len(before) :])
-    return len(after) - len(before) <= 4 and not (
+    few = len(after) - len(before) <= 4 or gives_reason(prepared, complete)
+    return few and not (
         _RISK.search(rest)
         or _CHANGES.search(rest)
         or figures(rest)

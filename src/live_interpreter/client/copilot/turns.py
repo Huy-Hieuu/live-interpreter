@@ -32,6 +32,12 @@ _UNFINISHED = re.compile(
 QUIET_S = {"question": 0.0, "complete": 0.7, "unfinished": 1.5}
 
 
+def after(text: str, count: int) -> str:
+    """The text that follows the first `count` words."""
+    found = list(_WORD.finditer(text))[:count]
+    return text[found[-1].end() :] if found else text
+
+
 def words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
