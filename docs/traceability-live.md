@@ -18,6 +18,7 @@ This file maps every scenario in `openspec/changes/add-live-app/specs/` to the a
 | Call is stopped | acceptance: Live app |
 | Call in full screen | acceptance: Live app |
 | Client says a sentence | `tests/unit/test_live_app.py::test_the_client_is_shown_with_the_meaning` |
+| Newest words are heard by the second recognition first | `tests/unit/test_live_app.py::test_words_of_the_second_recognition_come_sooner_and_are_shown_once` |
 | Words come late | `tests/unit/test_live_app.py::test_late_words_are_said_and_taken_back` |
 | Headset is connected during the call | acceptance: Live app |
 | Client is heard only by the microphone | `tests/unit/test_live_app.py::test_a_client_who_is_heard_only_by_the_microphone_is_told_and_still_helped`; acceptance: Live app |
@@ -35,6 +36,7 @@ This file maps every scenario in `openspec/changes/add-live-app/specs/` to the a
 | --- | --- |
 | Client tells a story | `tests/unit/test_copilot_coach.py::test_with_always_a_story_gets_words_too` |
 | Remark after an open question | `tests/unit/test_copilot_coach.py::test_a_remark_does_not_take_the_place_of_an_open_answer` |
+| Question right after the user's own answer | `tests/unit/test_copilot_coach.py::test_a_question_right_after_his_answer_is_answered` |
 | Answer comes too late | `tests/unit/test_copilot_coach.py::test_an_answer_that_comes_too_late_goes_to_the_list` |
 | Question is recognised early | `tests/unit/test_copilot_coach.py::test_an_answer_that_was_ready_early_is_shown_when_he_stops_and_then_checked` |
 | Last words change the question | `tests/unit/test_copilot_coach.py::test_an_early_answer_is_not_shown_when_the_last_words_turn_it_around` |

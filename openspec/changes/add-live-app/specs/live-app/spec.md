@@ -34,6 +34,10 @@ When recognition falls behind the speech, the app SHALL say so until it has caug
 - **WHEN** the client says a sentence
 - **THEN** the sentence and its Vietnamese meaning are shown together
 
+#### Scenario: Newest words are heard by the second recognition first
+- **WHEN** the second recognition of the client has words that the first one does not have yet
+- **THEN** they are shown at the end of the sentence, once, and the transcript keeps the sentence of the first one
+
 #### Scenario: Words come late
 - **WHEN** recognition falls behind and later catches up
 - **THEN** the app says that words are late, and takes the message back afterwards

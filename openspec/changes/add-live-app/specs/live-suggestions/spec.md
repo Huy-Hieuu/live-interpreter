@@ -18,6 +18,10 @@ The newest suggestion SHALL be on top, with its Vietnamese meaning.
 - **WHEN** an answer to a question is shown and the client adds a remark
 - **THEN** the answer keeps its place
 
+#### Scenario: Question right after the user's own answer
+- **WHEN** the client asks the next question before the end of the user's own answer has been recognised
+- **THEN** words for that question are shown
+
 ### Requirement: Earlier suggestions stay in a list
 Earlier suggestions SHALL stay readable in a list, up to 30 of them.
 A suggestion that became ready after its moment SHALL go to the list and SHALL NOT take the first place.
