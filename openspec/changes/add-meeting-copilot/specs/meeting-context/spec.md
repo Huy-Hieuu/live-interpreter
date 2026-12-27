@@ -34,7 +34,7 @@ Notes, transcripts, suggestions and recaps SHALL be stored only in the user's ap
 - **THEN** no file is created or changed inside the checkout
 
 ### Requirement: Names and terms
-The copilot SHALL recognise names and terms of the notes when speech recognition misspells them, and SHALL use the right spelling in suggestions, in "what did they just ask" and in the recap.
+The copilot SHALL recognise names and terms of the notes when speech recognition misspells them, and SHALL use the right spelling in suggestions and in the recap.
 The user SHALL be able to add terms and known mishearings.
 The transcript SHALL keep the recognised text.
 

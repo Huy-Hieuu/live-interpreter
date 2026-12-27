@@ -3,7 +3,7 @@
     uv run python scripts/check_privacy.py session --file PUBLIC.wav [--config FILE]
     uv run python scripts/check_privacy.py find-audio --since EPOCH [--root DIR ...]
 
-`session` runs `li start --file ... --no-ui` with the configuration, records the network
+`session` runs `li start --file ...` with the configuration, records the network
 destinations of the client and its child processes (the managed engine) with lsof while it
 runs, then searches for audio files created meanwhile. Allowed destinations are loopback
 addresses, the hosts of the configured URL endpoints and, when the copilot is on and the user
@@ -135,7 +135,7 @@ def cmd_session(args: argparse.Namespace) -> int:
     print(f"session started at {since:.0f} (pass it to find-audio on the engine's machine)")
     command = [sys.executable, "-m", "live_interpreter"]
     command += ["--config", str(args.config)] if args.config else []
-    command += ["start", "--file", str(args.file), "--no-ui"]
+    command += ["start", "--file", str(args.file)]
     seen: set[str] = set()
     hosts = endpoint_hosts(args.config) | copilot_hosts(args.config)
     with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as client:

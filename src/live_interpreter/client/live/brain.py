@@ -300,6 +300,14 @@ class Brain:
         found = [create_model(self.config, n).recipient for n in (live.suggest, live.translate)]
         return sorted({name for name in found if name})
 
+    def agreed(self) -> bool:
+        return all(consent.agreed(self.config.data_dir, name) for name in self._recipients())
+
+    def _agree(self) -> None:
+        for recipient in self._recipients():
+            if not consent.agreed(self.config.data_dir, recipient):
+                consent.agree(self.config.data_dir, recipient)
+
     def list_notes(self, chosen: str = "") -> None:
         data = self.config.data_dir
         listed = []
@@ -310,17 +318,13 @@ class Brain:
                 others = [str(exc)]
             about = ", ".join(sorted(other.capitalize() for other in others))
             listed.append({"name": name, "title": name.capitalize(), "about": about})
-        recipients = self._recipients()
-        agreed = all(consent.agreed(data, name) for name in recipients)
+        recipient = ", ".join(self._recipients()) or "không ai"
         self._page(
             {"k": "notes", "list": listed, "chosen": chosen or self.config.copilot.notes}
-            | {"agreed": agreed, "recipient": ", ".join(recipients) or "không ai"}
+            | {"agreed": self.agreed(), "recipient": recipient}
         )
 
     def _start(self, name: str, again: int) -> None:
-        for recipient in self._recipients():  # the button says so
-            if not consent.agreed(self.config.data_dir, recipient):
-                consent.agree(self.config.data_dir, recipient)
         try:
             self.call = Call(self.config, name, self.send, again)
         except notes.NotesError:
@@ -367,7 +371,9 @@ class Brain:
 
     async def _pressed(self, action: str, message: dict[str, Any]) -> None:
         call = self.call
-        if action == "start":
+        if action == "agree":  # the button to start says so
+            self._agree()
+        elif action == "start":
             await self._stop()
             self._start(message.get("notes", ""), message.get("again", 0))
         elif action == "stop":
@@ -406,7 +412,7 @@ async def serve(config: Config) -> None:
     brain = Brain(config, send)
     history.recover_all(history.sessions_dir(config.data_dir))
     brain.list_notes()
-    send({"ready": True})
+    send({"ready": True, "agreed": brain.agreed()})
     try:
         while line := await reader.readline():
             try:

@@ -19,7 +19,8 @@ The product problem is therefore the moment, not the answer: say nothing by defa
 - Work with real turns instead of recognition fragments, and start preparing while the other side still speaks, so that a suggestion is readable about one and a half seconds after the turn ends.
 - Show one suggestion at a time: one or two short sentences of simple spoken English with a small Vietnamese gist.
   It never changes while it is shown and goes away when it is no longer needed.
-- Add global hotkeys for "help me now", "say this in English", "what did they just ask" and "dismiss", without leaving the meeting application.
+- Give help on request, "help me now" and "say this in English".
+  The suggestion window and its hotkeys came first; the change `add-live-app` replaced them with the live app.
 - Use notes the user prepared per person or project, a running memory of the call, and a list of names and terms that corrects misheard words.
 - Capture the user's own side reliably, and show within seconds when the microphone is missing or silent.
 - After the call, write a recap with decisions, promises of each side, open questions and a draft follow-up message, each point linked to the transcript.
@@ -43,7 +44,7 @@ Out of scope:
 
 - `suggestion-timing`: when help is offered: turns, the decision to show or stay silent, and the time limits.
 - `suggestion-content`: what a suggestion says: speakable wording, coverage of the question, honesty about unknown facts, and resistance to instructions spoken in the call.
-- `suggestion-display`: how a suggestion appears and leaves, the hotkeys, and the rule that focus stays in the meeting.
+- `suggestion-display`: how a suggestion appears and leaves, and how the user gets another one.
 - `meeting-context`: prepared notes, names and terms, and the memory of the running call.
 - `meeting-recap`: the recap and the follow-up draft after the call.
 - `text-model-access`: opt-in, the disclosure of who receives text, the kinds of model that can be used, and behaviour when a model fails.
@@ -58,7 +59,7 @@ These capabilities are defined by the change `add-mvp-live-interpreter`, which i
 
 ## Impact
 
-- **Code**: a new client package for the copilot, one more window and a hotkey module in the client user interface, a microphone mode in the audio helper, one new event in the stream protocol, and a scoring package next to the existing evaluation.
+- **Code**: a new client package for the copilot, a microphone mode in the audio helper, one new event in the stream protocol, and a scoring package next to the existing evaluation.
   Captions, transcript and history keep working unchanged when the copilot is off or fails.
 - **Dependencies**: one small library to read PDF notes.
   Model providers are called over plain HTTP or as a local command, without vendor libraries.

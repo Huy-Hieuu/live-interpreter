@@ -67,7 +67,7 @@ With a cloud model and the local recognition profile on the reference hardware, 
 A suggestion that is not ready 5 seconds after the turn ended SHALL be discarded.
 
 #### Scenario: Latency measured end to end
-- **WHEN** the spoken scenarios are replayed at real-time pace through capture input, engine, model and window
+- **WHEN** the spoken scenarios are replayed at real-time pace through capture input, engine and model
 - **THEN** the measured times from the end of speech to a readable suggestion are within the limits
 
 #### Scenario: Slow model

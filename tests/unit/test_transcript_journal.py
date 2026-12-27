@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from live_interpreter.client.session import TranscriptRecorder
 from live_interpreter.client.transcript.journal import (
     JOURNAL,
     SESSION,
@@ -27,6 +28,7 @@ from live_interpreter.client.transcript.model import (
     default_title,
     new_session_id,
 )
+from live_interpreter.protocol import Final
 
 STARTED = datetime(2026, 12, 19, 14, 5, 2, tzinfo=timezone(timedelta(hours=7)))
 RECORDS: list[Record] = [
@@ -145,6 +147,22 @@ def test_session_directory_is_created_with_the_first_segment(tmp_path: Path) -> 
         {"from_ms": 0, "endpoint": "local", "profile": "fake", "asr": "fake", "mt": None}
     ]
     assert json.loads((directory / SESSION).read_text())["schema_version"] == 1
+
+
+def test_the_transcript_keeps_both_sides(tmp_path: Path) -> None:
+    writer = SessionWriter(tmp_path, new_info())
+    recorder = TranscriptRecorder(writer)
+    theirs = Final(seg=1, start_ms=0, end_ms=900, text="Any news?", committed_ms=900)
+    recorder.on_event("system", theirs)
+    recorder.on_event(
+        "mic", Final(seg=2, start_ms=1000, end_ms=1900, text="Not yet.", committed_ms=1900)
+    )
+    assert writer.finish(STARTED) is not None
+    kept = read_journal(writer.directory / JOURNAL)
+    assert [(r.source, r.text) for r in kept if isinstance(r, SegmentRecord)] == [
+        ("system", "Any news?"),
+        ("mic", "Not yet."),
+    ]
 
 
 def test_session_without_segments_leaves_nothing(tmp_path: Path) -> None:

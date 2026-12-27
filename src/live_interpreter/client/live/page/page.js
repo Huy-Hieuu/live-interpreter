@@ -166,12 +166,17 @@ function notes({ list, chosen, recipient, agreed }) {
   if (recipient) $("recipient").textContent = recipient;
 }
 
+function choose({ name }) {
+  const radio = [...document.querySelectorAll("#notes input")].find(({ value }) => value === name);
+  if (radio) radio.checked = true;
+}
+
 function ended({ summary, saved }) {
   $("summary").textContent = summary;
   $("transcript").hidden = !saved;
 }
 
-const SHOW = { phase, ended, say, beside: older, meaning, past, line, alert, level, notes, type: () => $("typed").focus(), drop: ({ id }) => $(`line-${id}`)?.remove() };
+const SHOW = { phase, ended, say, beside: older, meaning, past, line, alert, level, notes, choose, type: () => $("typed").focus(), drop: ({ id }) => $(`line-${id}`)?.remove() };
 window.show = (events) => {
   for (const event of events) SHOW[event.k]?.(event);
   follow();
@@ -187,6 +192,7 @@ new ResizeObserver(follow).observe(room);
 const picked = () => document.querySelector("#notes :checked")?.value ?? "";
 const start = () => {
   localStorage.setItem("notes", picked());
+  send("agree");
   send("start", { notes: picked() });
 };
 $("start").onclick = start;

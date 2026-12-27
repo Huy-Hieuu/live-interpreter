@@ -101,6 +101,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         guard !ending, brain != nil else { return ending ? .terminateCancel : .terminateNow }
         ending = true
         window.orderOut(nil)
+        // macOS can take long to stop a capture. The microphone goes off with this process, and
+        // the Python part writes the transcript when its input closes, whatever happens here.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { _exit(0) }
         Task {
             await stopListening()
             brain?.end()
@@ -282,6 +285,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         if let events = message["show"] as? [[String: Any]] { show(events) }
         if message["reconnect"] != nil { capture?.rebuild("silent while somebody speaks") }
         if message["ready"] != nil, let name = argument("--start"), phase == "ready", restarts == 0 {
+            // He agrees to send text only by pressing the button
+            guard message["agreed"] as? Bool == true else {
+                return show([["k": "choose", "name": name]])
+            }
             notes = name
             Task { await start() }
         }

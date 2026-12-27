@@ -35,11 +35,6 @@ profile = "mac"
 source = "system"
 mic = false
 
-[captions]
-lines = 3
-show_original = false
-show_mic = false
-
 [engine]
 host = "127.0.0.1"
 port = 8765
@@ -106,17 +101,6 @@ While no endpoint is ready, the status says captions are interrupted and the cli
 An application name matches the name or the bundle identifier that `li apps` shows, ignoring case; a unique part of the name also works.
 The capture helper is found through the `LI_AUDIOTAP` environment variable, then `audiotap` on the `PATH`, then the build output in `native/audiotap/.build/release`.
 
-### `[captions]`
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `lines` | integer | `3` | Number of caption lines, 1 to 10. |
-| `show_original` | boolean | `false` | Whether to show the English original and the live partial text with the translation. |
-| `show_mic` | boolean | `false` | Whether to show captions of the microphone as well; the transcript always keeps them. |
-
-The caption window's text size, background opacity, place, size and "Show original" choice are changed from its right-click menu, by dragging it and from its bottom-right corner.
-They are kept in `captions.json` in the data directory and win over `show_original` once set.
-
 ### `[engine]`
 
 Read by `li engine`; command-line options such as `--port` override it.
@@ -127,40 +111,40 @@ Read by `li engine`; command-line options such as `--port` override it.
 | `port` | integer | `8765` | Listen port. |
 | `token_env` | string | `"LI_ENGINE_TOKEN"` | Environment variable that holds the token clients must present. |
 
-### `[copilot]`
+### `[live]`
+
+The live app, `li app`.
+It uses no engine, so `[client]` `endpoints`, `[capture]` and `[profiles.<name>]` have no effect on it.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | boolean | `false` | Whether the meeting copilot runs. |
+| `suggest` | string | `"claude"` | The `[models.<name>]` table that writes the suggestions. |
+| `translate` | string | `"claude-relay"` | The `[models.<name>]` table that translates the client's words. |
+
+Both built-in tables use the `omp` command and its login, and send the text to Anthropic.
+The app asks for your agreement to each recipient once.
+Its hotkeys, Control Option H and Control Option E, are fixed.
+
+### `[copilot]`
+
+The suggestions of `li start --copilot`; the live app uses only `notes`, as the choice when it opens, and `requests_per_hour`.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `false` | Whether the copilot runs in the terminal. |
 | `model` | string | `"local"` | The `[models.<name>]` table it uses. |
 | `notes` | string | `""` | The folder in `contexts/` of the data directory whose Markdown, text, Word and PDF files the copilot reads; `li start --copilot NAME` sets it for one session. |
-| `requests_per_hour` | integer | `400` | After this many requests in an hour it answers only when you ask it. |
+| `requests_per_hour` | integer | `400` | The most automatic requests in an hour. |
 
 Ollama reads only 4,096 tokens at once unless it is started with a larger `OLLAMA_CONTEXT_LENGTH`, and cuts the rest without a word.
-When your notes need more, `li copilot check` and the status line of the session say so.
+When your notes need more, `li copilot check` and the session say so.
 
 `li copilot check` shows who receives the text of a call, asks for your agreement when that is not this Mac, and times one invented question.
 The agreement is kept per recipient in `copilot-agreements.json` in the data directory; delete the file to be asked again.
 
-### `[hotkeys]`
-
-System-wide keys while a session with the copilot runs.
-Each is one of `ctrl`, `option`, `shift` and `cmd` or several, and a letter or digit, joined with `+`; an empty string switches it off.
-Letters mean their place on the American keyboard layout.
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `help` | `"ctrl+option+h"` | Help me now; again for another way to say it. |
-| `asked` | `"ctrl+option+w"` | What did they just ask? |
-| `say` | `"ctrl+option+e"` | Say this in English. |
-| `dismiss` | `"ctrl+option+x"` | Dismiss the suggestion. |
-
-A combination that is invalid or reserved by another program is named when the session starts, and the others work.
-macOS does not report every program that also listens to the same keys.
-
 ### `[models.<name>]`
 
-Text models for the copilot.
+Text models for the suggestions and for the translation in the live app.
 A mistake here never stops captions; the copilot stays off and the message names the setting.
 
 | Kind | Keys | Who receives the text |

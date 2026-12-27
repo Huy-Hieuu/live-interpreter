@@ -13,8 +13,9 @@ TEST = re.compile(r"`(tests/[\w/]+\.py)::(\w+)`")
 CHECKLIST = re.compile(r"acceptance: ([^;|]+)")
 TASK = re.compile(r"\btask (\d+\.\d+)")
 DOCUMENTS = [
-    ("add-mvp-live-interpreter", "traceability.md", 100),
-    ("add-meeting-copilot", "traceability-copilot.md", 70),
+    ("add-mvp-live-interpreter", "traceability.md", 85),
+    ("add-meeting-copilot", "traceability-copilot.md", 65),
+    ("add-live-app", "traceability-live.md", 20),
 ]
 
 

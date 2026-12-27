@@ -105,6 +105,19 @@ def test_the_client_is_shown_with_the_meaning(config: Config) -> None:
     assert (line["who"], line["en"], line["vi"]) == ("them", CLIENT, "Có.")
 
 
+def test_only_the_button_agrees_to_send_text(config: Config) -> None:
+    async def main() -> None:
+        app = brain.Brain(config, Page())
+        assert not app.agreed()
+        await app.handle({"do": "start", "notes": ""})
+        await app.handle({"do": "stop"})
+        assert not app.agreed()
+        await app.handle({"do": "agree"})
+        assert app.agreed()
+
+    asyncio.run(main())
+
+
 def test_the_client_in_the_microphone_is_not_shown_twice(config: Config) -> None:
     async def script(call: brain.Call) -> None:
         call.hear("them", 0, CLIENT, True, 0, 2000, LOUD)

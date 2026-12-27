@@ -35,10 +35,10 @@ Scenarios, notes and expected answers are invented.
 
 ## 5. Suggestion window and hotkeys
 
+The change `add-live-app` removed the window and the hotkeys of this group, and took over the tasks 5.3 ("say this in English" without a window switch) and 5.4 (looking at the result).
+
 - [x] 5.1 Implement the suggestion panel attached to the captions, with reserved space for the gist, the recipient and the microphone state. Spec: `suggestion-display`. Accept: offscreen tests measure that English text and captions do not move, that 30 words fit at every font size on 1280 by 800, and the contrast on black and white backgrounds.
 - [x] 5.2 Implement the hotkeys, "help me now" with alternatives, "what did they just ask" and dismiss, with entries in the menu. Spec: `suggestion-display`. Accept: tests cover a taken hotkey, repeated requests and the 0.5 second limit with stored text.
-- [ ] 5.3 Implement "say this in English" with an input panel that does not activate the application. Spec: `suggestion-display`, `suggestion-content`. Accept: on an idle Mac, a check with a full-screen application in front shows that keys reach the input panel only while it is open and the application stays in front.
-- [ ] 5.4 Look at the result. Accept: screenshots with invented text in the pull request show a light and a dark background, the longest text, a small screen and a full-screen application, each checked for alignment, clipping and overlap.
 
 ## 6. Notes, terms and call memory
 
@@ -49,14 +49,14 @@ Scenarios, notes and expected answers are invented.
 
 ## 7. Recap and follow-up
 
-- [ ] 7.1 Implement the recap with checked sources, `li recap <session>`, the entry in the menu, and deletion with the session. Spec: `meeting-recap`. Accept: tests with a stub model cover an invalid source, a figure without support, an empty call, a failing model and a long transcript processed in parts.
+- [ ] 7.1 Implement the recap with checked sources, `li recap <session>`, the entry in the live app, and deletion with the session. Spec: `meeting-recap`. Accept: tests with a stub model cover an invalid source, a figure without support, an empty call, a failing model and a long transcript processed in parts.
 - [ ] 7.2 Implement the follow-up draft from checked points, with an entry to copy it. Spec: `meeting-recap`. Accept: tests show that private figures and points without a source never reach the draft; the recaps of all development scenarios are read by hand, and the pull request states how many points were right, wrong and missing.
 
 ## 8. Proof and user guide
 
-- [ ] 8.1 Replay all scenarios as speech at real time through engine, model and window, and the held-out set once. Spec: `suggestion-timing`, `suggestion-content`. Accept: the report states every number required by the specs for one cloud and one local model beside the baseline; every shown suggestion of the held-out set is read by hand for invented facts; each missed limit is named.
+- [ ] 8.1 Replay all scenarios as speech at real time through engine and model, and the held-out set once. Spec: `suggestion-timing`, `suggestion-content`. Accept: the report states every number required by the specs for one cloud and one local model beside the baseline; every shown suggestion of the held-out set is read by hand for invented facts; each missed limit is named.
 - [ ] 8.2 Replay scenarios through the real capture helper with the speaker output muted, and check the real microphone path. Spec: `audio-capture`. Accept: suggestions appear from captured audio on an idle Mac without audible sound; what needs a person speaking is listed in `docs/acceptance.md`.
-- [ ] 8.3 Run a session of 60 minutes with the copilot on. Accept: client and engine memory grow by less than 5 percent over the last 40 minutes, latency in the last 10 minutes is within the limits, and caption latency stays within the limits of `live-captions`.
+- [ ] 8.3 Run a session of 60 minutes with the copilot on. Accept: client and engine memory grow by less than 5 percent over the last 40 minutes, and latency in the last 10 minutes is within the limits.
 - [ ] 8.4 Write the user guide: preparing notes, headphones, choosing a model and what it receives, consent of the other side, hotkeys, recap, and what to do when a state is red. Accept: the documentation test runs the commands that need no hardware; every scenario of this change is mapped in `docs/traceability.md`.
 
 ## Workflow follow-up

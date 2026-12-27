@@ -116,8 +116,7 @@ Gaps appear at their position, for example `_[00:10:00] Gap of 15 s on system: e
   "latency_ms": {
     "first_partial": {"p50": 640, "p95": 910, "count": 42},
     "final": {"p50": 820, "p95": 1300, "count": 42},
-    "translation": {"p50": 450, "p95": 900, "count": 41},
-    "caption_shown": {"p50": 1290, "p95": 2100, "count": 41}
+    "translation": {"p50": 450, "p95": 900, "count": 41}
   },
   "translations": {"done": 41, "failed": 1},
   "failovers": 0,
@@ -133,7 +132,6 @@ Latencies are percentiles over the segments of the session, in milliseconds:
 - `first_partial`: from the start of a segment's speech to its first text.
 - `final`: from the end of a segment's speech to its final text.
 - `translation`: from a final to its translation.
-- `caption_shown`: from the end of a segment's speech to its Vietnamese caption in the caption window; `null` in the terminal.
 
 A latency is `null` when the session had no such event.
 The time a moment of speech happened is taken from when its audio reached the client, so with `li start --file --fast` the latencies are not meaningful.

@@ -3,10 +3,11 @@
 This guide runs the engine on your own Linux server with an NVIDIA GPU and connects the Mac to it.
 Speech recognition runs in the engine with faster-whisper, and translation runs in vLLM next to it.
 Nothing runs in containers, and nothing listens on a public address: the Mac reaches the engine through an SSH tunnel.
+The live app, `li app`, does not use an engine.
 
 ```mermaid
 flowchart LR
-    mac["Mac: li app or li start"] -->|"ws://127.0.0.1:9443"| tunnel["SSH tunnel"]
+    mac["Mac: li start"] -->|"ws://127.0.0.1:9443"| tunnel["SSH tunnel"]
     tunnel -->|"127.0.0.1:8765, token"| engine["li engine --profile gpu"]
     engine -->|"127.0.0.1:8000"| vllm["vLLM"]
 ```
@@ -98,7 +99,7 @@ With `LI_ENGINE_TOKEN` set on the Mac too, run a first session on a public sampl
 
 ```bash
 uv run li eval fetch
-uv run li start --file "$(ls eval/cache/fleurs/*.wav | head -1)" --no-ui
+uv run li start --file "$(ls eval/cache/fleurs/*.wav | head -1)"
 ```
 
 The status line says `live on gpu`, and the terminal shows the Vietnamese produced by the GPU engine.
@@ -136,12 +137,5 @@ uv run li eval cases --profile gpu   # on the server, next to vLLM
 ```
 
 Commit `eval/baselines/gpu.json` once the word error rate is at most 8 percent, chrF is at least 50 and every case passes.
-
-Caption latency needs the complete client, so it runs on the Mac with a configuration whose first endpoint is the tunnel (see `[endpoints.<name>]` in [configuration.md](configuration.md)):
-
-```bash
-uv run li eval run --client --out eval/reports/gpu-client.json
-uv run li eval check eval/reports/gpu-client.json
-```
 
 See [evaluation.md](evaluation.md) for the report and its limits.

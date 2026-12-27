@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, Protocol
 
-from live_interpreter.protocol import Activity, Final, Message, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Message, Partial
 
 from . import check, prompt
 from .figures import plain_numbers
@@ -22,7 +22,7 @@ from .memory import Memory
 from .models import Gateway, ModelError, ModelRequest
 from .notes import Notes
 from .terms import Terms
-from .turns import QUIET_S, THEM, Turns, quiet_needed, words
+from .turns import QUIET_S, Turns, quiet_needed, words
 
 SETTLE_S = 0.05  # a final in the middle of speech is followed at once by the next partial
 BURST_S = 0.03  # the recogniser can send several partials at once; only the last one counts
@@ -38,13 +38,10 @@ ANSWERED_S = 1.5  # without a word of the user after his answer
 MOVED_ON_WORDS = 8  # of the other side, after which a suggestion belongs to the past
 MIC = "mic"
 WISH_TIMEOUT_S = 10.0  # he asked for it and waits
-ASKED, TYPED = "asked", "typed"
+TYPED = "typed"
 READ_S = 4.0  # to read words that nobody waits for, before others replace them
 FOLLOW_GAP_S = 3.0  # between requests for such words while the other side goes on
-ASKED_LINES = 40  # how far back a question is still "just now"
-KEPT_TRANSLATIONS = 200
-# Only he himself replaces what he asked for within this time; reading a question is quicker
-HELD_S, ASKED_HELD_S = 10.0, 4.0
+HELD_S = 10.0  # only he himself replaces what he asked for within this time
 NOT_AVAILABLE = "copilot not available"  # followed by the reason
 PREPARING = "copilot: preparing…"
 NOTHING_SAID = "copilot: nobody has said anything yet"
@@ -55,8 +52,8 @@ class View(Protocol):
     """The screen. Calls come from the event loop of the session."""
 
     def show(self, kind: str, say: str, vi: str, why: str) -> None:
-        """A new suggestion; it replaces the one before. `kind` is one of `prompt.KINDS`, ASKED
-        for words of the other side, or TYPED for his own words in English."""
+        """A new suggestion; it replaces the one before. `kind` is one of `prompt.KINDS`, or
+        TYPED for his own words in English."""
         ...
 
     def gist(self, vi: str, why: str) -> None:
@@ -85,7 +82,6 @@ class _Job:
         self.early = early
         self.wish = wish  # what the user asked for; None for a suggestion of our own
         self.typed = ""  # what he wants to say, in Vietnamese
-        self.seg = 0  # of the words of the other side that are shown
         self.released = False  # the turn has ended with this text
         self.ended = False  # it had ended once, even if they went on afterwards
         self.shown = False
@@ -147,7 +143,6 @@ class Coach:
         self._tasks: set[asyncio.Task[None]] = set()
         self._limited = False
         self._ways = 0  # how often he asked for another way to say it
-        self._translations: dict[int, str] = {}
 
     @property
     def about(self) -> str:
@@ -157,8 +152,6 @@ class Coach:
     # Session events --------------------------------------------------------------------------
 
     def on_event(self, source: str, msg: Message) -> None:
-        if isinstance(msg, Translation) and msg.text and source != MIC:
-            self._translated(msg.seg, msg.text)
         if isinstance(msg, Activity):
             self._origin = min(self._origin, self._loop.time() - msg.at_ms / 1000)
             if source != MIC:
@@ -540,7 +533,7 @@ class Coach:
         self._shown = job
         self._answering = False
         self._words_since = 0
-        held = ASKED_HELD_S if kind == ASKED else HELD_S if job.wish else 0
+        held = HELD_S if job.wish else 0
         if kind == prompt.FOLLOW:
             held = READ_S
         self._held_until = self._loop.time() + held
@@ -598,31 +591,6 @@ class Coach:
         self.counts["asked_for"] += 1
         self.view.notice(PREPARING)
         self._request(job)
-
-    def what_was_asked(self) -> None:
-        """The last question of the other side, from what is already known."""
-        if asks(said := self.turns.unclosed()):
-            job = _Job(said)
-        else:
-            theirs = [line for line in self.turns.lines if line.who == THEM][-ASKED_LINES:]
-            line = next((line for line in theirs[::-1] if asks(line.text)), None)
-            if line is None:
-                self.view.notice("copilot: I have heard no question yet")
-                return
-            job = _Job(line.text)
-            job.seg = line.seg
-        self._present(job, ASKED, job.text, (self._translations.get(job.seg, ""), ""))
-
-    def _translated(self, seg: int, text: str) -> None:
-        self._translations[seg] = text
-        while len(self._translations) > KEPT_TRANSLATIONS:
-            del self._translations[next(iter(self._translations))]
-        if self._shown and seg and self._shown.seg == seg:
-            self.view.gist(text, "")
-
-    def dismiss(self) -> None:
-        self._hide("dismissed")
-        self._drop_job(by_user=True)
 
     # Timers and end --------------------------------------------------------------------------
 

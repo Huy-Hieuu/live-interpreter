@@ -27,33 +27,18 @@ The report contains:
 - When the engine has a translation model: the chrF score of the translations of each utterance against the FLEURS Vietnamese references, the number of failed translations, and translation latency (from the final event to its translation event, median and 95th percentile; only for real-time replays).
 - The engine identity, the hardware and the dataset revision.
 
-`li eval run --client` plays the same stream at real time through the complete client instead: the file source, the session on the configured endpoints, the caption model and the caption window, which Qt draws offscreen so no window appears.
-The report then also holds caption latency (from the end of an utterance's speech to the moment the caption of its last segment is visible, median and 95th percentile), and its `path` is `client` instead of `engine`.
-Its `screen` part describes what a viewer can read, from the text rows that are wholly visible in the window, read 20 times per second:
-
-- `first_words_ms` and `full_line_ms`: from the end of a spoken phrase (one final segment) to the first Vietnamese words and to the whole Vietnamese text on screen.
-  A caption that is cut off because the window is full counts only once it can be read.
-- `never_fully_visible`: translated phrases, out of `phrases`, that could never be read as a whole.
-- `rewrites`: how often words already shown were replaced by other words.
-- `moves`: how often text already shown changed its place; one scroll counts once.
-- `reading_cps`: the characters per second a viewer had to read, from the first words of a caption until it left the window.
-
-The session of a client replay goes to a temporary data directory and is deleted afterwards; the stream itself is written to the evaluation cache as `stream.wav`.
-
 `li eval check REPORT` compares a report with the spec limits for its profile and with `eval/baselines/<profile>.json`, and exits with status 1 when a check fails.
 A word error rate more than 1 percentage point above the baseline, or a chrF score more than 1 point below it, is a regression.
-Caption latency is checked only in client reports: at most 3.5 seconds median and 7.0 seconds 95th percentile for `mac`, and 1.5 and 3.5 seconds for `gpu`.
 
-To measure latency against the spec limits, run both kinds of report on the reference hardware for each profile:
+To measure latency against the spec limits, run the report on the reference hardware for each profile:
 
 ```sh
-uv run li eval run --out eval/reports/mac-engine.json
-uv run li eval run --client --out eval/reports/mac-client.json
-uv run li eval check eval/reports/mac-engine.json
-uv run li eval check eval/reports/mac-client.json
+uv run li eval run --out eval/reports/mac.json
+uv run li eval check eval/reports/mac.json
 ```
 
-For the `gpu` profile, use a configuration whose first endpoint is the GPU engine behind the tunnel (see [setup-gpu.md](setup-gpu.md)), and name the reports `gpu-*.json`.
+For the `gpu` profile, use a configuration whose first endpoint is the GPU engine behind the tunnel (see [setup-gpu.md](setup-gpu.md)).
+These measurements cover the engine of `li start`; the live app recognises speech in another way and is not part of them.
 If a limit cannot be met after the levers in `design.md` ("Latency budget"), propose the measured limit in a separate OpenSpec change instead of changing it here.
 
 To record a baseline, run the evaluation on the reference hardware, check that the translation check set passes, and commit the report:

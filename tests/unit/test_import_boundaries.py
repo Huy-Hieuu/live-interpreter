@@ -36,8 +36,6 @@ ALLOWED = {
     "client/link.py": "from ..protocol import messages\n",
     "client/transcript/journal.py": "from .model import Record\n",
     "client/transcript/model.py": "",
-    "client/ui/captions_window.py": "from PySide6 import QtWidgets\n",
-    "client/ui/menu.py": "import PySide6.QtGui\n",
     "cli.py": "from live_interpreter.client import link\n"
     "from live_interpreter.engine import server\n",
 }
@@ -60,8 +58,6 @@ def test_allowed_tree_passes(tmp_path: Path) -> None:
         ("engine/stream.py", "from .adapters import fake\n", "only engine.models imports"),
         ("engine/adapters/fake.py", "from ..pipeline import segmenter\n", "adapters import"),
         ("client/transcript/journal.py", "from ..audio import file\n", "transcript knows"),
-        ("client/ui/captions_model.py", "from PySide6 import QtCore\n", "only client/ui windows"),
-        ("client/session.py", "import PySide6\n", "only client/ui windows"),
     ],
 )
 def test_forbidden_import_fails(tmp_path: Path, module: str, source: str, message: str) -> None:

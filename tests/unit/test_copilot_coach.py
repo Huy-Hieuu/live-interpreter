@@ -19,7 +19,7 @@ from live_interpreter.client.copilot.models import Gateway, ModelError, ModelReq
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.config import Config, load_config
-from live_interpreter.protocol import Activity, Final, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Partial
 
 ANSWER = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
 SAY = "I can start in June."
@@ -674,28 +674,6 @@ def test_an_unfinished_answer_is_asked_for_once_more() -> None:
     assert len(call.model.asked) == 2 and report["counts"]["incomplete"] == 1
 
 
-def test_what_was_asked_is_there_at_once_with_its_translation() -> None:
-    async def script(call: Call) -> None:
-        call.coach.what_was_asked()
-        assert "no question" in call.of("notice")[-1][1]
-        await call.says("system", 0, 2, "How many people will use it?")
-        call.coach.on_event("system", Translation(seg=1, text="Bao nhiêu người sẽ dùng?"))
-        await call.says("system", 4, 7, "We have a big garden behind the shop.")
-        await call.until(20)
-        call.coach.dismiss()
-        call.coach.what_was_asked()
-        await call.says("system", 21, 23, "And where is it?")
-        call.coach.what_was_asked()
-        call.coach.on_event("system", Translation(seg=3, text="Và nó ở đâu?"))
-        await call.until(23.9)
-
-    call, _ = run(Model("silent"), script)
-    assert (20, "How many people will use it?") in call.of("show")
-    assert (20, "Bao nhiêu người sẽ dùng?") in call.of("gist")
-    assert call.of("show")[-1] == (23.8, "And where is it?")
-    assert call.of("gist")[-1] == (23.8, "Và nó ở đâu?")  # when it arrives after the words
-
-
 def test_his_own_words_are_put_into_english_with_his_figures() -> None:
     async def script(call: Call) -> None:
         await call.says("system", 0, 2, "Can you make it cheaper?")
@@ -739,14 +717,12 @@ def test_the_request_has_the_right_terms_and_what_was_said_long_ago() -> None:
         for i in range(60):
             await call.says("system", 10 + 10 * i, 18 + 10 * i, "The garden is nice. " * 5)
         await call.says("system", 700, 703, "When does the cough car ship leave?")
-        call.coach.what_was_asked()
         await call.until(710)
 
     notes = Notes("## Terms\nKafka (cough car)")
     model = Model(ANSWER)
-    call, _ = run(model, script, notes=notes)
+    run(model, script, notes=notes)
     asked = model.asked[-1].prompt
     [earlier] = re.findall(r"<earlier_in_the_call>\n(.*?)\n</earlier", asked, re.DOTALL)
     assert earlier == "Them: The ship leaves on the ninth of March."
     assert "Them: When does the Kafka ship leave?" in asked
-    assert "When does the Kafka ship leave?" in [text for _, text in call.of("show")]
