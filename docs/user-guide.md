@@ -52,8 +52,8 @@ uv run li app bike-shop
 - You see the client's words in English, with the Vietnamese under them.
 - Suggestions come all the time, without a key.
   The newest one is on top, with its meaning in Vietnamese, and the earlier ones stay in a list below it.
-- "Câu khác" or Control Option H asks what you should say now.
-  Press it again for another way to say it.
+- "Tôi nên nói gì?" or Control Option H asks what you should say now.
+  While a suggestion is shown, the button is called "Câu khác" and gives another way to say it.
 - In "Muốn nói gì, gõ tiếng Việt" you type Vietnamese, press Enter and get the English sentence.
   Control Option E brings you to this field from any application.
 - "Tạm dừng" pauses, "Nghe tiếp" goes on, and "Dừng" ends the call and saves the transcript.

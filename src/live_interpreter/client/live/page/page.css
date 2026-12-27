@@ -94,14 +94,16 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px;
 #say:is([data-kind="risk"], [data-kind="misunderstanding"], [data-kind="contradiction"]) h2 { color: var(--say-warn); }
 #say[data-kind="none"] { min-height: 84px; }
 #say[data-kind="none"] #say-en { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--say-muted); }
-#say:is([data-kind="none"], [data-kind="typed"], [data-kind="wait"]) button { display: none; }
+#say[data-kind="wait"] button { display: none; }
+/* Text that goes on below the edge fades, so that it does not look broken */
+#say::after { content: ""; flex: none; position: sticky; bottom: -14px; height: 24px; margin: -8px 0 -14px; background: linear-gradient(transparent, var(--say-bg)); pointer-events: none; }
 /* Words he may say, but nobody waits for them */
 #say[data-kind="follow"] #say-en { font-size: 20px; font-weight: 500; }
 #say kbd { color: var(--say-muted); }
 #say.past #say-en { font-size: 18px; font-weight: 500; color: var(--say-muted); }
 #say.past #say-vi { font-size: 14px; }
 
-#heard { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; border-radius: 8px; }
+#heard { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; border-radius: 8px; mask-image: linear-gradient(transparent, #000 18px); }
 #lines { list-style: none; padding: 0 4px; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
 #lines .vi { font-size: 17px; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
 #lines .en { font-size: 14px; line-height: 1.4; color: var(--muted); }
@@ -139,9 +141,10 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balan
   /* The list stands beside the current answer: there is no room below it */
   #say { flex: 1.9; max-height: none; min-height: 0 !important; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: repeat(5, max-content) 1fr; column-gap: 18px; row-gap: 6px; }
   #say > * { grid-column: 1; }
+  #say::after { display: none; }
   #say > #before { grid-column: 2; grid-row: 1 / span 6; margin: 0; }
   #before li:first-child { border-top: 0; padding-top: 5px; }
-  #say button { position: static; justify-self: start; margin-top: 4px; }
+  #say button { position: static; grid-row: 1; justify-self: end; }
   #heard { flex: 1; }
   .meters { flex-basis: 260px; order: -1; margin-right: 6px; }
   #status { order: -2; }
@@ -153,6 +156,10 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balan
   #say { min-height: 150px; }
   #ask label { display: none; }
   #ask { grid-template-columns: 1fr; }
+}
+@media (max-height: 560px) and (max-width: 719px) {
+  #say { max-height: 76%; }
+  #say-en { font-size: 20px; }
 }
 @media (max-width: 410px) {
   header button svg { display: none; }

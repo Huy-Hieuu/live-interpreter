@@ -28,6 +28,10 @@ The Python part owns everything that needs judgement, and reuses the coach, the 
 - **Decision**: the live app uses the speech recognition that macOS brings.
 - **Why**: words arrive while they are spoken, there is no model to load, and sound stays on the Mac.
 - **Alternatives**: the engine of `li start` (needs memory for its models beside a call, and gives text in steps); a cloud recogniser (sound would leave the Mac).
+- **Steps**: the recognition gives its words about once a second, counted from its start, so the last word of a question can wait for almost a second.
+  A second recognition of the client runs half a step apart, and its newest words are added to those of the first.
+  Only the first one makes lines and the transcript.
+- **Alternatives for the steps**: end the recognition at each pause (it invented words and lost a question); a third recognition (saves less than 0.1 s more on average).
 - **Cost**: macOS 26 is needed.
   The engine stays for the terminal and for older systems.
 
@@ -40,6 +44,8 @@ The Python part owns everything that needs judgement, and reuses the coach, the 
 ### D4. Prepare the answer before the client stops
 
 - **Decision**: a question is recognised by its beginning, the request starts then, and the answer is checked against the whole turn when it ends.
+  The model is told that the last words may be missing, and answers the question that the words point to.
+  Words that do not yet say which question it is are not sent.
 - **Why**: the pause after a question is the only time to read.
 - **Alternatives**: ask only when the turn is over (the answer comes late); show the early answer unchecked (it can answer a question that turned around).
 

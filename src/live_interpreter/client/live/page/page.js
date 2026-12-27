@@ -68,6 +68,7 @@ const about = (to) => {
 // A talk is faster than an answer: every suggestion stays in a list, the newest first, and he
 // picks. The list does not move under his eyes while he has scrolled into it.
 const real = ({ kind }) => !["none", "wait"].includes(kind);
+const helps = (again) => ($("help").firstChild.textContent = again ? "Câu khác" : "Tôi nên nói gì?");
 function older({ kind, en, vi = "", to = "" }) {
   const box = $("say"), list = $("before"), height = box.scrollHeight;
   const item = document.createElement("li");
@@ -90,6 +91,7 @@ function say({ kind, en = "", vi = "", why = "", to = "" }) {
   box.dataset.kind = kind;
   box.firstElementChild.textContent = KINDS[kind] ?? KINDS.question;
   $("say-en").textContent = en;
+  helps(real(current) && kind !== "typed");
   meaning({ vi, why });
   if (box.scrollTop <= 40) box.scrollTop = 0;
 }
@@ -103,6 +105,7 @@ function past() {
   if (!real(current)) return say({ kind: "none", en: EMPTY });
   $("say").classList.add("past");
   $("say").firstElementChild.textContent = "Câu trước";
+  helps(false);
 }
 
 function line({ id, who, en, vi, mic, failed }) {
