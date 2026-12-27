@@ -108,10 +108,10 @@ class Gateway:
         }
 
 
-def open_gateway(config: Config, name: str | None = None) -> Gateway:
+def open_gateway(config: Config, name: str | None = None, per_hour: int | None = None) -> Gateway:
     """The configured model, ready to be asked. Raises SetupError when the configuration
     cannot work and AgreementNeeded before the first use of a recipient."""
     model = create_model(config, name)
     if model.recipient is not None and not consent.agreed(config.data_dir, model.recipient):
         raise AgreementNeeded(model.recipient)
-    return Gateway(model, config.copilot.requests_per_hour)
+    return Gateway(model, config.copilot.requests_per_hour if per_hour is None else per_hour)

@@ -18,7 +18,7 @@ def run_session(
     env = {k: v for k, v in os.environ.items() if k not in ("LI_ENGINE_TOKEN", "LI_CONFIG")}
     result = subprocess.run(
         [sys.executable, "-m", "live_interpreter", "--config", str(config)]
-        + ["start", "--file", str(audio), "--fast", "--no-ui"],
+        + ["start", "--file", str(audio), "--fast"],
         capture_output=True,
         text=True,
         env=env,

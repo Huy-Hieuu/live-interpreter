@@ -1,6 +1,6 @@
 # Manual acceptance checklist
 
-This checklist covers what automated tests cannot: real capture, real meeting applications, the caption window on a real screen, and a real failover.
+This checklist covers what automated tests cannot: real capture, real meeting applications, the live app on a real screen, and a real failover.
 Run it on the Mac with the models installed (see [user-guide.md](user-guide.md)) and, for the failover items, with the GPU server set up (see [setup-gpu.md](setup-gpu.md)).
 
 Use public material only: a public video, and test calls with yourself or with someone who agreed to it.
@@ -16,17 +16,17 @@ Copy the filled-in checklist into the pull request description, and open an issu
 ## Capture
 
 - [ ] System source: play a public English video in a browser and run `uv run li start`.
-  Vietnamese captions appear in the window while the video plays.
+  Vietnamese captions appear in the terminal while the video plays.
 - [ ] Application source: run `uv run li apps`, then `uv run li start --source app:<the browser's name>` with the same video.
   Captions appear; a sound from another application (for example a notification) does not appear in the captions.
 - [ ] Connect or disconnect headphones while the video plays: captions continue within a few seconds, and the transcript shows a short gap at that moment.
-- [ ] With show original on (window context menu), the English text is punctuated and capitalised like normal sentences.
+- [ ] The English text is punctuated and capitalised like normal sentences.
 - [ ] A name or term that recurs in the video is translated the same way each time.
 - [ ] Stop with Ctrl-C, then `uv run li open`: the transcript has the English text, the Vietnamese text and no gaps except where the video was paused, and every segment's source is `system`.
 
 ## Meeting applications
 
-For each application, start a test call, turn on the microphone in `li`, and speak a few sentences while the other side speaks too.
+For each application, start a test call, run `uv run li start --mic`, and speak a few sentences while the other side speaks too.
 
 | Item | Zoom | Google Meet | Microsoft Teams |
 | --- | --- | --- | --- |
@@ -35,34 +35,35 @@ For each application, start a test call, turn on the microphone in `li`, and spe
 | With headphones, the other side's speech does not appear twice | [ ] | [ ] | [ ] |
 | The meeting audio sounds normal to both sides | [ ] | [ ] | [ ] |
 
-Use `uv run li start --mic`, or switch on the microphone in the menu bar app (`uv run li app`).
+## Live app
 
-## Caption window
+Use invented notes and a test call with someone who agreed to it, or a public video with questions.
+The app needs macOS 26 or newer.
 
-- [ ] The window stays above a browser in full-screen mode and above a meeting application in full-screen mode.
-- [ ] The window can be moved and resized; it opens at the same place and size next time.
-- [ ] The font size and opacity settings from its context menu apply at once and are kept.
-- [ ] The status line reads `live on <endpoint>` while captions run.
-- [ ] Take one screenshot above a full-screen application, showing a public video only, and attach it to the pull request.
+- [ ] `uv run li app` builds the app once, installs it in the `Applications` folder of your home directory and opens it; the second time it opens without a build.
+- [ ] Before the first agreement, the start button names the agreement, and the page says who receives the text; nothing listens before it is pressed.
+- [ ] macOS asks for the microphone and for screen and system audio recording; without the second one, a banner leads to the right settings.
+- [ ] Start, Pause, Resume and Stop work: the microphone sign of macOS is on only while the app listens, and the page shows each state.
+- [ ] After Stop, the saved transcript opens from the app and is listed by `uv run li sessions`.
+- [ ] `uv run li app <notes>` starts to listen at once with these notes.
+- [ ] The window stays above a meeting application in full screen and on every desktop space.
+- [ ] Control Option H gives a suggestion while the meeting application is in front, and it stays in front.
+- [ ] Control Option E brings the cursor into the field; a Vietnamese input method works there, and Enter gives the English sentence.
+- [ ] With loudspeakers, the client's words appear once.
+- [ ] Connect or disconnect a headset during the call: the client's and your own words go on after a few seconds without a click.
+- [ ] While the Mac gives no sound of the client, a banner says so; when the sound is back, the banner leaves by itself.
+- [ ] Close the window during a call: the transcript is saved, and Activity Monitor shows neither the app nor a process that it started.
 
 ## Meeting copilot
 
+These items are about the terminal, `uv run li start --copilot <notes>`.
 Use invented notes and a public video with questions, or a test call with someone who agreed to it.
 
-- [ ] With a meeting application in full screen and the cursor in its chat, a suggestion appears above it, and every key still goes to the chat.
-- [ ] Each hotkey works while the meeting application is in front, and it stays in front.
-- [ ] "Say this in English": typing with a Vietnamese input method reaches the field; after Enter or Esc the next key goes to the meeting application.
-- [ ] The status line names who receives the text during the whole session.
-- [ ] After your first sentence, the status line reads "microphone hears you".
-- [ ] Muting the input in System Settings shows an amber warning within 5 seconds, and the captions go on.
+- [ ] The session begins with the name of who receives the text.
+- [ ] After your first sentence, the terminal prints "microphone hears you".
+- [ ] Muting the input in System Settings prints a warning within 5 seconds, and the captions go on.
 - [ ] A headset connected during the call becomes the microphone within 3 seconds.
 - [ ] Your own answer removes the suggestion.
-
-## Menu bar app
-
-- [ ] `uv run li app` shows the menu bar item and no Dock icon.
-- [ ] Start and Stop from the menu work; the new session appears under Recent sessions and opens from there.
-- [ ] Changing the source and the microphone in the menu applies to the next session.
 
 ## Failover
 
@@ -83,7 +84,7 @@ These need the reference hardware and real models; see [evaluation.md](evaluatio
 - [ ] Contract suite against the `mac` engine: start `HF_HUB_OFFLINE=1 uv run li engine --profile mac --port 18765`, then `LI_ENGINE_URL=ws://127.0.0.1:18765 LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
 - [ ] Contract suite against the `gpu` engine through the tunnel: `LI_ENGINE_URL=ws://127.0.0.1:9443 LI_ENGINE_TOKEN=<token> LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
 - [ ] Translation check set with the real models: `uv run li eval cases --profile mac` on the Mac, and `uv run li eval cases --profile gpu` on the GPU server.
-- [ ] Latency through the complete client, for `mac` and for `gpu`: `uv run li eval run --client`, then `uv run li eval check` on the report.
+- [ ] Latency and accuracy, for `mac` and for `gpu`: `uv run li eval run`, then `uv run li eval check` on the report.
 - [ ] Soak, 3 hours, for `mac` and for `gpu`: `uv run python scripts/soak.py --minutes 180`.
 - [ ] Privacy with the default configuration: `uv run python scripts/check_privacy.py session --file <a public sample>` reports only loopback destinations and no audio file.
 - [ ] Privacy with the GPU endpoint: the same command with `--config <the GPU configuration>`, then `uv run python scripts/check_privacy.py find-audio --since <the printed time>` on the GPU server.

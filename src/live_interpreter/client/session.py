@@ -1,5 +1,5 @@
-"""Sessions: SessionController (sources -> links -> events -> sinks such as the console, the
-transcript store and the caption view) and Session, which adds the transcript files."""
+"""Sessions: SessionController (sources -> links -> events -> sinks such as the console and the
+transcript store) and Session, which adds the transcript files."""
 
 from __future__ import annotations
 
@@ -83,8 +83,7 @@ class TranscriptRecorder:
         )
 
     def on_event(self, source: str, msg: Message) -> None:
-        # shortcut: a failed disk write ends the session with its error; keeping captions
-        # running and retrying writes comes with the caption window (section 9).
+        # shortcut: a failed disk write ends the session with its error.
         if isinstance(msg, Final):
             self.writer.append(SegmentRecord(msg.seg, source, msg.start_ms, msg.end_ms, msg.text))
         elif isinstance(msg, Translation):

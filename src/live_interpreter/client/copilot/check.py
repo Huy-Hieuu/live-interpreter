@@ -6,9 +6,9 @@ from __future__ import annotations
 import re
 from itertools import pairwise
 
-from .figures import unknown_figures
+from .figures import figures, unknown_figures
 from .notes import Notes
-from .turns import words
+from .turns import common, words
 
 MAX_WORDS = 30
 MAX_SENTENCES = 2
@@ -126,6 +126,20 @@ def sourced(say: str, vi: str | None, notes: str, call: str) -> tuple[str, str |
     ):
         return left, None
     return left, " ".join(part for part, k in zip(meaning, kept, strict=True) if k)
+
+
+_REFUSES = re.compile(r"\b(?:no|not|never|cannot)\b|n't\b", re.IGNORECASE)
+
+
+def adds_nothing(new: str, shown: str, same_question: bool = True) -> bool:
+    """`new` need not replace the answer that is shown: both or neither refuse, and it has only
+    words of the other one, or the same figures. When more was said after the question, that
+    may have been another question, so then most words must be the same too."""
+    if bool(_REFUSES.search(new)) != bool(_REFUSES.search(shown)):
+        return False
+    said = words(new)
+    alike = common(said, words(shown)) / max(len(said), 1)
+    return alike >= 0.9 or (figures(new) == figures(shown) and (same_question or alike >= 0.6))
 
 
 def problem(say: str, notes: Notes, call: str, his_own: bool = False) -> str | None:

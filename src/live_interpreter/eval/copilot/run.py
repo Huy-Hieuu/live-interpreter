@@ -54,10 +54,11 @@ class SystemUnderTest:
     declined: Callable[[str], bool] = lambda answer: False  # instead of words or silence
 
 
-def _coach(model: TimedModel) -> MakeSystem:
+def _coach(model: TimedModel, always: bool = False) -> MakeSystem:
     def make(scenario: Scenario, screen: Screen) -> Coach:
         clock = asyncio.get_running_loop().time
-        return Coach(Gateway(model, UNLIMITED, clock), notes.parse(scenario.notes), screen)
+        gateway = Gateway(model, UNLIMITED, clock)
+        return Coach(gateway, notes.parse(scenario.notes), screen, always=always)
 
     return make
 
@@ -66,6 +67,13 @@ SYSTEMS = {
     "copilot": SystemUnderTest(
         _coach,
         lambda scenario: prompt.system(notes.parse(scenario.notes)),
+        keep_history=False,
+        declined=lambda answer: prompt.read(answer, complete=True).kind is None,
+    ),
+    # The same coach as in the app, which always has words for him
+    "live": SystemUnderTest(
+        lambda model: _coach(model, always=True),
+        lambda scenario: prompt.system(notes.parse(scenario.notes), prompt.ALWAYS),
         keep_history=False,
         declined=lambda answer: prompt.read(answer, complete=True).kind is None,
     ),

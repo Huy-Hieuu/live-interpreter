@@ -131,22 +131,38 @@ def default_data_dir() -> Path:
     return Path(base) / APP_NAME
 
 
+FAST_MODEL = "anthropic/claude-haiku-5-5"
+# 0.2 s slower. With suggestions at every turn the fast one missed 7 of 39 moments of the invented
+# meetings and once stated a wrong delivery date; this one missed none.
+CAREFUL_MODEL = "anthropic/claude-sonnet-5-5"
+
+
 def defaults() -> dict[str, Any]:
     return {
         "client": {"endpoints": ["local"], "data_dir": str(default_data_dir())},
         "endpoints": {"local": {"managed": True, "profile": "mac"}},
         "capture": {"source": "system", "mic": False},
-        "captions": {"lines": 3, "show_original": False, "show_mic": False},
         "engine": {"host": "127.0.0.1", "port": 8765, "token_env": "LI_ENGINE_TOKEN"},
         "debug": {"log_text": False},
-        "hotkeys": {
-            "help": "ctrl+option+h",
-            "asked": "ctrl+option+w",
-            "say": "ctrl+option+e",
-            "dismiss": "ctrl+option+x",
-        },
         "copilot": {"enabled": False, "model": "local", "notes": "", "requests_per_hour": 400},
+        # The app for live calls: which model suggests, and which one translates
+        "live": {"suggest": "claude", "translate": "claude-relay"},
         "models": {
+            "claude": {
+                "kind": "command",
+                "command": ["omp", "--mode", "rpc", "--thinking", "off", "--model", CAREFUL_MODEL]
+                + ["--system-prompt", "{system_file}", "--no-tools", "--no-session"]
+                + ["--no-skills", "--no-rules", "--no-context-files", "--no-extensions"],
+                "recipient": "Anthropic",
+                "hosts": ["api.anthropic.com"],
+            },
+            "claude-relay": {
+                "kind": "relay",
+                "command": ["omp", "auth-gateway", "stdio"],
+                "model": FAST_MODEL,
+                "recipient": "Anthropic",
+                "hosts": ["api.anthropic.com"],
+            },
             "local": {
                 "kind": "openai",
                 "base_url": "http://127.0.0.1:11434/v1",
@@ -233,6 +249,14 @@ class EngineConfig:
 
 
 @dataclass(frozen=True)
+class LiveConfig:
+    """Names of [models.<name>] tables for the app."""
+
+    suggest: str
+    translate: str
+
+
+@dataclass(frozen=True)
 class CopilotConfig:
     enabled: bool
     model: str  # names a table of `models`
@@ -246,14 +270,11 @@ class Config:
     profiles: dict[str, Profile]
     source: str
     mic: bool
-    caption_lines: int
-    show_original: bool
-    show_mic: bool
     engine: EngineConfig
     data_dir: Path
     log_text: bool  # debug only: session text in the engine log
     copilot: CopilotConfig
-    hotkeys: dict[str, str]  # of the copilot: action and keys such as ctrl+option+h
+    live: LiveConfig
     models: dict[str, dict[str, Any]]  # checked when used, so a mistake never stops captions
     raw: dict[str, Any]  # the merged, validated tables, for `li config show`
 
@@ -263,11 +284,10 @@ SCHEMA: dict[str, dict[str, type] | None] = {
     "client": {"endpoints": list, "data_dir": str},
     "endpoints": None,
     "capture": {"source": str, "mic": bool},
-    "captions": {"lines": int, "show_original": bool, "show_mic": bool},
     "engine": {"host": str, "port": int, "token_env": str},
     "debug": {"log_text": bool},
     "copilot": {"enabled": bool, "model": str, "notes": str, "requests_per_hour": int},
-    "hotkeys": {"help": str, "asked": str, "say": str, "dismiss": str},
+    "live": {"suggest": str, "translate": str},
     "models": None,
     "profiles": None,
 }
@@ -397,9 +417,6 @@ def build(raw: dict[str, Any], path: str) -> Config:
     if source != "system" and not (source.startswith("app:") and source[4:]):
         expected = "'system' or 'app:<name>'"
         raise ConfigError(f"{path}: capture.source must be {expected}, got {source!r}")
-    lines = raw["captions"]["lines"]
-    if not 1 <= lines <= 10:
-        raise ConfigError(f"{path}: captions.lines must be between 1 and 10, got {lines}")
     port = raw["engine"]["port"]
     if not 0 <= port <= 65535:
         raise ConfigError(f"{path}: engine.port must be between 0 and 65535, got {port}")
@@ -413,14 +430,11 @@ def build(raw: dict[str, Any], path: str) -> Config:
         profiles=profiles,
         source=source,
         mic=raw["capture"]["mic"],
-        caption_lines=lines,
-        show_original=raw["captions"]["show_original"],
-        show_mic=raw["captions"]["show_mic"],
         engine=EngineConfig(engine["host"], port, engine.get("token_env") or None),
         data_dir=Path(raw["client"]["data_dir"]).expanduser(),
         log_text=raw["debug"]["log_text"],
         copilot=CopilotConfig(**raw["copilot"]),
-        hotkeys=raw["hotkeys"],
+        live=LiveConfig(**raw["live"]),
         models=raw["models"],
         raw=raw,
     )

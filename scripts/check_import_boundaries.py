@@ -9,7 +9,6 @@ import sys
 from pathlib import Path
 
 PACKAGE = "live_interpreter"
-QT_PACKAGES = ("PySide6", "PyQt6", "shiboken6")
 
 # (modules the rule applies to, project modules they may import, rule text)
 RULES: list[tuple[str, tuple[str, ...], str]] = [
@@ -82,15 +81,6 @@ def violations(package_dir: Path) -> list[str]:
                 f"{where}: imports {name} (only engine.models imports adapters)"
                 for name in project
                 if within(name, "engine.adapters")
-            ]
-        is_qt_module = within(module, "client.ui") and (
-            module.endswith("_window") or module.endswith(".menu")
-        )
-        if not is_qt_module:
-            found += [
-                f"{where}: imports {name} (only client/ui windows and menu import Qt)"
-                for name in imports
-                if name.split(".")[0] in QT_PACKAGES
             ]
     return sorted(set(found))
 

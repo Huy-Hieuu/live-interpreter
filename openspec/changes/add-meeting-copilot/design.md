@@ -8,7 +8,7 @@ Where this document gives a number that a spec also gives, the spec is the sourc
 ### What exists
 
 The client already captures playback audio and the microphone as two streams, sends each to an engine, and receives partial text, final segments and translations.
-Every consumer (caption window, transcript, metrics) is a `SessionSink` that gets the same events.
+Every consumer (terminal, transcript, metrics) is a `SessionSink` that gets the same events.
 The copilot is one more sink with a model behind it.
 
 Three properties of the current pipeline matter here:
@@ -43,7 +43,7 @@ They also showed two content problems that a prompt alone did not prevent: the s
 - The Mac has 16 GB and one GPU for recognition of two streams and for translation.
   The copilot must not need a second large local model for its default local setup.
 - Captions and transcript must not depend on the copilot.
-- The dependency rules of the MVP design stay: only window modules import Qt, `transcript` knows nothing outside itself, `client` and `engine` meet only in `protocol`.
+- The dependency rules of the MVP design stay: `transcript` knows nothing outside itself, `client` and `engine` meet only in `protocol`.
 
 ## Goals / Non-Goals
 
@@ -76,7 +76,7 @@ flowchart LR
     ask --> check["Checks<br/>speakable, known facts only"]
     check --> display["Display rules<br/>one, stable, leaves by itself"]
     turns --> display
-    display --> window["Suggestion window"]
+    display --> window["Terminal or live app"]
 ```
 
 Three separate questions, each answered by the cheapest thing that can answer it:
@@ -210,6 +210,8 @@ stateDiagram-v2
 
 ### D7. A second window, attached to the captions
 
+- **Replaced**: the change `add-live-app` removed this panel and the caption window; the live app shows the suggestions on its page, and `li start --copilot` prints them.
+  The rest of this decision is kept as history.
 - **Decision**: the suggestion is shown in its own small panel that sits directly above the caption window (below it when there is no room above), moves with it, and uses the same functions to stay above full-screen applications without taking focus.
   Space for the gist is reserved when the panel appears.
   A line at its lower edge shows the recipient of the text and the microphone level.
@@ -221,6 +223,9 @@ stateDiagram-v2
 
 ### D8. Hotkeys through the system hotkey service
 
+- **Replaced**: the live app registers two fixed keys itself, H and E, through the same service.
+  "What did they just ask" and "dismiss" are gone, because the live app keeps the client's words and the suggestions on the page.
+  The rest of this decision is kept as history.
 - **Decision**: `RegisterEventHotKey` called through `ctypes`, like the few existing Objective-C calls.
   Defaults are Control and Option with H (help me now), E (say in English), W (what did they just ask) and X (dismiss); all can be changed in the configuration.
 - **Why**: this service delivers only the registered keys.
@@ -347,7 +352,7 @@ hosts = ["api.anthropic.com"]
 | Level | Input | Shows | Cost |
 | --- | --- | --- | --- |
 | Text | Events generated from the script, with recognition delay and typical errors, on a simulated clock except for the model | Decisions and wording | Model requests only |
-| Voice | Synthetic voices written to memory or a temporary file, one file per side, through engine and window in real time | Latency, turns, terms | Real time |
+| Voice | Synthetic voices written to memory or a temporary file, one file per side, through the engine in real time | Latency, turns, terms | Real time |
 | Live | The same voices played by a local process and captured by the helper with the speaker output muted | The real capture path without sound | Real time, on an idle Mac |
 
 - **Scoring**: a suggestion counts as right when it appears between the end of a labelled turn and the user's answer or the other side's next turn.
@@ -377,11 +382,10 @@ src/live_interpreter/
 │   │   ├── coach.py                session sink that connects the parts
 │   │   ├── recap.py                recap and follow-up
 │   │   └── models/                 interface, openai, anthropic, command
-│   └── ui/                         copilot_window.py, hotkeys.py
 └── eval/copilot/                   scenarios, replay, scoring, prototype baseline
 ```
 
-New dependency rules for the import check: `client/copilot` imports neither Qt nor `client/ui`; its pure modules do no input or output; `client/copilot/models` is imported only by `coach.py`, `recap.py`, the command line and the scoring package.
+New dependency rules for the import check: the pure modules of `client/copilot` do no input or output; `client/copilot/models` is imported only by `coach.py`, `recap.py`, the command line and the scoring package.
 
 The coach runs in the event loop of the session with bounded queues.
 Its errors end in its own status; they never reach the session controller.

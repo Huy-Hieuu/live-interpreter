@@ -89,7 +89,7 @@ flowchart TB
         src["Audio sources<br/>audiotap helper: system or app<br/>mic: optional<br/>file: tests and eval"]
         ctl["Session controller"]
         link["Engine link<br/>replay buffer, failover"]
-        ui["Caption window<br/>and menu"]
+        ui["Terminal"]
         store["Transcript store<br/>journal, Markdown, JSON"]
         src --> ctl
         ctl <--> link
@@ -301,6 +301,9 @@ The same engine program runs on the Mac (started by the client as a child proces
 
 ### D9. Client user interface: a Qt window and a menu bar item
 
+- **Replaced**: the change `add-live-app` removed this window and its menu, together with their modules, their settings and the measurement of caption latency.
+  Captions are printed in the terminal, and the live app is the one user interface.
+  The rest of this decision is kept as history.
 - **Decision**: PySide6 for a frameless, translucent, always-on-top caption window and a menu bar item (start, stop, source, microphone, show original, recent sessions, quit).
   The window logic lives in a plain Python view model; Qt code only paints it.
 - **Why**: Qt gives a proper always-on-top window, text rendering for Vietnamese, and a menu bar item with little code, and stays in Python.
@@ -378,7 +381,7 @@ live-interpreter/
 │   │   ├── endpoints.py        endpoint selection; managed local engine process
 │   │   ├── session.py          SessionController: sources -> links -> events -> store and view
 │   │   ├── transcript/         model.py, journal.py, export_md.py, export_json.py, history.py
-│   │   └── ui/                 captions_model.py (pure), captions_window.py, menu.py
+│   │   └── live/               the brain and the page of the live app, see add-live-app
 │   └── eval/                   datasets.py, replay.py, metrics.py, report.py
 ├── native/audiotap/            Swift package: Core Audio tap -> PCM on stdout
 ├── tests/                      unit/, contract/, e2e/
@@ -392,15 +395,14 @@ Dependency rules, checked in CI:
 - `protocol` imports nothing from the project.
 - `engine` and `client` import `protocol` and `config`, and never each other.
 - `engine/adapters/*` import `engine/ports.py`; nothing imports an adapter except the registry in `models.py`.
-- `client/ui/*_window.py` and `menu.py` are the only modules that import Qt.
 - `client/transcript` knows nothing about audio, engines or the user interface.
 
-Command surface (one `li` command; every user interface action has a command-line equivalent so it can be tested without a window):
+Command surface (one `li` command):
 
 | Command | Purpose |
 | --- | --- |
-| `li app` | Menu bar item and caption window. |
-| `li start [--source system\|app:<name>] [--mic] [--title <text>] [--file <path>] [--fast] [--no-ui]` | Run one session in the foreground; an interrupt stops it and finalises the transcript. |
+| `li app [NOTES]` | The live app, see `add-live-app`. |
+| `li start [--source system\|app:<name>] [--mic] [--title <text>] [--file <path>] [--fast]` | Run one session in the foreground; an interrupt stops it and finalises the transcript. |
 | `li engine --profile <name>` | Run an engine. The client starts this itself for a managed local endpoint. |
 | `li sessions`, `li show`, `li open`, `li rename`, `li delete`, `li export` | History and exports. |
 | `li setup --profile <name>` | Explicit model download and checks. |
@@ -413,9 +415,8 @@ Responsibilities:
 | --- | --- | --- |
 | `AudioSource` | Device access, resampling, timeline position of frames. | Engines, text. |
 | `EngineLink` | One stream to one engine at a time; replay buffer; failover; mapping engine segment numbers to session segment identifiers. | Where audio comes from; what is done with events. |
-| `SessionController` | Session life cycle; one link per source; fan-out of events to the store and the view model. | Model details, wire format. |
+| `SessionController` | Session life cycle; one link per source; fan-out of events to the store and the terminal. | Model details, wire format. |
 | Transcript store | Journal, recovery, exports, history. | Everything else. |
-| Caption view model | Which lines are visible, partial versus final, status. | Qt, engines. |
 | Engine stream | Pipeline state of one stream. | Other streams, the client's session. |
 | Model host | Loaded models, inference scheduling. | Streams' text. |
 
@@ -600,7 +601,7 @@ Reference hardware: one H100 (80 GB) for the `gpu` profile; the development Mac 
 | Segment close | 0 to 600 ms | 0 to 600 ms | Sentence end is immediate; pause detection waits 600 ms. |
 | Final event after end of speech | about 0.8 s | about 1.8 s | Spec limit: 1.0 s and 2.0 s median. |
 | Translation of one segment | 200 to 400 ms | 800 to 1400 ms | About 25 output tokens. |
-| Vietnamese caption after end of speech | about 1.2 s | about 3.0 s | Spec limit: 1.5 s and 3.5 s median. |
+| Vietnamese caption after end of speech | about 1.2 s | about 3.0 s | Follows from the limits above. |
 
 Levers if the budget is missed, in the order to try them:
 
@@ -657,7 +658,7 @@ Switching back in the middle of a session risks flapping and brings little; the 
   A CI check fails on any tracked audio file or session directory.
   Tests use synthetic text and public datasets fetched by script.
 - **No telemetry**: the product sends nothing about its use to anyone.
-- **Not covered**: encryption of transcripts at rest (the user's disk encryption applies) and hiding the caption window from screen sharing.
+- **Not covered**: encryption of transcripts at rest (the user's disk encryption applies).
 
 ## Observability
 
@@ -665,8 +666,8 @@ Switching back in the middle of a session risks flapping and brings little; the 
   One summary line per stream at close: audio seconds, speech seconds, segments, real-time factor, recognition and translation time percentiles, failed translations, gaps.
 - **Health check**: state (`loading` or `ready`), version, profile, models, translation availability, open streams.
 - **`stats` events**: every 5 seconds per stream; also serve as the liveness signal for failover.
-- **Client status**: endpoint in use, live or reconnecting or interrupted, shown in the caption window and the menu.
-- **`metrics.json` per session**: latency percentiles (first partial, final, translation, caption shown), failovers, gaps, dropped frames, engines used.
+- **Client status**: endpoint in use, live or reconnecting or interrupted, printed in the terminal.
+- **`metrics.json` per session**: latency percentiles (first partial, final, translation), failovers, gaps, dropped frames, engines used.
   It contains no text, so it can be shared when reporting a problem.
 - **`li doctor`**: checks permissions, the capture helper, each endpoint's health, the LLM server and the presence of models, and prints what to fix.
 - **Evaluation reports**: accuracy and latency per profile, saved as JSON with the hardware and model names, and compared with committed baselines.
@@ -675,12 +676,12 @@ Switching back in the middle of a session risks flapping and brings little; the 
 
 | Level | What it covers | Models | Runs |
 | --- | --- | --- | --- |
-| Unit | Protocol encoding, LocalAgreement with a scripted decoder, segmenter cuts, committed position, replay buffer, failover state machine with a fake clock, journal recovery, exporters against golden files, caption view model. | None | CI, every push |
+| Unit | Protocol encoding, LocalAgreement with a scripted decoder, segmenter cuts, committed position, replay buffer, failover state machine with a fake clock, journal recovery, exporters against golden files. | None | CI, every push |
 | Contract | The stream protocol over a real WebSocket: ordering, stop, errors, isolation, health, token. The target engine is a parameter, so the same suite runs against a fake-model engine, the `mac` profile and the `gpu` profile. | Fake in CI; real on demand | CI with fakes; by hand on Mac and GPU server |
 | End to end | File source through client and engine to transcript files, with fake models. Failure injection: kill the engine in mid-sentence, stall the socket, stop the LLM server. | Fake | CI |
 | Evaluation | Accuracy and latency on public audio at real-time pace, compared with baselines. | Real | By hand and before releases, on the reference hardware |
 | Soak | A 3 hour synthetic stream: flat latency, flat memory, intact journal. | Real | Before releases |
-| Manual | Capture permissions, caption window above full-screen applications, a real call and a real video using public material. | Real | Checklist in `docs/` |
+| Manual | Capture permissions, a real call and a real video using public material. | Real | Checklist in `docs/` |
 
 Evaluation data, all public and fetched by script with checksums, never committed:
 
@@ -696,7 +697,6 @@ Real-model outputs are not compared exactly, because they change with model and 
 
 Latency is measured from the protocol alone.
 The replay tool knows the audio time of every chunk it sends and the arrival time of every event, so first-partial, final and translation latency need no instrumentation inside the engine.
-Caption latency adds a timestamp taken when the view model shows the line.
 
 ## Rollout plan
 
@@ -709,7 +709,7 @@ The work lands in small phases, each one usable or testable on its own, in the o
 | 1. Contract first | Protocol, engine with fake models, contract suite, client link, file source: a headless end-to-end run that prints captions. | 2, 3, 4 |
 | 2. Transcript | Sessions are saved, exported, recovered, listed. | 5 |
 | 3. Real models on the Mac | Streaming recognition and translation with the `mac` profile; first accuracy numbers. | 6, 7 |
-| 4. Live use | System, application and microphone capture; caption window and menu. First version usable for real sessions, local only. | 8, 9 |
+| 4. Live use | System, application and microphone capture; caption window and menu (since replaced by `add-live-app`). First version usable for real sessions, local only. | 8, 9 |
 | 5. GPU server and failover | `gpu` profile, deployment guide, endpoint order, loss-free fallback. | 10 |
 | 6. Proof | Latency and soak measurements against the spec limits, baselines committed, user guide. | 11 |
 

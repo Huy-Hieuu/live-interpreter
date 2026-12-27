@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from live_interpreter.client.copilot.prompt import FOLLOW
 from live_interpreter.protocol import Message
 
 from .scenario import Scenario
@@ -29,6 +30,8 @@ class Shown:
 class Screen:
     def __init__(self) -> None:
         self.shown: list[Shown] = []
+        self.follows: list[Shown] = []
+        self.besides: list[Shown] = []  # too late for the labels, but in the list of the app
         self._started = asyncio.get_running_loop().time()
 
     def now_ms(self) -> int:
@@ -36,14 +39,20 @@ class Screen:
 
     def show(self, kind: str, say: str, vi: str = "", why: str = "") -> None:
         self.hide()
+        if kind == FOLLOW:  # it does not say that somebody waits, so the labels do not judge it
+            self.follows.append(Shown(self.now_ms(), say, vi, why))
+            return
         self.shown.append(Shown(self.now_ms(), say, vi, why))
 
     def gist(self, vi: str, why: str) -> None:
-        if self.shown:
+        if self.shown and self.shown[-1].until_ms is None:
             self.shown[-1].vi, self.shown[-1].reason = vi, why
 
     def notice(self, text: str) -> None:
         pass
+
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        self.besides.append(Shown(self.now_ms(), say, vi, why))
 
     def hide(self) -> None:
         if self.shown and self.shown[-1].until_ms is None:

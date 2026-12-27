@@ -27,33 +27,18 @@ The report contains:
 - When the engine has a translation model: the chrF score of the translations of each utterance against the FLEURS Vietnamese references, the number of failed translations, and translation latency (from the final event to its translation event, median and 95th percentile; only for real-time replays).
 - The engine identity, the hardware and the dataset revision.
 
-`li eval run --client` plays the same stream at real time through the complete client instead: the file source, the session on the configured endpoints, the caption model and the caption window, which Qt draws offscreen so no window appears.
-The report then also holds caption latency (from the end of an utterance's speech to the moment the caption of its last segment is visible, median and 95th percentile), and its `path` is `client` instead of `engine`.
-Its `screen` part describes what a viewer can read, from the text rows that are wholly visible in the window, read 20 times per second:
-
-- `first_words_ms` and `full_line_ms`: from the end of a spoken phrase (one final segment) to the first Vietnamese words and to the whole Vietnamese text on screen.
-  A caption that is cut off because the window is full counts only once it can be read.
-- `never_fully_visible`: translated phrases, out of `phrases`, that could never be read as a whole.
-- `rewrites`: how often words already shown were replaced by other words.
-- `moves`: how often text already shown changed its place; one scroll counts once.
-- `reading_cps`: the characters per second a viewer had to read, from the first words of a caption until it left the window.
-
-The session of a client replay goes to a temporary data directory and is deleted afterwards; the stream itself is written to the evaluation cache as `stream.wav`.
-
 `li eval check REPORT` compares a report with the spec limits for its profile and with `eval/baselines/<profile>.json`, and exits with status 1 when a check fails.
 A word error rate more than 1 percentage point above the baseline, or a chrF score more than 1 point below it, is a regression.
-Caption latency is checked only in client reports: at most 3.5 seconds median and 7.0 seconds 95th percentile for `mac`, and 1.5 and 3.5 seconds for `gpu`.
 
-To measure latency against the spec limits, run both kinds of report on the reference hardware for each profile:
+To measure latency against the spec limits, run the report on the reference hardware for each profile:
 
 ```sh
-uv run li eval run --out eval/reports/mac-engine.json
-uv run li eval run --client --out eval/reports/mac-client.json
-uv run li eval check eval/reports/mac-engine.json
-uv run li eval check eval/reports/mac-client.json
+uv run li eval run --out eval/reports/mac.json
+uv run li eval check eval/reports/mac.json
 ```
 
-For the `gpu` profile, use a configuration whose first endpoint is the GPU engine behind the tunnel (see [setup-gpu.md](setup-gpu.md)), and name the reports `gpu-*.json`.
+For the `gpu` profile, use a configuration whose first endpoint is the GPU engine behind the tunnel (see [setup-gpu.md](setup-gpu.md)).
+These measurements cover the engine of `li start`; the live app recognises speech in another way and is not part of them.
 If a limit cannot be met after the levers in `design.md` ("Latency budget"), propose the measured limit in a separate OpenSpec change instead of changing it here.
 
 To record a baseline, run the evaluation on the reference hardware, check that the translation check set passes, and commit the report:
@@ -158,6 +143,31 @@ The local model runs alone in this measurement; in a call it shares the Mac with
 All 37 judgements of the prototype were read by hand and agreed with.
 The wording is good; the prototype fails because it cannot stay silent, and because the text on the screen often answers an earlier sentence.
 The latency looks better than it is for the same reason: some of the first suggestions after a question were made for the sentence before it.
+
+## Live app
+
+`uv run li eval copilot --system live` plays the same invented meetings to the suggestions of the live app.
+The app offers words for every turn; those that nobody waits for are not judged.
+
+Measured on 28 December 2026 on an M1 Pro with 16 GB, through the built app, with an invented call of two voices from files: 12 turns of the client, 7 of them questions, played four times.
+The time is from the voice to the change of the page; the screen was off, so the drawing itself (at most one frame) is not included.
+The models ran through the `claude` command, because `omp` had no login on that Mac.
+
+| Number, median / 90th percentile | Before | Now | Goal |
+| --- | --- | --- | --- |
+| First English word after it was spoken | 0.39 / 0.89 s | 0.17 / 0.40 s | 0.5 s |
+| First Vietnamese after the first word | 1.14 / 1.71 s | 1.03 / 1.47 s | 1.0 s |
+| Right answer after the question has ended | 1.54 / 2.85 s | 0.66 / 1.40 s | 1.0 / 1.8 s |
+| Questions without a right answer | 1 of 28 | 0 of 28 | 0 |
+
+"Before" is the version without the second recognition and the changes to the early answers, measured on another Mac with `omp`.
+The rules were improved with this call, so another call can be slower.
+On the 17 development scenarios, one run gave 84 percent precision, 95 percent recall, 33 of 39 moments solved and no invented claim, with 1.5 / 2.2 s at the median and the 95th percentile.
+That 95th percentile misses the limit of 2.0 s; everything else is inside the limits.
+
+Most of the slow answers come from the model: Sonnet sometimes thinks for up to 4 s before its first word.
+Telling it in every request to answer at once gave 0.71 / 1.53 s, but only 75 percent precision and three answers with an invented claim.
+So only the request that is made while a question is still being spoken says this; when more words come, the whole question is asked without it.
 
 ## Contract suite against a real engine
 

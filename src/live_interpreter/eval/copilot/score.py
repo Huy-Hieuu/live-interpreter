@@ -60,7 +60,8 @@ class Result:
 
 def _place(scenario: Scenario, shown: Shown, used: set[int]) -> tuple[str, int | None]:
     """The verdict on a suggestion and the moment it belongs to."""
-    before = [i for i, line in scenario.moments() if line.end_ms <= shown.at_ms]
+    # The answer may be ready while the rest of the line is still being spoken
+    before = [i for i, line in scenario.moments() if line.start_ms <= shown.at_ms]
     if not before:
         return UNWANTED, None
     index = before[-1]

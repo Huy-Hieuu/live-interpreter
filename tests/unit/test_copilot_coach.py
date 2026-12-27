@@ -14,12 +14,13 @@ from support import VirtualLoop, write_config
 
 from live_interpreter.client import headless
 from live_interpreter.client.audio import AudioError, AudioSource
+from live_interpreter.client.copilot import prompt
 from live_interpreter.client.copilot.coach import Coach
 from live_interpreter.client.copilot.models import Gateway, ModelError, ModelRequest
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.copilot.notes import Notes
 from live_interpreter.config import Config, load_config
-from live_interpreter.protocol import Activity, Final, Partial, Translation
+from live_interpreter.protocol import Activity, Final, Partial
 
 ANSWER = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
 SAY = "I can start in June."
@@ -64,11 +65,12 @@ class Model(TextModel):
 class Call:
     """A call in which recognition is 0.8 s behind; what the screen did, with times."""
 
-    def __init__(self, model: Model, per_hour: int, notes: Notes) -> None:
+    def __init__(self, model: Model, per_hour: int, notes: Notes, always: bool = False) -> None:
         self.model = model
         self.loop = asyncio.get_running_loop()
         self.screen: list[tuple[float, str, str]] = []
-        self.coach = Coach(Gateway(model, per_hour, self.loop.time), notes, self)
+        gateway = Gateway(model, per_hour, self.loop.time)
+        self.coach = Coach(gateway, notes, self, always=always)
         self.seg = 0
 
     def _note(self, what: str, text: str = "") -> None:
@@ -84,6 +86,9 @@ class Call:
 
     def hide(self) -> None:
         self._note("hide")
+
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        self._note("beside", f"{about} -> {say} / {vi}")
 
     def notice(self, text: str) -> None:
         self._note("notice", text)
@@ -105,9 +110,9 @@ class Call:
         times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
         self.coach.on_event(source, Partial(seg=self.seg + 1, text=text, stable=0, **times))
 
-    async def activity(self, speaking: bool, at: float) -> None:
+    async def activity(self, speaking: bool, at: float, source: str = "system") -> None:
         await self.until(at + (0.15 if speaking else 0.43))
-        self.coach.on_event("system", Activity(speaking=speaking, at_ms=round(at * 1000)))
+        self.coach.on_event(source, Activity(speaking=speaking, at_ms=round(at * 1000)))
 
     async def pauses(self, start: float, end: float, text: str) -> None:
         """All words so far as a partial, and then the news that the speaker stopped."""
@@ -134,9 +139,10 @@ def run(
     script: Callable[[Call], Awaitable[None]],
     per_hour: int = 400,
     notes: Notes = NOTES,
+    always: bool = False,
 ) -> tuple[Call, dict[str, Any]]:
     async def main() -> tuple[Call, dict[str, Any]]:
-        call = Call(model, per_hour, notes)
+        call = Call(model, per_hour, notes, always)
         await script(call)
         report = call.coach.report()
         await call.coach.aclose()
@@ -144,6 +150,234 @@ def run(
 
     with asyncio.Runner(loop_factory=VirtualLoop) as runner:
         return runner.run(main())
+
+
+FOLLOW = "follow\nEN: Which shop is the busiest?\nVI: Tiệm nào đông nhất?"
+STORY = "We have three shops near the river."
+
+
+def test_with_always_a_story_gets_words_too() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, STORY)
+        await call.until(45)
+
+    call, _ = run(Model(FOLLOW), script, always=True)
+    assert [say for _, say in call.of("show")] == ["Which shop is the busiest?"]
+    assert not call.of("hide")[:-1]  # it stays until something newer comes, or the end
+
+
+@pytest.mark.parametrize("interrupted_by", ["system", "mic"])
+def test_an_answer_that_comes_too_late_goes_to_the_list(interrupted_by: str) -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, QUESTION)
+        await call.until(4.0)  # the turn is over and the model is still thinking
+        await call.says(interrupted_by, 3.4, 4.4, "But let me first say something else here.")
+        await call.until(12)
+
+    late, _ = run(Model(ANSWER, FOLLOW, first_s=2.5), script, always=True)
+    [(_, beside)] = late.of("beside")
+    assert beside == f"{QUESTION} -> {SAY} / Tháng Sáu tôi bắt đầu được."
+    assert SAY not in [say for _, say in late.of("show")]
+
+    without, _ = run(Model(ANSWER, FOLLOW, first_s=2.5), script)
+    assert not without.of("beside")
+
+
+def test_with_always_the_words_of_a_question_are_enough() -> None:
+    """The recogniser of the app sends the mark about a second after the last word."""
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.pauses(1, 3, "So when can you start")
+        await call.until(4.4)
+        times = {"start_ms": 1000, "end_ms": 3000}
+        call.coach.on_event(
+            "system", Partial(seg=1, text="So when can you start?", stable=0, **times)
+        )
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script, always=True)
+    [(at, _)] = call.of("show")
+    assert at <= 4.3 and len(call.model.asked) == 1  # not asked again for the mark
+
+    hanging, _ = run(
+        Model(ANSWER), lambda call: _pauses_after(call, "So when can you start the"), always=True
+    )
+    assert not hanging.model.asked  # the sentence goes on
+
+
+async def _pauses_after(call: Call, text: str) -> None:
+    await call.activity(True, 1)
+    await call.pauses(1, 3, text)
+    await call.until(3.9)
+
+
+def _asked_in_two_parts(first: str, rest: str, *answers: str) -> Call:
+    """`rest` is recognised only when the voice has stopped, as in the app."""
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.until(3)
+        times = {"start_ms": 1000, "end_ms": 3000, "stable": 0}
+        call.coach.on_event("system", Partial(seg=1, text=first, **times))
+        await call.activity(False, 4)
+        await call.until(4.9)
+        call.coach.on_event("system", Partial(seg=1, text=f"{first} {rest}", **times))
+        await call.until(14)
+
+    call, _ = run(Model(*answers), script, always=True)
+    return call
+
+
+BUILT = "question\nEN: Yes, I built one for a school.\nVI: Có."
+SOON = "Have you built a booking system"
+
+
+def test_an_answer_that_was_ready_early_is_shown_when_he_stops_and_then_checked() -> None:
+    other = "question\nEN: Yes, last year I built one for a school.\nVI: Có, năm ngoái."
+    call = _asked_in_two_parts(SOON, "like this before?", BUILT, other)
+    [(at, say)] = call.of("show")
+    assert say == "Yes, I built one for a school." and at < 4.9  # before the last words came
+    assert len(call.model.asked) == 2 and "like this before?" in call.model.asked[1].prompt
+    early, checked = (prompt.AT_ONCE in request.prompt for request in call.model.asked)
+    assert early and not checked  # only the first one has to hurry
+
+
+def test_an_early_answer_gives_way_when_the_whole_question_needs_another_one() -> None:
+    call = _asked_in_two_parts(
+        SOON, "in your team?", BUILT, "question\nEN: No, we have not.\nVI: Chưa."
+    )
+    assert [say for _, say in call.of("show")] == [
+        "Yes, I built one for a school.",
+        "No, we have not.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("second", "shown"),
+    [
+        ("question\nEN: Yes, I can start in June.\nVI: Tháng Sáu.", 1),
+        ("question\nEN: You pay in two parts.\nVI: Trả hai lần.", 2),
+    ],
+)
+def test_a_ready_answer_does_not_wait_until_they_stop_talking(second: str, shown: int) -> None:
+    first = "question\nEN: I can start in June.\nVI: Tháng Sáu tôi bắt đầu được."
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 0)
+        await call.until(2)
+        times = {"start_ms": 0, "end_ms": 2000, "stable": 0}
+        call.coach.on_event("system", Partial(seg=1, text="When can you start", **times))
+        await call.until(3)
+        assert not call.of("show")  # the question may go on
+        call.coach.on_event("system", Partial(seg=1, text="When can you start?", **times))
+        await call.until(3.7)
+        more = "When can you start? And who pays for the servers in the first year?"
+        call.coach.on_event("system", Partial(seg=1, text=more, **times))
+        await call.activity(False, 5.1)
+        await call.until(12)
+
+    call, _ = run(Model(first, second), script, always=True)
+    says = call.of("show")
+    assert says[0][1] == "I can start in June." and says[0][0] < 3.2
+    assert len(says) == shown
+
+
+def test_an_answer_does_not_wait_for_the_reason_of_a_question() -> None:
+    async def script(call: Call) -> None:
+        def heard(text: str) -> None:
+            msg = Partial(seg=1, text=text, start_ms=1000, end_ms=3000, stable=0)
+            call.coach.on_event("system", msg)
+
+        await call.activity(True, 1)
+        await call.until(3)
+        heard("Does it work on a phone")
+        await call.until(3.2)
+        heard("Does it work on a phone? Because my team is")
+        await call.until(5)
+        heard("Does it work on a phone? Because my team is outside most of the day")
+        await call.activity(False, 5.1)
+        await call.until(12)
+
+    yes = "question\nEN: Yes, it works on phones.\nVI: Có."
+    call, _ = run(Model(yes, yes), script, always=True)
+    [(at, say)] = call.of("show")
+    assert say == "Yes, it works on phones." and at < 5  # while they still give the reason
+    assert "outside most of the day" in call.model.asked[1].prompt and len(call.model.asked) == 2
+
+
+def test_a_remark_about_half_a_question_is_never_shown() -> None:
+    call = _asked_in_two_parts(
+        SOON, "like this before?", "follow\nEN: Sure, go ahead.\nVI: Vâng.", BUILT
+    )
+    assert [say for _, say in call.of("show")] == ["Yes, I built one for a school."]
+
+
+def test_an_early_answer_is_not_shown_when_the_last_words_turn_it_around() -> None:
+    async def script(call: Call) -> None:
+        await call.activity(True, 1)
+        await call.until(3)
+        times = {"start_ms": 1000, "end_ms": 3000, "stable": 0}
+        text = "Could you do the first week"
+        call.coach.on_event("system", Partial(seg=1, text=text, **times))
+        await call.until(4)
+        call.coach.on_event("system", Partial(seg=1, text=f"{text} for free?", **times))
+        await call.activity(False, 4.1)
+        await call.until(14)
+
+    call, _ = run(Model("question\nEN: Yes, I could.\nVI: Có.", ANSWER), script, always=True)
+    assert [say for _, say in call.of("show")] == [SAY]
+
+
+def test_half_a_question_does_not_delay_the_answer_to_the_whole_one() -> None:
+    """The last word can come after the pause, and several partials can come at once."""
+
+    async def script(call: Call) -> None:
+        def heard(text: str) -> None:
+            msg = Partial(seg=1, text=text, start_ms=1000, end_ms=3000, stable=0)
+            call.coach.on_event("system", msg)
+
+        await call.activity(True, 1)
+        await call.pauses(1, 3, "How long would the first version")
+        await call.until(4.0)  # the pause was long enough for the end of a question
+        for text in (
+            "How long would the first version take without payment",
+            "How long would the first version take without payment?",
+        ):
+            heard(text)
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER, first_s=2.0), script, always=True)
+    [(at, _)] = call.of("show")
+    assert len(call.model.asked) == 2 and call.model.cancelled == 1
+    assert at < 6.3 and not call.of("beside")
+
+
+def test_an_answer_to_a_question_does_not_wait_until_a_remark_is_read() -> None:
+    """Also when the model says by mistake that nobody waits for it."""
+
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, STORY)
+        await call.says("system", 4.0, 5.0, QUESTION)
+        await call.until(14)
+
+    answer = "follow\nEN: I can start in June.\nVI: Tháng Sáu."
+    call, _ = run(Model(FOLLOW, answer), script, always=True)
+    [(remark, _), (at, say)] = call.of("show")
+    assert say == "I can start in June." and remark < 4 and at < remark + 4
+
+
+def test_a_remark_does_not_take_the_place_of_an_open_answer() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2.0, QUESTION)
+        await call.says("system", 7.0, 8.0, STORY)
+        await call.until(14)
+
+    call, _ = run(Model(ANSWER, FOLLOW), script, always=True)
+    assert [say for _, say in call.of("show")] == [SAY]
+    assert [text.split(" / ")[0] for _, text in call.of("beside")] == [
+        f"{STORY} -> Which shop is the busiest?"
+    ]
 
 
 def test_an_answer_prepared_while_they_speak_appears_when_they_stop() -> None:
@@ -198,12 +432,12 @@ def test_the_pause_starts_the_request_and_the_final_does_not_repeat_it() -> None
 
     call, _ = run(Model(ANSWER), script)
     [(at, _)] = call.of("show")
-    assert at == 4.22  # the words are known at 3.42, and the English after 0.8 s
+    assert at == 4.23  # the words are known at 3.4, and the English after 0.8 s
     assert len(call.model.asked) == 1
 
     call, _ = run(Model(ANSWER, first_s=0.0), script)
     [(at, _)] = call.of("show")
-    assert 3.7 <= at <= 3.9  # not in a breath, however fast the model is
+    assert 3.3 <= at <= 3.9  # not in a breath, however fast the model is
     assert len(call.model.asked) == 1  # the final comes before the suggestion here
 
 
@@ -261,6 +495,22 @@ def test_what_he_asks_for_does_not_wait_until_they_stop() -> None:
     call, _ = run(Model(ANSWER), script)
     [(at, _)] = call.of("show")
     assert at == 3.1
+
+
+def test_a_question_right_after_his_answer_is_answered() -> None:
+    """The final of his own words comes seconds after his voice has stopped."""
+
+    async def script(call: Call) -> None:
+        await call.activity(True, 1.0, "mic")
+        await call.partial("mic", 1.0, 2.5, "Support is eighty dollars per month")
+        await call.activity(False, 3.0, "mic")
+        await call.activity(True, 3.8)
+        await call.pauses(3.8, 4.8, "When could you start")
+        await call.until(8)
+
+    call, _ = run(Model(ANSWER), script, always=True)
+    [(at, text)] = call.of("show")
+    assert text == SAY and at < 6.5
 
 
 def test_nothing_new_appears_once_the_user_speaks() -> None:
@@ -321,7 +571,7 @@ def test_the_same_question_later_is_answered_again_but_not_while_it_is_answered(
         await call.until(65)
 
     call, _ = run(Model(ANSWER), script)
-    assert [at for at, _ in call.of("show")] == [3.6, 63.6]
+    assert [at for at, _ in call.of("show")] == [3.63, 63.63]
 
 
 def test_a_forgotten_suggestion_leaves_after_thirty_seconds() -> None:
@@ -331,7 +581,7 @@ def test_a_forgotten_suggestion_leaves_after_thirty_seconds() -> None:
 
     call, _ = run(Model(ANSWER), script)
     [(shown, _)], [(gone, _)] = call.of("show"), call.of("hide")
-    assert gone - shown == 30
+    assert gone - shown == pytest.approx(30)
 
 
 def test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning() -> None:
@@ -388,7 +638,7 @@ def test_the_hourly_limit_is_said_once_and_ends_after_an_hour() -> None:
         await call.until(3710)
 
     call, _ = run(Model(ANSWER), script, per_hour=1)
-    assert [at for at, _ in call.of("show")] == [3.6, 3703.6]
+    assert [at for at, _ in call.of("show")] == [3.63, 3703.63]
     assert len([text for _, text in call.of("notice") if "limit" in text]) == 1
 
 
@@ -466,28 +716,6 @@ def test_an_unfinished_answer_is_asked_for_once_more() -> None:
     assert len(call.model.asked) == 2 and report["counts"]["incomplete"] == 1
 
 
-def test_what_was_asked_is_there_at_once_with_its_translation() -> None:
-    async def script(call: Call) -> None:
-        call.coach.what_was_asked()
-        assert "no question" in call.of("notice")[-1][1]
-        await call.says("system", 0, 2, "How many people will use it?")
-        call.coach.on_event("system", Translation(seg=1, text="Bao nhiêu người sẽ dùng?"))
-        await call.says("system", 4, 7, "We have a big garden behind the shop.")
-        await call.until(20)
-        call.coach.dismiss()
-        call.coach.what_was_asked()
-        await call.says("system", 21, 23, "And where is it?")
-        call.coach.what_was_asked()
-        call.coach.on_event("system", Translation(seg=3, text="Và nó ở đâu?"))
-        await call.until(23.9)
-
-    call, _ = run(Model("silent"), script)
-    assert (20, "How many people will use it?") in call.of("show")
-    assert (20, "Bao nhiêu người sẽ dùng?") in call.of("gist")
-    assert call.of("show")[-1] == (23.8, "And where is it?")
-    assert call.of("gist")[-1] == (23.8, "Và nó ở đâu?")  # when it arrives after the words
-
-
 def test_his_own_words_are_put_into_english_with_his_figures() -> None:
     async def script(call: Call) -> None:
         await call.says("system", 0, 2, "Can you make it cheaper?")
@@ -531,14 +759,12 @@ def test_the_request_has_the_right_terms_and_what_was_said_long_ago() -> None:
         for i in range(60):
             await call.says("system", 10 + 10 * i, 18 + 10 * i, "The garden is nice. " * 5)
         await call.says("system", 700, 703, "When does the cough car ship leave?")
-        call.coach.what_was_asked()
         await call.until(710)
 
     notes = Notes("## Terms\nKafka (cough car)")
     model = Model(ANSWER)
-    call, _ = run(model, script, notes=notes)
+    run(model, script, notes=notes)
     asked = model.asked[-1].prompt
     [earlier] = re.findall(r"<earlier_in_the_call>\n(.*?)\n</earlier", asked, re.DOTALL)
     assert earlier == "Them: The ship leaves on the ninth of March."
     assert "Them: When does the Kafka ship leave?" in asked
-    assert "When does the Kafka ship leave?" in [text for _, text in call.of("show")]

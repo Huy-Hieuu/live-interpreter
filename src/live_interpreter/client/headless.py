@@ -1,4 +1,4 @@
-"""`li start --no-ui`: run one session in the terminal, printing events as lines."""
+"""`li start`: run one session in the terminal, printing events as lines."""
 
 from __future__ import annotations
 
@@ -21,15 +21,11 @@ from .transcript.model import clock
 
 
 class ConsolePrinter:
-    """Events on standard output, one line each (unless `events` is off, as when a window
-    shows them); status on standard error."""
+    """Events on standard output, one line each; status on standard error."""
 
-    def __init__(
-        self, out: TextIO = sys.stdout, err: TextIO = sys.stderr, events: bool = True
-    ) -> None:
+    def __init__(self, out: TextIO = sys.stdout, err: TextIO = sys.stderr) -> None:
         self.out = out
         self.err = err
-        self.events = events
         self._noticed = ""
 
     def _line(self, text: str) -> None:
@@ -40,8 +36,6 @@ class ConsolePrinter:
         self.on_status(f"engine {endpoint}: profile {info.profile}, asr {info.asr}, mt {mt}")
 
     def on_event(self, source: str, msg: Message) -> None:
-        if not self.events:
-            return
         if isinstance(msg, Partial):
             self._line(f"partial #{msg.seg} [{source} {clock(msg.start_ms)}] {msg.text}")
         elif isinstance(msg, Final):
@@ -72,6 +66,9 @@ class ConsolePrinter:
 
     def hide(self) -> None:
         self._line("suggestion gone")
+
+    def beside(self, about: str, kind: str, say: str, vi: str, why: str) -> None:
+        self._line(f"earlier suggestion {say}")
 
     def notice(self, text: str) -> None:
         if text and text != self._noticed:

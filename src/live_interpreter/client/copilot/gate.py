@@ -39,9 +39,70 @@ def asks(text: str) -> bool:
     return bool(_QUESTION.search(text) or (_RISK.search(text) and _YOU.search(text)))
 
 
+_AUX = r"(?:can|could|would|will|do|does|did|is|are|have|has|should|may)"
+_OPENS_QUESTION = re.compile(
+    r"\s*(?:(?:and|so|but|okay|ok|well|then|also|nice|great|good|cool|perfect|sure|right|alright"
+    r"|yeah|yes|no|hmm|oh|i see|got it|thanks|thank you)\b[,\s]*)*"
+    rf"(?:(?:who|what|why|how|where)\b|(?:when|which)\s+{_AUX}\b"
+    rf"|{_AUX}\s+(?:you|we|i|it|they|the|your|that|this|there)\b)",
+    re.IGNORECASE,
+)
+
+
+# A statement does not end with "that" or "for", a question does: "What would you charge for that".
+_QUESTION_GOES_ON = re.compile(
+    r"\b(?:and|or|but|so|because|if|when|the|a|an|of|is|are|was|i|we|my|your|our|um|uh|hmm"
+    r"|you|they|would|could|can|will|does|did|should|has)$",
+    re.IGNORECASE,
+)
+_CHANGES = re.compile(
+    r"\b(?:not|no|never|without|instead|or|but|than|except|only)\b|n't\b", re.IGNORECASE
+)
+
+
+_REASON = re.compile(
+    r"\W+(?:because|since|so (?:that )?(?:we|i|they|he|she|my|our))\b[^.!?]*[.!?]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def without_reason(text: str) -> str:
+    """The question alone, when they end with why they ask it."""
+    return _REASON.sub("", text)
+
+
+def _last_sentence(text: str) -> str:
+    return re.split(r"[.!?]\s+", text.strip())[-1]
+
+
+def half_question(text: str) -> bool:
+    """The last sentence begins as a question, and its words do not yet say which one: an answer
+    to them could never be shown."""
+    sentence = _last_sentence(text)
+    return bool(
+        sentence[-1:].isalnum() and _OPENS_QUESTION.match(sentence) and not whole_question(text)
+    )
+
+
+def whole_question(text: str) -> bool:
+    """The last sentence has the words of a question; only its mark may still be missing."""
+    sentence = _last_sentence(text)
+    return bool(
+        sentence[-1:].isalnum()
+        and len(words(sentence)) >= 4
+        and _OPENS_QUESTION.match(sentence)
+        and not _QUESTION_GOES_ON.search(sentence)
+    )
+
+
+def has_content(text: str) -> bool:
+    """More than fillers and "can you hear me"."""
+    return substance(_CHECK.sub(" ", text)) >= 2
+
+
 def worth_asking(text: str) -> bool:
     """The turn has ended: may it need an answer from the user?"""
-    if substance(_CHECK.sub(" ", text)) < 2:
+    if not has_content(text):
         return False
     return bool(asks(text) or _YOU.search(text) or _RISK.search(text) or figures(text))
 
@@ -58,6 +119,28 @@ def same(prepared: str, complete: str) -> bool:
     if before != after[: len(before)]:
         return False
     return _CLOSING.fullmatch(" ".join(after[len(before) :])) is not None
+
+
+def covers(prepared: str, complete: str) -> bool:
+    """True when an answer to `prepared`, the words of a question so far, can be shown for
+    `complete`: only a few words or its reason came after it, and nothing that can turn the
+    answer around."""
+    before, after = words(prepared), words(complete)
+    if before != after[: len(before)]:
+        return False
+    marked = prepared.rstrip().endswith("?")
+    if not marked and not whole_question(prepared):
+        return False
+    rest = " ".join(after[len(before) :])
+    asked = len(words(without_reason(complete)))
+    if asked < len(before):
+        asked = len(after)
+    return asked - len(before) <= 4 and not (
+        _RISK.search(rest)
+        or _CHANGES.search(rest)
+        or figures(rest)
+        or (marked and _OPENS_QUESTION.match(rest))
+    )
 
 
 # In the notes: "Me: Hieu (Hugh, Hew), developer" with ways his name is misheard, and

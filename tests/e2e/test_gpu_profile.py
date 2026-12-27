@@ -30,7 +30,7 @@ def test_gpu_profile_prints_the_public_sample_text(tmp_path: Path) -> None:
     )
     result = subprocess.run(
         [sys.executable, "-m", "live_interpreter", "--config", str(config), "start"]
-        + ["--file", str(sample.audio), "--fast", "--no-ui"],
+        + ["--file", str(sample.audio), "--fast"],
         capture_output=True,
         text=True,
         timeout=300,

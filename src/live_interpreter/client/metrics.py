@@ -1,7 +1,7 @@
 """Session metrics: latency and reliability numbers for `metrics.json`, never any text.
 
 A sink of the session: it times engine events as they arrive. The controller adds when
-each piece of audio was handed to the link, and the caption view when a caption showed.
+each piece of audio was handed to the link.
 """
 
 from __future__ import annotations
@@ -33,19 +33,15 @@ def percentiles(values: list[float]) -> dict[str, int] | None:
 
 
 class SessionMetrics:
-    """Calls come from the session thread, except `shown`, which may come from the window's;
-    each call only appends to its own lists."""
-
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.clock = clock
         self._origin: dict[str, float] = {}  # per source: the clock at session position 0
         self._seen: set[int] = set()
-        self._finals: dict[int, tuple[float, float]] = {}  # seg: (arrival, speech end)
+        self._finals: dict[int, float] = {}  # seg: arrival
         self.latency: dict[str, list[float]] = {
             "first_partial": [],
             "final": [],
             "translation": [],
-            "caption_shown": [],
         }
         self.translations = Counter[str]()
         self.gaps = Counter[str]()  # milliseconds by reason
@@ -83,19 +79,14 @@ class SessionMetrics:
             end = self._spoken(source, msg.end_ms)
             if end is not None:
                 self.latency["final"].append(now - end)
-                self._finals[msg.seg] = (now, end)
+                self._finals[msg.seg] = now
         elif isinstance(msg, Translation):
             self.translations["failed" if msg.error else "done"] += 1
             if msg.text is not None and (final := self._finals.get(msg.seg)):
-                self.latency["translation"].append(now - final[0])
+                self.latency["translation"].append(now - final)
         elif isinstance(msg, Gap):
             self.gap_count += 1
             self.gaps[msg.reason] += msg.end_ms - msg.start_ms
-
-    def shown(self, seg: int) -> None:
-        """The caption of `seg` became visible."""
-        if final := self._finals.get(seg):
-            self.latency["caption_shown"].append(self.clock() - final[1])
 
     def on_status(self, text: str) -> None:
         pass

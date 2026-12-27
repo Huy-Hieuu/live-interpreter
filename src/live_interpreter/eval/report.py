@@ -28,14 +28,12 @@ class Limits:
     final_p95: int
     translation_p50: int
     translation_p95: int
-    caption_p50: int
-    caption_p95: int
 
 
-# From the speech-recognition, translation and live-captions specs, per reference profile.
+# From the speech-recognition and translation specs, per reference profile.
 LIMITS = {
-    "mac": Limits(0.10, 2500, 2000, 4000, 1500, 3000, caption_p50=3500, caption_p95=7000),
-    "gpu": Limits(0.08, 1500, 1000, 2000, 500, 1500, caption_p50=1500, caption_p95=3500),
+    "mac": Limits(0.10, 2500, 2000, 4000, 1500, 3000),
+    "gpu": Limits(0.08, 1500, 1000, 2000, 500, 1500),
 }
 
 
@@ -67,17 +65,13 @@ def hardware() -> dict[str, Any]:
     return info
 
 
-def build(
-    engine: EngineInfo, pace: str, metrics: dict[str, Any], path: str = "engine"
-) -> dict[str, Any]:
-    """`path` is "engine" for a replay straight to the engine, "client" through the client."""
+def build(engine: EngineInfo, pace: str, metrics: dict[str, Any]) -> dict[str, Any]:
     return {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "engine": asdict(engine),
         "hardware": hardware(),
         "dataset": {"name": "google/fleurs en_us test", "revision": REVISION},
         "pace": pace,
-        "path": path,
         **metrics,
     }
 
@@ -127,14 +121,6 @@ def check(report: dict[str, Any], baseline: dict[str, Any] | None) -> list[Check
                     _at_most("translation p50 ms", translation.get("p50"), limits.translation_p50),
                     _at_most("translation p95 ms", translation.get("p95"), limits.translation_p95),
                 ]
-            if report.get("path") == "client":
-                caption = report["caption_ms"] or {}
-                checks += [
-                    _at_most("caption p50 ms", caption.get("p50"), limits.caption_p50),
-                    _at_most("caption p95 ms", caption.get("p95"), limits.caption_p95),
-                ]
-            else:
-                checks.append(Check("caption latency", None, "skipped: measure with --client"))
         else:
             checks.append(Check("latency", None, "skipped: the replay was not at real time"))
     else:
