@@ -83,8 +83,9 @@ A model written as `provider/model` runs through the `omp` command, which needs 
 A plain name such as `local` is a `[models.<name>]` table of the configuration.
 
 With `--voice` it takes as long as the meetings: macOS voices speak the lines into two audio files, one for each side, without sound.
-The files go through the configured engine, the copilot and its panel as in a real session, and a suggestion counts from the moment it is visible.
-Start Ollama first, so that the captions are translated as in a real call.
+The files go through the live app as `native/app/build.sh` builds it, with its recognition, its translation and its suggestions, and a suggestion counts from the moment it reaches the page.
+The app opens its window and keeps its data in a temporary folder; it opens no microphone, and an installed app is not touched.
+Recognition runs beside everything else on the Mac, so the report contains the load before each meeting and how often the words came late.
 
 The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 17 for development and 5 held out.
 Every file states that it is invented; never derive one from a real meeting.
@@ -145,7 +146,7 @@ With notes, terms and the memory of the call, three runs with Sonnet over all 17
 The version before was as slow at the same hour (1.6 / 2.1 s), so the difference to the table is the load of the provider.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
 
-By voice, through the `mac` engine and the panel while Ollama translates the captions, on the same day:
+By voice, on the same day, through the `mac` engine and the window that the live app has replaced, while Ollama translated the captions; the results of the app itself are [below](#live-app):
 
 | Number | Sonnet, development | Sonnet, held out | Local, held out | Limit |
 | --- | --- | --- | --- | --- |

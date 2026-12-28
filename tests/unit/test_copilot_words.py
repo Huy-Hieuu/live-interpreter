@@ -52,6 +52,12 @@ def test_loudspeaker_words_in_the_microphone_are_not_the_user() -> None:
     assert turns.echoes == 1
     # speech was found one step earlier in the microphone
     assert not turns.spoken(final("How much would the first version cost us?", 968, 5100))
+    # or its line begins in the pause before the words
+    assert not turns.spoken(final("How much would the first version cost us?", 200, 5000))
+    # the other side repeats what he said, a moment later
+    turns = Turns()
+    turns.heard(final("The first version is ready in May.", 4000, 7000))
+    assert turns.spoken(final("The first version is ready in May.", 1500, 4500))
 
 
 def test_loudspeaker_words_that_arrive_first_do_not_count_as_an_answer() -> None:

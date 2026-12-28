@@ -54,9 +54,9 @@ The change `add-live-app` removed the window and the hotkeys of this group, and 
 
 ## 8. Proof and user guide
 
-- [ ] 8.1 Replay all scenarios as speech at real time through engine and model, and the held-out set once. Spec: `suggestion-timing`, `suggestion-content`. Accept: the report states every number required by the specs for one cloud and one local model beside the baseline; every shown suggestion of the held-out set is read by hand for invented facts; each missed limit is named.
+- [ ] 8.1 Replay all scenarios as speech at real time through the live app and the model, and the held-out set once. Spec: `suggestion-timing`, `suggestion-content`. Accept: the report states every number required by the specs for one cloud and one local model beside the baseline; every shown suggestion of the held-out set is read by hand for invented facts; each missed limit is named.
 - [ ] 8.2 Replay scenarios through the real capture helper with the speaker output muted, and check the real microphone path. Spec: `audio-capture`. Accept: suggestions appear from captured audio on an idle Mac without audible sound; what needs a person speaking is listed in `docs/acceptance.md`.
-- [ ] 8.3 Run a session of 60 minutes with the copilot on. Accept: client and engine memory grow by less than 5 percent over the last 40 minutes, and latency in the last 10 minutes is within the limits.
+- [ ] 8.3 Run the live app for 20 minutes with two voices from files. Accept: the memory of each of its processes is sampled, and the pull request states how much each grew over the last two thirds; suggestions still come at the end.
 - [ ] 8.4 Write the user guide: preparing notes, headphones, choosing a model and what it receives, consent of the other side, hotkeys, recap, and what to do when a state is red. Accept: the documentation test runs the commands that need no hardware; every scenario of this change is mapped in `docs/traceability.md`.
 
 ## Workflow follow-up

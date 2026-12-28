@@ -51,7 +51,7 @@ SUMMARY [4, 17] what the call was about and its result, two to four such lines
 DECISION [21, 22] something both sides agreed on
 ME [30] something Me promised to do
 THEM [34, 35] something the other side promised to do
-QUESTION [41] a question that is still open at the end
+QUESTION [41] a question that is still open at the end, written as a question
 
 Rules:
 - Only what was said. Never add, guess or calculate a fact, name, number or date. Repeat days as \
@@ -203,7 +203,9 @@ def read(answer: str, lines: Sequence[_Numbered], known: str) -> Recap:
                 continue
             point = _point(match[1], text, _cited(match["lines"] or ""), lines, known)
             if point:
-                points.append(point)
+                # A model sometimes writes its whole answer twice
+                if all((point.kind, point.text) != (p.kind, p.text) for p in points):
+                    points.append(point)
             elif match[1] != WITH:
                 left_out += 1
     return Recap(tuple(points), left_out)

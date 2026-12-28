@@ -97,6 +97,12 @@ def test_points_keep_their_place_in_the_call_and_make_the_message() -> None:
     assert "I will:\n- Send the estimate by Friday.\n\nFrom your side:\n- Send the logo" in text
 
 
+def test_an_answer_that_the_model_writes_twice_counts_once() -> None:
+    answer = "ME [3, 4] Send the estimate by Friday.\nTHEM [7] Send the logo tomorrow."
+    found = written(Model(f"{answer}\n\n{answer}"))
+    assert found.message().count("- ") == 2
+
+
 @pytest.mark.parametrize(
     "line",
     [

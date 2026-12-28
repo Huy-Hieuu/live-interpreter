@@ -81,8 +81,12 @@ def is_echo(mine: Partial | Final | Line, theirs: Iterable[Line]) -> bool:
         for line in theirs
         if line.start_ms <= mine.end_ms and mine.start_ms <= line.end_ms + ECHO_WINDOW_MS
     ]
+    # Recognition can begin a line in the pause before it, so a long line only has to overlap
+    half = (mine.end_ms - mine.start_ms) / 2 if len(said) >= ECHO_WORDS else float("inf")
     while_speaking = any(
-        line.start_ms - ECHO_EARLY_MS <= mine.start_ms < line.end_ms for line in near
+        line.start_ms - ECHO_EARLY_MS <= mine.start_ms < line.end_ms
+        or min(mine.end_ms, line.end_ms) - max(mine.start_ms, line.start_ms) > half
+        for line in near
     )
     if not said or not while_speaking:
         return False
