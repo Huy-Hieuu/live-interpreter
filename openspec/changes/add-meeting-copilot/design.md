@@ -355,7 +355,7 @@ hosts = ["api.anthropic.com"]
 | Level | Input | Shows | Cost |
 | --- | --- | --- | --- |
 | Text | Events generated from the script, with recognition delay and typical errors, on a simulated clock except for the model | Decisions and wording | Model requests only |
-| Voice | Synthetic voices written to memory or a temporary file, one file per side, through engine and window in real time | Latency, turns, terms | Real time |
+| Voice | Synthetic voices written to a temporary file, one file per side, through engine and window in real time (`li eval copilot --voice`) | Latency, turns, terms | Real time |
 | Live | The same voices played by a local process and captured by the helper with the speaker output muted | The real capture path without sound | Real time, on an idle Mac |
 
 - **Scoring**: a suggestion counts as right when it appears between the end of a labelled turn and the user's answer or the other side's next turn.

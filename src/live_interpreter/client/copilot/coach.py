@@ -33,6 +33,7 @@ TIMEOUT_S = 4.5
 TAKES_PART_S = 60.0  # after his own words, a question in a group can still be for him
 STAYS_S = 30.0
 ANSWERED_S = 1.5  # without a word of the user after his answer
+WORDS_S = 1.5  # until the engine sends the first words of a sound in the microphone
 MOVED_ON_WORDS = 8  # of the other side, after which a suggestion belongs to the past
 MIC = "mic"
 WISH_TIMEOUT_S = 10.0  # he asked for it and waits
@@ -115,6 +116,7 @@ class Coach:
         self._hears: bool | None = None
         self._quiet_from = 0  # ms in the session, where the other side stopped
         self._speaking = False  # the user
+        self._sounds = False  # the microphone hears speech, perhaps not yet recognised
         self._spoke_at = float("-inf")
         self._answering = False  # he has spoken since the suggestion appeared
         self._held_until = 0.0  # what he asked for stays on the screen
@@ -135,7 +137,9 @@ class Coach:
             self._translated(msg.seg, msg.text)
         if isinstance(msg, Activity):
             self._origin = min(self._origin, self._loop.time() - msg.at_ms / 1000)
-            if source != MIC:
+            if source == MIC:
+                self._microphone(msg.speaking)
+            else:
                 self._activity(msg)
         if not isinstance(msg, Partial | Final) or not msg.text.strip():
             return
@@ -219,6 +223,16 @@ class Coach:
         self._ended = True
         # Partials stop when he stops, and the final may be missing after a failure
         self._timer("answered", ANSWERED_S if isinstance(msg, Final) else 5.0, self._user_finished)
+
+    def _microphone(self, speaking: bool) -> None:
+        """Somebody speaks into the microphone; the words follow about a second later. A new
+        suggestion waits until it is known whether he answers by himself."""
+        self._sounds = speaking
+        if speaking:
+            self._timer("words", WORDS_S, lambda: self._microphone(False))
+        else:
+            self._cancel_timer("words")
+            self._show()
 
     def _user_finished(self) -> None:
         self._speaking = False
@@ -366,6 +380,8 @@ class Coach:
     def _show(self) -> None:
         job = self._job
         if job is None or job.shown or not job.released or job.say is None:
+            return
+        if self._sounds and not job.wish and not self._speaking:
             return
         if not job.wish and (self._speaking or self._loop.time() > self._deadline):
             self.counts["too_late"] += 1

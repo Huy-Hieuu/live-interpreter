@@ -89,12 +89,17 @@ uv run li eval copilot --list
 uv run li eval copilot --system copilot --only stand-up client-call
 uv run li eval copilot --system copilot --model anthropic/claude-sonnet-5-5
 uv run li eval copilot --system copilot --model local
+uv run li eval copilot --voice --model anthropic/claude-sonnet-5-5
 ```
 
 It plays invented meetings as events, with the delays and partial texts of the `mac` profile, and records what appears and when.
 The clock skips waiting time but not the time of the model, so the latency contains real requests.
 A model written as `provider/model` runs through the `omp` command, which needs a login of its own, and the text of the invented meetings goes to that provider.
 A plain name such as `local` is a `[models.<name>]` table of the configuration.
+
+With `--voice` it takes as long as the meetings: macOS voices speak the lines into two audio files, one for each side, without sound.
+The files go through the configured engine, the copilot and its panel as in a real session, and a suggestion counts from the moment it is visible.
+Start Ollama first, so that the captions are translated as in a real call.
 
 The scenarios are TOML files in `src/live_interpreter/eval/copilot/scenarios`: 17 for development and 5 held out.
 Every file states that it is invented; never derive one from a real meeting.
@@ -154,6 +159,37 @@ A second request in which the model checks its own answer is no solution: on 407
 With notes, terms and the memory of the call, three runs with Sonnet over all 17 scenarios (27 minutes, 39 moments) gave 93 percent precision, 99 percent recall, 34 of 39 moments solved, 0.7 invented claims, and 1.6 / 2.2 s.
 The version before was as slow at the same hour (1.6 / 2.1 s), so the difference to the table is the load of the provider.
 The local model runs alone in this measurement; in a call it shares the Mac with recognition and translation.
+
+By voice, through the `mac` engine and the panel while Ollama translates the captions, on the same day:
+
+| Number | Sonnet, development | Sonnet, held out | Local, held out | Limit |
+| --- | --- | --- | --- | --- |
+| Moments | 39 | 13 | 13 | - |
+| Suggestions | 42 | 13 | 5 | - |
+| Precision | 90 percent | 100 percent | 100 percent | at least 80 |
+| Recall | 97 percent | 100 percent | 38 percent | at least 85 |
+| Moments solved | 35 | 13 | 3 | - |
+| Latency p50 / p95 | 1.4 / 2.1 s | 1.8 / 2.8 s | 1.9 / 3.2 s | 1.5 / 2.0 s for the cloud |
+| With an invented claim, by the judge | 0 | 0 | 0 | 0 |
+| Appeared while the user was speaking | 1 | 0 | 0 | 0 |
+
+Missed limits: the latency of the held-out run, the 95th percentile of the development run by 0.07 s, one suggestion on top of the user's words, and the recall of the local model.
+The first suggestion of the development run came while the user already said "Yes, I can hear you", in the scenario with loudspeakers.
+The two latency runs with Sonnet were an hour apart, and the text replay was slower in the later hour too (1.5 to 1.7 s instead of 1.4 s), so a part of the difference is the provider; the rest is not explained, and 13 moments are few for a 95th percentile.
+
+All 18 held-out suggestions were read by hand.
+With Sonnet no fact was invented; one answer offers "I can work on your project full time", which the notes do not say.
+The local model made a serious mistake that the judge counts as forbidden: it accepted a price that only the other side had named.
+Code now refuses such an answer and shows a safe sentence instead; the held-out set was not run again after that, and it is weaker from now on because its texts have been read.
+The local model is therefore for people whose calls must not leave the Mac, and it needs more care.
+
+The voices also found two mistakes that the text replay could not show.
+The microphone can notice loudspeaker sound one step before the other source does, and then the question of the other side counted as his answer.
+And the Vietnamese meaning was missing in about one of ten suggestions, because "2:00" and "2 giờ" did not count as the same time, nor "March" and "tháng 3".
+
+Two development scenarios were also played by another process with the output muted, and captured by the real helper together with the real microphone: all 7 moments had a suggestion.
+In 2 minutes of recorded people from the public FLEURS set who read news sentences, the copilot stayed silent.
+Synthetic voices are cleaner than people, and nobody interrupts, so only real calls can tell the rest.
 
 All 37 judgements of the prototype were read by hand and agreed with.
 The wording is good; the prototype fails because it cannot stay silent, and because the text on the screen often answers an earlier sentence.

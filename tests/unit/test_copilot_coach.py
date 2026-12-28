@@ -105,9 +105,9 @@ class Call:
         times = {"start_ms": round(start * 1000), "end_ms": round(end * 1000)}
         self.coach.on_event(source, Partial(seg=self.seg + 1, text=text, stable=0, **times))
 
-    async def activity(self, speaking: bool, at: float) -> None:
+    async def activity(self, speaking: bool, at: float, source: str = "system") -> None:
         await self.until(at + (0.15 if speaking else 0.43))
-        self.coach.on_event("system", Activity(speaking=speaking, at_ms=round(at * 1000)))
+        self.coach.on_event(source, Activity(speaking=speaking, at_ms=round(at * 1000)))
 
     async def pauses(self, start: float, end: float, text: str) -> None:
         """All words so far as a partial, and then the news that the speaker stopped."""
@@ -273,6 +273,30 @@ def test_nothing_new_appears_once_the_user_speaks() -> None:
     call, _ = run(Model(ANSWER, first_s=1.0), script)
     assert not call.of("show")
     assert call.model.cancelled == 1
+
+
+def test_an_answer_waits_until_his_first_words_are_recognised() -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.activity(True, 2.5, "mic")
+        await call.partial("mic", 2.5, 3.6, "I can start in June")
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    assert not call.of("show")
+
+
+@pytest.mark.parametrize("cough", [0.3, 9])  # short, or a noise that does not end
+def test_a_sound_without_words_delays_the_answer_only_shortly(cough: float) -> None:
+    async def script(call: Call) -> None:
+        await call.says("system", 0, 2, "When can you start?")
+        await call.activity(True, 3.2, "mic")
+        await call.activity(False, 3.2 + cough, "mic")
+        await call.until(12)
+
+    call, _ = run(Model(ANSWER), script)
+    [(at, _)] = call.of("show")
+    assert at == pytest.approx(min(3.2 + cough + 0.43, 3.2 + 0.15 + 1.5), abs=0.05)
 
 
 def test_a_suggestion_stays_while_it_is_read_aloud_and_then_leaves() -> None:
