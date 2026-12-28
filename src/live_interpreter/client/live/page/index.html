@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trợ lý cuộc gọi</title>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body data-phase="ready">
+    <svg hidden>
+      <symbol id="i-pause" viewBox="0 0 16 16"><path d="M5.5 3v10M10.5 3v10" /></symbol>
+      <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.5 3v10l8-5z" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 16 16"><path d="M4 4h8v8H4z" /></symbol>
+      <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1" /></symbol>
+      <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4" /></symbol>
+    </svg>
+
+    <header class="call-only">
+      <p id="status" role="status"><i></i><span id="state">Đang nghe</span> <time id="clock">0:00</time></p>
+      <button id="pause" class="quiet"><svg><use href="#i-pause" /></svg><span>Tạm dừng</span></button>
+      <button id="stop" class="quiet"><svg><use href="#i-stop" /></svg><span>Dừng</span></button>
+      <div class="meters">
+        <span id="m-them" class="meter">Khách<b><i></i></b></span>
+        <span id="m-me" class="meter">Tôi<b><i></i></b></span>
+      </div>
+    </header>
+
+    <div id="alert" role="alert" hidden>
+      <svg><use href="#i-warn" /></svg>
+      <p></p>
+      <button class="quiet"></button>
+    </div>
+
+    <main class="call-only">
+      <section id="say" aria-live="polite" data-kind="none">
+        <h2>Câu gợi ý</h2>
+        <p id="say-to"></p>
+        <p id="say-en"></p>
+        <p id="say-vi"></p>
+        <p id="say-why"></p>
+        <button id="help"><span>Tôi nên nói gì?</span><kbd>⌃⌥H</kbd></button>
+        <ol id="before" aria-label="Các câu trước"></ol>
+      </section>
+      <section id="heard" aria-label="Khách nói" tabindex="0"><ol id="lines"></ol></section>
+    </main>
+
+    <form id="ask" class="call-only">
+      <label for="typed">Muốn nói gì, gõ tiếng Việt<kbd>⌃⌥E</kbd></label>
+      <div>
+        <input id="typed" autocomplete="off" placeholder="Ví dụ: tuần sau tôi gửi bản đầu" />
+        <button aria-label="Lấy câu tiếng Anh"><svg><use href="#i-send" /></svg></button>
+      </div>
+    </form>
+
+    <section id="ready">
+      <h1>Cuộc gọi với ai?</h1>
+      <fieldset id="notes"><legend class="hidden">Ghi chú dùng cho cuộc gọi</legend></fieldset>
+      <div id="notes-edit">
+        <button class="link" id="open-notes">Sửa ghi chú đang chọn</button>
+        <form id="new-notes">
+          <input id="new-name" autocomplete="off" aria-label="Tên khách mới" placeholder="Thêm khách, ví dụ: anna" />
+          <button class="quiet">Thêm</button>
+        </form>
+      </div>
+      <button id="start" class="primary">Bắt đầu nghe</button>
+      <p id="terms">
+        Micro và tiếng máy chỉ bật sau khi bấm nút này. Lời nói thành chữ ngay trên máy, âm thanh
+        không được lưu. Chữ của cuộc gọi và ghi chú được gửi tới <span id="recipient">Anthropic</span>
+        để dịch, gợi ý và viết tóm tắt sau cuộc gọi.
+      </p>
+    </section>
+
+    <section id="stopped">
+      <h1>Đã dừng. Micro đã tắt.</h1>
+      <p id="summary"></p>
+      <div id="recap" hidden>
+        <p role="status"></p>
+        <button id="open-recap" class="quiet">Xem tóm tắt</button>
+        <button id="copy-message" class="quiet">Chép tin nhắn nháp</button>
+        <button id="write-recap" class="quiet">Viết lại</button>
+      </div>
+      <button id="again" class="primary">Cuộc gọi mới</button>
+      <button id="transcript" class="quiet">Xem lại nội dung</button>
+      <button id="close" class="quiet">Đóng</button>
+    </section>
+
+    <script src="page.js"></script>
+  </body>
+</html>

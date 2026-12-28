@@ -4,7 +4,6 @@ point that comes back, and writes the message from the points that remain."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from collections.abc import Sequence
@@ -27,6 +26,7 @@ RECAP_MD = "recap.md"
 RECAP_JSON = "recap.json"
 SCHEMA_VERSION = 1
 MICROPHONE = "mic"
+LIVE_APP = "app"  # the engine that the live app writes into its transcripts
 NEIGHBOURS = 2  # a figure may stand in the question before the cited answer
 QUOTES = 3  # of one point
 QUOTE_CHARS = 240
@@ -310,19 +310,17 @@ def _json(recap: Recap) -> dict[str, Any]:
     }
 
 
-def create(config: Config, directory: Path, chosen: notes.Notes) -> Path:
+async def create(config: Config, directory: Path, chosen: notes.Notes) -> Path:
     """Writes the recap of a finished session beside its transcript and returns its path. The
-    notes only give the right terms. Raises ModelError; the transcript stays as it is."""
+    model is the one that made the suggestions. The notes only give the right terms. Raises
+    ModelError; the transcript stays as it is."""
     transcript = history.load_transcript(directory)
-    gateway = open_gateway(config)
-
-    async def ask() -> Recap:
-        try:
-            return await write(gateway, transcript, chosen.public)
-        finally:
-            await gateway.aclose()
-
-    recap = asyncio.run(ask())
+    by_app = any(engine.endpoint == LIVE_APP for engine in transcript.engines)
+    gateway = open_gateway(config, config.live.suggest if by_app else None)
+    try:
+        recap = await write(gateway, transcript, chosen.public)
+    finally:
+        await gateway.aclose()
     data = json.dumps(_json(recap), ensure_ascii=False, indent=2) + "\n"
     try:
         history.write_text(directory / RECAP_JSON, data)

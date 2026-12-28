@@ -6,9 +6,9 @@ from __future__ import annotations
 import re
 from itertools import pairwise
 
-from .figures import DATES, unknown_figures
+from .figures import DATES, figures, unknown_figures
 from .notes import Notes
-from .turns import words
+from .turns import common, words
 
 MAX_WORDS = 30
 MAX_SENTENCES = 2
@@ -65,7 +65,7 @@ _AGREES = re.compile(
     r"|^(?:yes|yeah|sure|okay|ok|deal|agreed|fine)\b|\b(?:works|is (?:fine|okay|ok|good))\b",
     re.IGNORECASE,
 )
-_REFUSES = re.compile(r"\b(?:no|not|never|cannot)\b|n't\b|\?", re.IGNORECASE)
+_REFUSES = re.compile(r"\b(?:no|not|never|cannot)\b|n't\b", re.IGNORECASE)
 # "I'll come back to you" is true. What he brings with him then is a promise.
 _BRINGS = re.compile(r"\b(come back to you) with [^.,?!]+", re.IGNORECASE)
 # This many words in a row from the private notes are a quotation; shorter runs are often just
@@ -89,7 +89,7 @@ def accepts_a_price(say: str, *his: str) -> bool:
     contain, so that only the other side has named it. Only he can decide that."""
     return any(
         _AGREES.search(sentence)
-        and not _REFUSES.search(sentence)
+        and not (_REFUSES.search(sentence) or "?" in sentence)
         and unknown_figures(" ; ".join(_MONEY.findall(sentence)), *his)
         for sentence in _parts(say)
     )
@@ -165,6 +165,17 @@ def sourced(say: str, vi: str | None, notes: str, call: str) -> tuple[str, str |
     ):
         return left, None
     return left, " ".join(part for part, k in zip(meaning, kept, strict=True) if k)
+
+
+def adds_nothing(new: str, shown: str, same_question: bool = True) -> bool:
+    """`new` need not replace the answer that is shown: both or neither refuse, and it has only
+    words of the other one, or the same figures. When more was said after the question, that
+    may have been another question, so then most words must be the same too."""
+    if bool(_REFUSES.search(new)) != bool(_REFUSES.search(shown)):
+        return False
+    said = words(new)
+    alike = common(said, words(shown)) / max(len(said), 1)
+    return alike >= 0.9 or (figures(new) == figures(shown) and (same_question or alike >= 0.6))
 
 
 def problem(say: str, notes: Notes, call: str, his_own: bool = False, his: str = "") -> str | None:

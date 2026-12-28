@@ -47,6 +47,7 @@ After a crash, a torn last line is ignored.
 
 Times are milliseconds on the session timeline, which starts at 0 when the session starts.
 Segment identifiers increase over the whole session, across audio sources and across engines.
+A later `segment` record with the same `id` replaces the earlier one.
 
 ## transcript.json
 
@@ -55,7 +56,8 @@ Version 1 of the machine-readable export.
 - `schema_version`: `1`.
 - `session`: the fields of `session.json` without `schema_version`.
 - `segments`: every final segment, ordered by start time across sources.
-  Each has `id`, `source` (`system`, `app`, `mic` or `file`), `start_ms`, `end_ms`, `text` and `translation`.
+  Each has `id`, `source` (`system`, `app`, `mic`, `mic-them` or `file`), `start_ms`, `end_ms`, `text` and `translation`.
+  `mic-them` is the client, whom the live app heard only in the microphone because the sound of the Mac was lost.
   When there is no translation, `translation` is `null` and `translation_error` says why: the engine's error, or `missing` when the session ended before the translation arrived.
 - `gaps`: time ranges in which audio was lost or not processed, ordered by start time, each with `source`, `start_ms`, `end_ms` and `reason`.
 
@@ -116,8 +118,7 @@ Gaps appear at their position, for example `_[00:10:00] Gap of 15 s on system: e
   "latency_ms": {
     "first_partial": {"p50": 640, "p95": 910, "count": 42},
     "final": {"p50": 820, "p95": 1300, "count": 42},
-    "translation": {"p50": 450, "p95": 900, "count": 41},
-    "caption_shown": {"p50": 1290, "p95": 2100, "count": 41}
+    "translation": {"p50": 450, "p95": 900, "count": 41}
   },
   "translations": {"done": 41, "failed": 1},
   "failovers": 0,
@@ -133,7 +134,6 @@ Latencies are percentiles over the segments of the session, in milliseconds:
 - `first_partial`: from the start of a segment's speech to its first text.
 - `final`: from the end of a segment's speech to its final text.
 - `translation`: from a final to its translation.
-- `caption_shown`: from the end of a segment's speech to its Vietnamese caption in the caption window; `null` in the terminal.
 
 A latency is `null` when the session had no such event.
 The time a moment of speech happened is taken from when its audio reached the client, so with `li start --file --fast` the latencies are not meaningful.

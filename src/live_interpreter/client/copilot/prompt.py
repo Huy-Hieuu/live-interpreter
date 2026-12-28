@@ -11,6 +11,7 @@ from .turns import ME, Line
 
 SILENT = "silent"
 KINDS = ("question", "risk", "misunderstanding", "contradiction")
+FOLLOW = "follow"  # words he may say, although nobody waits for them
 
 _WORDS = """\
 The words (EN):
@@ -108,6 +109,61 @@ WHY: Họ tưởng logo đã bao gồm
 """
 )
 
+# The same decision, but there is always something he could say next
+ALWAYS = (
+    DECIDE.replace(
+        """\
+Most turns need nothing. An unneeded text distracts him, so answer "silent" when Them:
+""",
+        """\
+There is always something he could say next, so he always gets words. What matters most is that \
+he sees at once whether Them waits for him. Nobody waits, and you answer "follow", when Them:
+""",
+    )
+    .replace(
+        """\
+one of two forms. Either one word:
+silent
+Or three or four lines:
+<question,""",
+        """\
+one form, three or four lines:
+<follow, question,""",
+    )
+    .replace(
+        "\nExamples with other notes",
+        """\
+- follow: one short friendly sentence that moves the talk on: a simple question about what Them \
+just said, or a reaction that shows he understood. Prefer a question that helps him to do the \
+work well. A fact from the notes only when it fits what Them said. Never promise or offer \
+anything, and never ask what the call or the notes already answer.
+- follow, when Them has not finished: words that fit what Them has said so far. Never say that he \
+did not hear or understand, and never ask Them to repeat or to go on.
+- small talk about his weather, his weekend or how things are at his place: nobody told you, so \
+state nothing about it. Give a friendly word and ask Them back.
+
+Examples with other notes""",
+    )
+    .replace(
+        "Them: We used to have a plant in that corner, and one day it was just gone.\nsilent\n",
+        """\
+Them: We used to have a plant in that corner, and one day it was just gone.
+follow
+EN: Oh no. Did you ever find out what happened to it?
+VI: Ôi. Rồi có biết chuyện gì xảy ra với nó không?
+""",
+    )
+    .replace(
+        "Them: So who takes the keys on Monday? Probably Tom again, he lives close.\nsilent\n",
+        """\
+Them: So who takes the keys on Monday? Probably Tom again, he lives close.
+follow
+EN: Okay, Tom takes the keys. What time does he come?
+VI: Vâng, Tom giữ chìa khoá. Mấy giờ anh ấy đến?
+""",
+    )
+)
+
 ON_REQUEST = (
     """\
 You help one person in a live meeting. He is a Vietnamese engineer who follows and speaks English \
@@ -164,6 +220,7 @@ def system(notes: Notes, rules: str = DECIDE) -> str:
 # The tasks of ON_REQUEST. "Help me now" goes on to the next way while its answer is visible.
 HELP, TRANSLATE = "help", "translate"
 OTHER_WAYS = ("shorter", "ask back", "decline")
+AT_ONCE = "Answer at once: write the first line immediately, without thinking about it first."
 
 
 def request(
@@ -174,10 +231,11 @@ def request(
     typed: str = "",
     new: Sequence[str] = (),
     earlier: Sequence[Line] = (),
+    guess: bool = False,
 ) -> str:
-    """`new` are the figures of `now` that his notes do not contain: a small model does not
-    see by itself that forty is not the 20 of the notes. `earlier` are sentences from long before
-    `lines`."""
+    """With `guess` the question is still being spoken. `new` are the figures of `now` that his
+    notes do not contain: a small model does not see by itself that forty is not the 20 of the
+    notes. `earlier` are sentences from long before `lines`."""
     parts = [
         f"<{name}>\n"
         + "\n".join(f"{'He' if line.who == ME else 'Them'}: {_data(line.text)}" for line in said)
@@ -196,7 +254,16 @@ def request(
             f"Not in his notes: {', '.join(new)}. When the notes have another figure for the same "
             "thing, this is a contradiction."
         )
+    if guess:
+        parts.append(
+            "Them is still speaking and asks a question. Its last words may be missing in <now>. "
+            "Answer the question that these words point to, as if it was complete."
+        )
     parts.append(f"Task: {task}" if task else "Does he need words for what Them says in <now>?")
+    if guess:
+        # Sonnet thinks for up to 4 s before some answers, and invents more when it does not.
+        # Here speed counts: when more words come, the whole question is asked without this.
+        parts.append(AT_ONCE)
     return "\n".join(parts)
 
 
@@ -227,7 +294,11 @@ def read(text: str, complete: bool) -> Answer:
             answer.vi = answer.vi or value
         elif colon and name == "WHY" and value:
             answer.why = answer.why or value
-        elif re.sub(r"[^a-z]", "", line.lower()) in (SILENT, *KINDS):  # not a word in a sentence
+        elif re.sub(r"[^a-z]", "", line.lower()) in (
+            SILENT,
+            FOLLOW,
+            *KINDS,
+        ):  # not a word in a sentence
             answer.kind = answer.kind or re.sub(r"[^a-z]", "", line.lower())
     if answer.say and answer.kind is None:
         answer.kind = "risk" if answer.why else "question"

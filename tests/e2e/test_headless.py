@@ -1,4 +1,4 @@
-"""`li start --file <path> --no-ui` with a managed fake engine."""
+"""`li start --file <path>` with a managed fake engine."""
 
 import json
 import os
@@ -35,7 +35,7 @@ def sentence(first_word: int) -> str:
 def test_headless_fast_run_prints_captions(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     audio = write_wav(tmp_path / "speech.wav", SENTENCES)
-    result = li(config, "start", "--file", str(audio), "--no-ui", "--fast")
+    result = li(config, "start", "--file", str(audio), "--fast")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     finals = [line for line in lines if line.startswith("final ")]
@@ -58,7 +58,7 @@ def test_real_time_run_lasts_as_long_as_the_file(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     audio = write_wav(tmp_path / "short.wav", tone(2.4, amplitude=0.52) + silence(0.6))
     started = time.monotonic()
-    result = li(config, "start", "--file", str(audio), "--no-ui")
+    result = li(config, "start", "--file", str(audio))
     assert result.returncode == 0, result.stderr
     assert time.monotonic() - started >= 3.0
     # no sentence end: the open segment is finalised when the file ends
@@ -68,10 +68,10 @@ def test_real_time_run_lasts_as_long_as_the_file(tmp_path: Path) -> None:
 
 def test_unsupported_start_options_are_explained(tmp_path: Path) -> None:
     config = write_config(tmp_path)
-    no_helper = li(config, "start", "--no-ui")
+    no_helper = li(config, "start")
     expected = "native/audiotap/build.sh" if sys.platform == "darwin" else "macOS"
     assert no_helper.returncode == 2 and expected in no_helper.stderr
-    missing = li(config, "start", "--no-ui", "--file", str(tmp_path / "missing.wav"))
+    missing = li(config, "start", "--file", str(tmp_path / "missing.wav"))
     assert missing.returncode == 2 and "missing.wav" in missing.stderr
 
 
@@ -81,7 +81,7 @@ def test_dead_first_endpoint_falls_back_to_the_second(tmp_path: Path) -> None:
         tmp_path, f'[endpoints.gpu]\nurl = "{dead}"\n', 'endpoints = ["gpu", "local"]\n'
     )
     audio = write_wav(tmp_path / "speech.wav", SENTENCES)
-    result = li(config, "start", "--file", str(audio), "--no-ui", "--fast")
+    result = li(config, "start", "--file", str(audio), "--fast")
     assert result.returncode == 0, result.stderr
     assert "li: live on local (fallback)\n" in result.stderr
     (folder,) = (tmp_path / "data" / "sessions").iterdir()

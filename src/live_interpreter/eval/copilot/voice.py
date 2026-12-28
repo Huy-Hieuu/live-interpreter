@@ -1,28 +1,36 @@
-"""Plays a scenario as speech, one audio file for each side, in real time through the complete
-client: engine, copilot and the copilot's panel. No sound is played."""
+"""Plays a scenario as speech, one audio file for each side, in real time through the live app:
+its recognition, its brain and its page. No sound is played and no microphone is opened."""
 
 from __future__ import annotations
 
-import os
+import json
 import re
 import subprocess
+import sys
 import time
-from dataclasses import replace
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import soundfile
 
-from live_interpreter.client.audio.file import FileSource
-from live_interpreter.client.session import Session
-from live_interpreter.config import Config
+from live_interpreter.client.copilot import consent
+from live_interpreter.client.copilot.models.factory import create_model
+from live_interpreter.client.copilot.prompt import FOLLOW
+from live_interpreter.client.live.install import SOURCE, setup
+from live_interpreter.config import Config, load_config, render_toml
 from live_interpreter.protocol import SAMPLE_RATE
 
 from .replay import TAIL_S, Shown
 from .scenario import ME, THEM, Line, Scenario
 from .simulate import ECHO_DELAY_MS
 
-SAMPLE_MS = 20  # how often the panel is read
+# Not the installed app: that one belongs to the user
+APP = [str(SOURCE / ".build" / "release" / "LiveInterpreter")]
+START_S = 90.0  # macOS may have to load its speech recognition
+STOP_S = 15.0
 # Voices that come with macOS. He has an accent, and the other side is a different person in
 # each scenario.
 MY_VOICE = "Aman"
@@ -30,6 +38,7 @@ VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")
 ECHO = 0.3  # of the loudspeakers in the microphone
 AUDIBLE = 0.01
 NOTES = "scenario"
+_LISTENING = re.compile(r"^app: listening ([\d.]+)$", re.MULTILINE)
 
 
 class VoiceError(Exception):
@@ -80,77 +89,132 @@ def speak(scenario: Scenario, folder: Path) -> tuple[Scenario, dict[str, Path]]:
     return replace(scenario, lines=tuple(lines)), paths
 
 
-def replay(
-    scenario: Scenario, paths: dict[str, Path], config: Config, config_path: Path | None
-) -> tuple[list[Shown], Session]:
-    """What the panel showed, and the session. `config` names the model; the session goes to
-    its data directory. Raises VoiceError when the session ends early."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # before Qt starts
-    from live_interpreter.client.copilot.runner import Copilot
-    from live_interpreter.client.ui.app import PostingSink
-    from live_interpreter.client.ui.captions_model import CaptionsModel
-    from live_interpreter.client.ui.captions_window import (
-        CaptionsWindow,
-        Poster,
-        application,
-        every,
-        show_session,
-    )
-    from live_interpreter.client.ui.copilot_window import CopilotScreen
+# The app -------------------------------------------------------------------------------------
 
-    folder = config.data_dir / "contexts" / NOTES
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "notes.md").write_text(scenario.notes, encoding="utf-8")
-    config = replace(
-        config,
-        mic=True,
-        hotkeys=dict.fromkeys(config.hotkeys, ""),  # they belong to the user meanwhile
-        copilot=replace(config.copilot, enabled=True, notes=NOTES),
-    )
-    app = application()
-    poster = Poster()
-    model = CaptionsModel(config.caption_lines)
-    screen = CopilotScreen(model, poster.post)
-    copilot = Copilot(config, screen.view)
-    sources = [FileSource(paths[THEM], name="system"), FileSource(paths[ME], name="mic")]
-    session = Session(
-        config,
-        config_path,
-        sources,
-        [PostingSink(model, poster.post)],
-        scenario.name,
-        copilot=copilot,
-    )
-    started: list[float] = []  # when position 0 of the audio was "played"
+
+@dataclass(frozen=True)
+class Played:
+    shown: list[Shown]  # without the words that nobody waits for
+    report: dict[str, Any]  # the numbers that the app saves with the transcript
+    log: str  # of the app: when its recognition fell behind, among other things
+    session: Path | None
+
+
+def app_config(folder: Path, suggest: str, models: dict[str, dict[str, Any]]) -> Config:
+    """The configuration of the user with its data in `folder` and another model for the
+    suggestions; the models are agreed to, because only invented text goes there."""
+    config = load_config()
+    raw = deepcopy(config.raw)
+    raw["client"]["data_dir"] = str(folder / "data")
+    raw["live"]["suggest"] = suggest
+    raw["models"] |= models
+    path = folder / "config.toml"
+    path.write_text(render_toml(replace(config, raw=raw)), encoding="utf-8")
+    config = load_config(path)
+    for name in (config.live.suggest, config.live.translate):
+        if recipient := create_model(config, name).recipient:
+            consent.agree(config.data_dir, recipient)
+    return config
+
+
+def start(
+    folder: Path, paths: dict[str, Path], notes: str
+) -> tuple[subprocess.Popen[bytes], float]:
+    """The app with both voices from files, and the moment when they began. `folder` holds the
+    configuration of `app_config`; what the page is told goes to `page.log` there."""
+    context = folder / "data" / "contexts" / NOTES
+    context.mkdir(parents=True, exist_ok=True)
+    (context / "notes.md").write_text(notes, encoding="utf-8")
+    parts = setup(folder / "config.toml")
+    assert isinstance(parts["brain"], list)
+    recorder = [sys.executable, "-m", __name__, str(folder / "page.log")]
+    settings = folder / "app.json"
+    settings.write_text(json.dumps({**parts, "brain": [*recorder, *parts["brain"]]}))
+    files = ["--sound-file", str(paths[THEM]), "--mic-file", str(paths[ME])]
+    log = folder / "app.log"
+    try:
+        with log.open("wb") as out:
+            app = subprocess.Popen(
+                [*APP, "--setup", str(settings), "--start", NOTES, *files], stderr=out
+            )
+    except OSError as exc:
+        raise VoiceError(f"cannot start the app, run native/app/build.sh: {exc}") from None
+    limit = time.monotonic() + START_S
+    while not (listening := _LISTENING.search(log.read_text(errors="replace"))):
+        if app.poll() is not None or time.monotonic() > limit:
+            stop(app)
+            raise VoiceError(f"the app does not listen: {log.read_text(errors='replace')[-500:]}")
+        time.sleep(0.1)
+    return app, float(listening[1])
+
+
+def stop(app: subprocess.Popen[bytes]) -> None:
+    """As when its window is closed: it saves the transcript and ends its processes."""
+    app.terminate()
+    try:
+        app.wait(STOP_S)
+    except subprocess.TimeoutExpired:
+        app.kill()
+        app.wait()
+
+
+def page_events(log: Path, origin: float) -> list[tuple[int, dict[str, Any]]]:
+    """What the page was told, with the time in milliseconds of the scenario."""
+    found = []
+    for row in log.read_text(encoding="utf-8").splitlines():
+        at, line = row.split(" ", 1)
+        for event in json.loads(line).get("show", []):
+            found.append((round((float(at) - origin) * 1000), event))
+    return found
+
+
+def suggestions(events: list[tuple[int, dict[str, Any]]]) -> list[Shown]:
+    """What stood large on the page. Words that nobody waits for are left out, as in the replay
+    of text, because the labels do not judge them."""
     seen: list[Shown] = []
+    current: Shown | None = None
+    for at, event in events:
+        kind = event["k"]
+        if kind == "meaning" and current:
+            current.vi, current.reason = event["vi"], event["why"]
+        if kind not in ("say", "past"):
+            continue
+        if current:
+            current.until_ms, current = at, None
+        if kind == "say" and event["kind"] not in (FOLLOW, "wait", "none"):
+            current = Shown(at, event["en"], event["vi"], event["why"])
+            seen.append(current)
+    return seen
 
-    def audio(source: str, end_ms: int) -> None:
-        session.metrics.audio(source, end_ms)
-        if not started:
-            started.append(time.monotonic() - end_ms / 1000)
 
-    session.controller.on_audio = audio
+def replay(scenario: Scenario, paths: dict[str, Path], folder: Path) -> Played:
+    """Raises VoiceError when the app ends early."""
+    app, origin = start(folder, paths, scenario.notes)
+    seconds = soundfile.info(str(paths[THEM])).duration
+    try:
+        app.wait(max(0.0, origin + seconds - time.time()))
+        raise VoiceError("the app ended during the call")
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        stop(app)
+    [session] = (folder / "data" / "sessions").glob("*-*") or [None]
+    report = json.loads((session / "metrics.json").read_text()) if session else {}
+    events = page_events(folder / "page.log", origin)
+    return Played(suggestions(events), report, (folder / "app.log").read_text(), session)
 
-    def sample() -> None:
-        panel = screen.panel
-        now = round((time.monotonic() - started[0]) * 1000) if started else 0
-        text = panel.english.text() if panel and panel.isVisible() else ""
-        current = seen[-1] if seen and seen[-1].until_ms is None else None
-        if current and current.say != text:
-            current.until_ms = now
-            current = None
-        if text and not current:
-            seen.append(Shown(now, text, "", ""))
-        elif current and panel:
-            current.vi = re.sub("<[^>]+>", " ", panel.meaning.text())
 
-    def on_window(window: CaptionsWindow) -> None:
-        screen.start(copilot, window, config.hotkeys)
+def _record(log: str, command: list[str]) -> int:
+    """Runs the brain between the app and its page, and notes when each line passes."""
+    brain = subprocess.Popen(command, stdout=subprocess.PIPE)
+    assert brain.stdout
+    with open(log, "ab", buffering=0) as file:
+        for line in brain.stdout:
+            file.write(f"{time.time():.3f} ".encode() + line)
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+    return brain.wait()
 
-    timer = every(app, SAMPLE_MS, sample)
-    _, error = show_session(config, model, session, poster, on_window)
-    timer.stop()
-    screen.stop()
-    if error:
-        raise VoiceError(error)
-    return seen, session
+
+if __name__ == "__main__":
+    sys.exit(_record(sys.argv[1], sys.argv[2:]))

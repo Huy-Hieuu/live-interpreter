@@ -17,6 +17,7 @@ from live_interpreter.client.copilot.recap import DECISION, MINE, QUESTION, THEI
 from live_interpreter.client.transcript.history import write_exports
 from live_interpreter.client.transcript.journal import SessionWriter
 from live_interpreter.client.transcript.model import (
+    EngineRecord,
     Segment,
     SegmentRecord,
     SessionInfo,
@@ -176,9 +177,15 @@ def test_a_long_call_is_read_in_parts_by_a_model_on_this_mac() -> None:
     assert not texts(found, QUESTION) and texts(found, MINE) == ["Send the invoice."]
 
 
-def saved(tmp_path: Path) -> Path:
+def create(config: Path, directory: Path) -> Path:
+    return asyncio.run(recap.create(load_config(config), directory, parse(NOTES)))
+
+
+def saved(tmp_path: Path, *records: EngineRecord) -> Path:
     call = transcript()
     writer = SessionWriter(tmp_path / "data" / "sessions", call.session)
+    for record in records:
+        writer.append(record)
     for s in call.segments:
         writer.append(SegmentRecord(s.id, s.source, s.start_ms, s.end_ms, s.text))
     assert call.session.ended_at
@@ -191,12 +198,17 @@ def test_a_failing_model_leaves_the_session_as_it_was(tmp_path: Path) -> None:
     directory = saved(tmp_path)
     before = {path.name: path.read_bytes() for path in directory.iterdir()}
     with pytest.raises(ModelError):
-        recap.create(load_config(copilot_config(tmp_path, "crash")), directory, parse(NOTES))
+        create(copilot_config(tmp_path, "crash"), directory)
     assert {path.name: path.read_bytes() for path in directory.iterdir()} == before
-    assert recap.create(
-        load_config(copilot_config(tmp_path, "ok")), directory, parse(NOTES)
-    ).is_file()
+    assert create(copilot_config(tmp_path, "ok"), directory).is_file()
     assert recap.message(directory).startswith("Hi,")
+
+
+def test_a_call_of_the_app_uses_the_model_of_the_app(tmp_path: Path) -> None:
+    directory = saved(tmp_path, EngineRecord(0, "app", "live", "Apple", "stub"))
+    path = copilot_config(tmp_path, "ok")
+    path.write_text(path.read_text().replace("[copilot]\nmodel", "[live]\nsuggest"))
+    assert create(path, directory).is_file()  # the model of the terminal needs a server here
 
 
 def test_his_missing_microphone_is_named() -> None:

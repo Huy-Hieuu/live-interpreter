@@ -1,4 +1,4 @@
-"""Sessions saved by `li start --no-ui`: exports, interrupts, crashes and silent runs."""
+"""Sessions saved by `li start`: exports, interrupts, crashes and silent runs."""
 
 import json
 import os
@@ -47,7 +47,7 @@ def no_managed_engine_left(config: Path) -> bool:
 
 def start_live(config: Path, audio: Path) -> subprocess.Popen[str]:
     proc = subprocess.Popen(
-        li_command(config, "start", "--file", str(audio), "--no-ui"),
+        li_command(config, "start", "--file", str(audio)),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -70,7 +70,7 @@ def wait_for_line(proc: subprocess.Popen[str], prefix: str) -> None:
 def test_headless_run_saves_both_exports(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     audio = write_wav(tmp_path / "speech.wav", SENTENCE * 3)
-    result = li(config, "start", "--file", str(audio), "--no-ui", "--fast", "--title", "Demo")
+    result = li(config, "start", "--file", str(audio), "--fast", "--title", "Demo")
     assert result.returncode == 0, result.stderr
     [directory] = session_dirs(tmp_path)
     assert f"transcript saved: {directory / 'transcript.md'}" in result.stderr
@@ -121,7 +121,7 @@ def test_killed_client_leaves_a_recoverable_session(tmp_path: Path) -> None:
     [crashed] = session_dirs(tmp_path)
     assert json.loads((crashed / "session.json").read_text())["ended_at"] is None
     quiet = write_wav(tmp_path / "quiet.wav", silence(2))
-    result = li(config, "start", "--file", str(quiet), "--no-ui", "--fast")
+    result = li(config, "start", "--file", str(quiet), "--fast")
     assert result.returncode == 0, result.stderr
     assert f"recovered unfinished session {crashed.name}" in result.stderr
     assert session_dirs(tmp_path) == [crashed]  # the silent run kept nothing
@@ -134,7 +134,7 @@ def test_killed_client_leaves_a_recoverable_session(tmp_path: Path) -> None:
 def test_silent_run_leaves_no_directory(tmp_path: Path) -> None:
     config = write_config(tmp_path)
     audio = write_wav(tmp_path / "quiet.wav", silence(3))
-    result = li(config, "start", "--file", str(audio), "--no-ui", "--fast")
+    result = li(config, "start", "--file", str(audio), "--fast")
     assert result.returncode == 0, result.stderr
     assert "nothing was saved" in result.stderr
     assert session_dirs(tmp_path) == []

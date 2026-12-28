@@ -28,13 +28,6 @@ The user SHALL be able to open the transcript of any listed session, either as t
 - **WHEN** the user opens a session with an identifier that does not exist
 - **THEN** the client reports that the session was not found and changes nothing
 
-### Requirement: Recent sessions in the application menu
-The application's menu SHALL offer the most recent sessions, and choosing one SHALL open its Markdown transcript.
-
-#### Scenario: Open the last session from the menu
-- **WHEN** the user chooses the most recent session from the application's menu
-- **THEN** its Markdown transcript opens in the default application
-
 ### Requirement: Rename a session
 The user SHALL be able to change the title of a saved session.
 The new title SHALL appear in the list and in the regenerated exports.

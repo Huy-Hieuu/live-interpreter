@@ -89,10 +89,8 @@ def score(
     utterances: Sequence[Utterance],
     received: Sequence[Received],
     sent: Sequence[Sent] | None,
-    shown: dict[int, float] | None = None,
 ) -> dict[str, Any]:
-    """Metrics of one replay; `sent` is None when the pace was not real time, and `shown`
-    holds when the caption of each segment became visible, for replays through the client."""
+    """Metrics of one replay; `sent` is None when the pace was not real time."""
     finals: list[list[tuple[Final, float]]] = [[] for _ in utterances]
     first_text: list[float | None] = [None] * len(utterances)
     nonspeech = []
@@ -134,7 +132,6 @@ def score(
         "chrf": None,  # None when the engine has no translation model
         "translation_ms": None,
         "failed_translations": None,
-        "caption_ms": None,
         "details": [
             {"start_ms": u.start_ms, "end_ms": u.end_ms, "reference": u.text, "hypothesis": h}
             for u, h in zip(utterances, hypotheses, strict=True)
@@ -163,14 +160,6 @@ def score(
                 if abs(position - u.end_ms) <= TOLERANCE_MS
             ]
         )
-        if shown is not None:
-            # an utterance's caption is complete when the caption of its last segment shows
-            captions = [
-                1000 * (max(shown[f.seg] for f, _ in matched) - sent_at(sent, u.end_ms))
-                for u, matched in zip(utterances, finals, strict=True)
-                if matched and all(f.seg in shown for f, _ in matched)
-            ]
-            report["caption_ms"] = percentiles(captions)
     return report
 
 

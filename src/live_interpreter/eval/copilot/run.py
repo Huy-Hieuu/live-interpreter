@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from live_interpreter.client.copilot import consent, notes, prompt
+from live_interpreter.client.copilot import notes, prompt
 from live_interpreter.client.copilot.coach import Coach
 from live_interpreter.client.copilot.models import Gateway, ModelError
 from live_interpreter.client.copilot.models.base import TextModel
@@ -55,10 +56,11 @@ class SystemUnderTest:
     declined: Callable[[str], bool] = lambda answer: False  # instead of words or silence
 
 
-def _coach(model: TimedModel) -> MakeSystem:
+def _coach(model: TimedModel, always: bool = False) -> MakeSystem:
     def make(scenario: Scenario, screen: Screen) -> Coach:
         clock = asyncio.get_running_loop().time
-        return Coach(Gateway(model, UNLIMITED, clock), notes.parse(scenario.notes), screen)
+        gateway = Gateway(model, UNLIMITED, clock)
+        return Coach(gateway, notes.parse(scenario.notes), screen, always=always)
 
     return make
 
@@ -67,6 +69,13 @@ SYSTEMS = {
     "copilot": SystemUnderTest(
         _coach,
         lambda scenario: prompt.system(notes.parse(scenario.notes)),
+        keep_history=False,
+        declined=lambda answer: prompt.read(answer, complete=True).kind is None,
+    ),
+    # The same coach as in the app, which always has words for him
+    "live": SystemUnderTest(
+        lambda model: _coach(model, always=True),
+        lambda scenario: prompt.system(notes.parse(scenario.notes), prompt.ALWAYS),
         keep_history=False,
         declined=lambda answer: prompt.read(answer, complete=True).kind is None,
     ),
@@ -84,28 +93,25 @@ class Usage:
     requests: int = 0
     failed: int = 0
     declined: int = 0
+    words_late: int = 0  # by voice: how often recognition fell behind, on a busy Mac
     cost_usd: float = 0.0
 
 
 def _play_voice(scenario: Scenario, model: str, usage: Usage) -> score.Result:
-    """The copilot in a complete session on the configured engine, with spoken lines."""
-    with TemporaryDirectory(prefix="li-eval-") as folder:
-        config = replace(load_config(), data_dir=Path(folder))
+    """The live app with spoken lines."""
+    with TemporaryDirectory(prefix="li-eval-") as name:
+        folder, models = Path(name), {}
         if "/" in model:
             table = {"kind": "command", "command": command(model), "recipient": "local"}
-            config = replace(config, models={**config.models, "voice": table})
-            model = "voice"
-        config = replace(config, copilot=replace(config.copilot, model=model))
-        if recipient := create_model(config).recipient:
-            consent.agree(config.data_dir, recipient)  # only invented text goes there
-        spoken, paths = voice.speak(scenario, Path(folder))
-        shown, session = voice.replay(spoken, paths, config, None)
-        assert session.copilot
-        report = session.copilot.report()
-        usage.requests += report["requests"]
-        usage.failed += report["failed"]
-        usage.cost_usd += getattr(session.copilot.gateway.model, "cost_usd", 0.0)
-    return score.judge_timing(spoken, shown)
+            model, models = "voice", {"voice": table}
+        voice.app_config(folder, model, models)
+        spoken, paths = voice.speak(scenario, folder)
+        played = voice.replay(spoken, paths, folder)
+        report = played.report.get("copilot", {})
+        usage.requests += report.get("requests", 0)
+        usage.failed += report.get("failed", 0)
+        usage.words_late += played.log.count("words are late")
+    return score.judge_timing(spoken, played.shown)
 
 
 def play(
@@ -203,12 +209,15 @@ def evaluate(
 ) -> dict[str, Any]:
     usage, judge_usage = Usage(), Usage()
     results: dict[str, Sequence[score.Result]] = {}
+    loads: list[float] = []
     for name in names:
         done = []
         for scenario in scenarios:
+            loads.append(round(os.getloadavg()[0], 1))
             result = play(name, scenario, model, usage, spoken)
             done.append(result)
             progress(
+                f"load {loads[-1]}  "
                 f"{name}  {scenario.name}: {len(result.judged)} suggestions, "
                 f"{len(result.missed())} of {len(scenario.moments())} moments without help"
             )
@@ -222,6 +231,7 @@ def evaluate(
         "set": set_summary(scenarios),
         "systems": {name: score.summary(done) for name, done in results.items()},
         "usage": asdict(usage),
+        "load": loads,  # of the Mac in the minute before each scenario
     }
     if judge_model:
         totals, details = asyncio.run(compare(judge_model, results, judge_usage))

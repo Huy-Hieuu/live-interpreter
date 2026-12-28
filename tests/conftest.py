@@ -1,12 +1,9 @@
-"""Makes tests/support.py importable from every test directory, keeps tests away from the
-real capture helper (it would record this machine's audio) and keeps Qt windows offscreen."""
+"""Makes tests/support.py importable from every test directory, and keeps tests away from the
+real capture helper (it would record this machine's audio)."""
 
-import os
 from pathlib import Path
 
 import pytest
-
-os.environ["QT_QPA_PLATFORM"] = "offscreen"  # also for `li` commands the tests start
 
 
 @pytest.fixture(autouse=True)

@@ -53,7 +53,7 @@ def quiet_needed(text: str) -> float:
     return QUIET_S["complete"]
 
 
-def _common(short: list[str], long: list[str]) -> int:
+def common(short: list[str], long: list[str]) -> int:
     """Length of the longest common subsequence: the words that appear in the same order."""
     row = [0] * (len(long) + 1)
     for word in short:
@@ -88,7 +88,7 @@ def is_echo(mine: Partial | Final | Line, theirs: Iterable[Line]) -> bool:
         return False
     heard = [word for line in near for word in words(line.text)]
     needed = ECHO_SHARE if len(said) >= ECHO_WORDS else 1.0
-    return _common(said, heard) >= needed * len(said)
+    return common(said, heard) >= needed * len(said)
 
 
 class Turns:
@@ -137,7 +137,7 @@ class Turns:
 
     def spoken(self, msg: Partial | Final) -> bool:
         """Speech in the microphone; True when the user himself says something of substance."""
-        if self._echo(msg):
+        if self.is_echo(msg):
             self.echoes += isinstance(msg, Final)
             return False
         if self.echoes and isinstance(msg, Partial) and self._may_be_early_echo(msg):
@@ -154,7 +154,8 @@ class Turns:
             heard = max(heard, self._partial.end_ms)
         return msg.start_ms <= heard + EARLY_ECHO_MS
 
-    def _echo(self, msg: Partial | Final) -> bool:
+    def is_echo(self, msg: Partial | Final) -> bool:
+        """Whether the microphone only repeats what the loudspeakers just said."""
         near = [line for line in (*self.lines[-20:], self._partial) if line and line.who == THEM]
         return is_echo(msg, near)
 

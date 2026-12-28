@@ -1,128 +1,109 @@
 # User guide
 
-This guide takes you from a fresh checkout to live Vietnamese captions on your Mac, with the engine running on the Mac itself.
-To run the engine on a GPU server instead, see [setup-gpu.md](setup-gpu.md) after this guide.
+There are two ways to use `li`:
+
+- The live app helps you in a call in English: it shows the client's words with their meaning in Vietnamese and suggests what you could say.
+- The terminal prints Vietnamese captions for anything that plays on the Mac, with models that run on your own machines.
+
+Both save the transcript of every session in the same place.
+Sections 1 to 3 are about the app, and sections 4 to 6 about the terminal.
 
 ## 1. Install
 
-You need a Mac with Apple Silicon, macOS 14.2 or newer, 16 GB of memory and [uv](https://docs.astral.sh/uv/).
+You need a Mac with Apple Silicon and [uv](https://docs.astral.sh/uv/).
+The live app needs macOS 26 or newer, the Swift toolchain of Xcode or the Command Line Tools, and the `omp` command with a login for Anthropic.
+The app runs without the models of section 4.
 
 ```bash
 git clone https://github.com/Huy-Hieuu/live-interpreter.git
 cd live-interpreter
-uv sync --extra client --extra engine-mlx
-native/audiotap/build.sh
+uv sync --extra client
 ```
 
-The last command builds `audiotap`, the small helper that captures the audio the Mac plays.
-It needs the Swift toolchain of Xcode or the Command Line Tools.
+## 2. A call with the live app
 
-## 2. Set up the models
-
-Translation runs in Ollama next to the engine.
-Install it, start it and download the models once:
-
-```bash
-brew install ollama
-ollama serve
-uv run li setup --profile mac
-uv run li doctor
-```
-
-Run `ollama serve` in its own terminal, or install the Ollama app instead, which starts the server at login.
-`li setup` is the only step that downloads anything; afterwards, sessions work without internet.
-`li doctor` prints `ok` or `FAIL` for each part, with the fix for every failure.
-[setup-mac.md](setup-mac.md) explains each step and the typical problems.
-
-## 3. A first session on a video
-
-Start the menu bar app:
+Open the app:
 
 ```bash
 uv run li app
 ```
 
-A "Li" item appears in the menu bar.
-Open a video with English speech, for example a talk on YouTube, and play it.
-In the menu, choose Source > System audio, or the browser that plays the video, then Start session.
+The first time, this builds the app, which takes about a minute, and installs it as "Trợ lý cuộc gọi" in the `Applications` folder of your home directory.
+Later you can open it there, or with the same command, which builds it again only when its source has changed.
 
-The first start asks for System Audio Recording permission for your terminal application; allow it.
-If you denied it before, [permissions.md](permissions.md) shows where to switch it on.
+The app stands at the right edge of the screen, above other windows and above applications in full screen.
 
-The caption window appears at the bottom of the screen with the Vietnamese translation of each sentence, a moment after it is spoken; the words appear as they are translated.
-The newest sentence is always in view; older ones glide up when it needs the room, so make the window taller to keep more of them.
-The window stays above other windows, also above a video in full screen, and never takes the keyboard from the application you are using.
+**Start.**
+Choose the notes for this client, or "Không dùng ghi chú", and press the big button "Bắt đầu nghe".
+The first time the button says "Đồng ý và bắt đầu nghe": the text of the call and the chosen notes are sent to Anthropic, which translates, writes the suggestions and after the call the recap, and with this button you agree to it.
+macOS then asks for the microphone and for the recording of the screen and system audio.
+The app needs the second permission to hear the client, and it uses only the sound.
+[permissions.md](permissions.md) shows where to switch both on later.
+On the first start macOS also downloads its English speech recognition once.
 
-- Drag the window to move it, and drag its bottom-right corner to resize it.
-- Right-click it for larger or smaller text, a more or less transparent background, and Show original, which adds the English text and the words being recognised.
-- The line at the bottom is the status: `live on local` while captions run, `reconnecting` or `captions interrupted` while the engine is not reachable.
-
-Choose Stop session in the menu to end the session.
-A notification shows where the transcript was saved, and Open last transcript in the menu opens it.
-
-Without the menu bar, the same session runs from the terminal and stops with Ctrl-C:
+To start to listen at once with the notes of one client, name the folder:
 
 ```bash
-uv run li start
-uv run li start --source "app:Google Chrome"
-uv run li apps
+uv run li app bike-shop
 ```
 
-`li apps` lists the applications whose audio can be captured on their own.
-Add `--no-ui` to print the captions in the terminal instead of the caption window.
+**During the call.**
 
-## 4. A session on a meeting
+- You see the client's words in English, with the Vietnamese under them.
+- Suggestions come all the time, without a key.
+  The newest one is on top, with its meaning in Vietnamese, and the earlier ones stay in a list below it.
+- "Tôi nên nói gì?" or Control Option H asks what you should say now.
+  While a suggestion is shown, the button is called "Câu khác" and gives another way to say it.
+- In "Muốn nói gì, gõ tiếng Việt" you type Vietnamese, press Enter and get the English sentence.
+  Control Option E brings you to this field from any application.
+- "Tạm dừng" pauses, "Nghe tiếp" goes on, and "Dừng" ends the call and saves the transcript.
 
-In a meeting, you also want your own voice in the transcript.
-Switch on Microphone in the menu before Start session, or start from the terminal with:
+A suggestion can be wrong, so say only what you know is true.
+Tell the other side that you use an assistant when your agreement with them, or the law where you are, asks for it.
+
+**When the client's sound is lost.**
+Sometimes the Mac gives no sound to the app although the client speaks, for example after a change of the headset.
+The app then connects again by itself.
+If that does not help, a banner says so, and "Nối lại" tries once more.
+Until the sound is back, the app takes the client's words from the microphone when they can be heard there, and marks them, because they could also be your own.
+With loudspeakers, the client's voice in the microphone is not shown a second time.
+
+**After the call.**
+The transcript is saved first, and then the model that made the suggestions writes the recap: summary, decisions, what each side promised, open questions, and a draft message to the client.
+This takes a few seconds.
+"Xem tóm tắt" opens the recap, and "Chép tin nhắn nháp" copies the message; read it before you send it, because the app never does.
+Under each point of the recap you see when it was said and the words themselves.
+A point that the transcript does not support is left out, and the recap says how many there were.
+When the recap could not be written, "Viết lại" tries again, and the terminal can do it later:
 
 ```bash
-uv run li start --source "app:zoom.us" --mic
+uv run li recap <id>
+uv run li recap <id> --message
 ```
 
-The first session with the microphone asks for Microphone permission; allow it.
+`--again` writes a recap anew, `--notes bike-shop` corrects names with the notes of that client, and a session without suggestions can get a recap this way too.
+A cloud model reads the whole call at once; a model on this Mac needs up to a minute for every ten minutes of talk, and it misses more than it finds.
 
-Say a few words at the start and look at the status line of the caption window: it has to change to "microphone hears you".
-Until then it shows the level of the input.
-A warning in amber appears within 5 seconds when the microphone gives no signal, only silence, or a very weak signal, also in the middle of a call.
-The captions of the other side go on in any case.
-When you connect a headset during the call, the session continues with its microphone.
+"Xem lại nội dung" opens the transcript, and "Cuộc gọi mới" goes back to the start, also while the recap is still being written.
+Closing the app ends the call, saves the transcript, switches the microphone off and ends every process of the app.
 
-Wear headphones.
-With speakers, the microphone also picks up the other people, and their words end up in the transcript twice.
+macOS recognises the speech on this Mac, and the sound is never saved or sent.
 
-Your own words are saved in the transcript with the source `mic`, but they are not shown in the caption window, which is for the other people.
-Set `show_mic = true` under `[captions]` in the configuration to show them too.
+## 3. Notes for a client
 
-## 5. The meeting copilot
-
-The copilot suggests one or two short English sentences you can say when somebody asks you something, asks for something risky, or got something wrong.
-The rest of the time it stays silent.
-It is off by default.
-
-**Choose a model.**
-The built-in setting uses the local Ollama model: nothing leaves the Mac, but it misses about four of ten moments.
-A cloud model finds nearly all of them; [configuration.md](configuration.md) shows how to add one.
-Then check it:
-
-```bash
-uv run li copilot check
-```
-
-This names who receives the text of your calls, asks for your agreement, and times one invented question.
-
-**Write notes.**
-Use one folder per person or project:
+Suggestions are much better with notes.
+Use one folder per person or project.
+You can add a client in the app, or in the terminal:
 
 ```bash
 uv run li context new bike-shop
 ```
 
-This creates `notes.md` in `~/Library/Application Support/live-interpreter/contexts/bike-shop/`; "Open the folder with all notes" in the menu brings you there.
+This creates `notes.md` in `~/Library/Application Support/live-interpreter/contexts/bike-shop/`; "Sửa ghi chú đang chọn" in the app opens the notes.
 Fill it with short facts: who they are, what was agreed, prices, dates, what is not included.
 You can put Word files (`.docx`), PDF files, and other Markdown and text files beside it, for example the offer you sent.
-The copilot takes its facts from these notes and from the call.
-Everything under a heading with the word "private" guides it but is never said, and the figures there never leave the Mac:
+The suggestions take their facts from these notes and from the call.
+Everything under a heading with the word "private" guides them but is never said, and the figures there never leave the Mac:
 
 ```markdown
 # Bike shop
@@ -137,7 +118,6 @@ Lowest price 8800 dollars.
 
 The `Me:` line is your name, with the ways speech recognition may write it in brackets.
 `Others:` lists the other people in the call.
-With two or more of them, the copilot stays silent while they talk to each other: it waits until your name is called or you have just spoken.
 
 List names and terms that speech recognition gets wrong, with what it writes instead in brackets:
 
@@ -146,13 +126,13 @@ List names and terms that speech recognition gets wrong, with what it writes ins
 Kubernetes, Argo CD (our go see dee), Kafka (cough car)
 ```
 
-The copilot corrects what is in brackets, and long terms also without brackets.
-Captions and transcript keep what was recognised.
+The suggestions use the right word for what is in brackets, and for long terms also without brackets.
+The transcript keeps what was recognised.
 
 A single line that begins with `(private)` is private as well.
 In a PDF nobody can see where a private part ends, so everything after the word is private.
 
-Then check what the copilot can use:
+Then check what can be used:
 
 ```bash
 uv run li context check bike-shop
@@ -162,67 +142,74 @@ It shows each file with its size and its private part, and names files that cann
 A scanned PDF contains pictures and no text, so it is named too.
 Files are used in the order of their names.
 
-**Start.**
-In the menu, choose Meeting copilot, choose the folder under Notes for the copilot, then Start session.
-From the terminal:
+## 4. Captions in the terminal
+
+`li start` prints captions for anything that plays on the Mac: a video, a talk or a meeting.
+It needs macOS 14.2 or newer, 16 GB of memory, the capture helper and the local models.
+To run the engine on a GPU server instead, see [setup-gpu.md](setup-gpu.md).
+
+```bash
+uv sync --extra client --extra engine-mlx
+native/audiotap/build.sh
+brew install ollama
+ollama serve
+uv run li setup --profile mac
+uv run li doctor
+```
+
+`native/audiotap/build.sh` builds `audiotap`, the small helper that captures the audio the Mac plays.
+Run `ollama serve` in its own terminal, or install the Ollama app instead, which starts the server at login.
+`li setup` is the only step that downloads models; afterwards, these sessions work without internet.
+`li doctor` prints `ok` or `FAIL` for each part, with the fix for every failure.
+[setup-mac.md](setup-mac.md) explains each step and the typical problems.
+
+Open a video with English speech, play it, and start a session:
+
+```bash
+uv run li start
+```
+
+The first start asks for System Audio Recording permission for your terminal application; allow it.
+The terminal prints the English text and the Vietnamese translation of each sentence, and the state of the engine, such as `live on local`.
+Ctrl-C stops the session and shows where the transcript was saved.
+
+`li apps` lists the applications whose audio can be captured on their own, and `--mic` adds your own voice:
+
+```bash
+uv run li apps
+uv run li start --source "app:zoom.us" --mic
+```
+
+The first session with the microphone asks for Microphone permission; allow it.
+Say a few words at the start: the terminal has to print "microphone hears you".
+A warning appears within 5 seconds when the microphone gives no signal or only silence, also in the middle of a call, and the captions of the other side go on.
+Wear headphones.
+With speakers, the microphone also picks up the other people, and their words end up in the transcript twice.
+
+## 5. The copilot in the terminal
+
+With `--copilot`, a session in the terminal also prints suggestions.
+Unlike the app, it speaks up only when somebody asks you something, asks for something risky, or got something wrong.
+With two or more people under `Others:` in the notes, it stays silent while they talk to each other.
+
+The built-in setting uses the local Ollama model: nothing leaves the Mac, but it misses about four of ten moments.
+A cloud model finds nearly all of them; [configuration.md](configuration.md) shows how to choose one.
+Then check it:
+
+```bash
+uv run li copilot check
+```
+
+This names who receives the text of your calls, asks for your agreement, and times one invented question.
+Start a session with the notes of section 3:
 
 ```bash
 uv run li start --copilot bike-shop
 ```
 
 The microphone is always on with the copilot, so that it knows when you answer.
-Say a few words first: the status line has to change to "microphone hears you".
-Wear headphones.
-The status line shows during the whole session who receives the text.
-
-A suggestion appears above the captions and leaves when you have answered or the talk has moved on.
-A blue edge is an answer to a question; an amber edge warns you about a risk or a misunderstanding.
-Click it to remove it.
-
-![A suggestion with a blue edge above the captions, with its meaning in Vietnamese below](images/copilot-question.png)
-
-| Keys | What they do |
-| --- | --- |
-| Control Option H | Help me now. Again while it is visible: shorter, ask back, decline politely. |
-| Control Option W | What did they just ask? Shows the last question in English and Vietnamese. |
-| Control Option E | Say this in English: type Vietnamese, press Enter. Esc closes the field. |
-| Control Option X | Dismiss the suggestion. |
-
-The keys work in every application, and the menu has the same entries.
-Change them under `[hotkeys]` in the configuration.
-
-The model sometimes gives no words, or declines; the status line then says so.
-A suggestion can be wrong, so say only what you know is true.
-
-**After the call.**
-When you stop the session, the transcript is saved first, and then the same model writes the recap: summary, decisions, what each side promised, open questions, and a draft message to the other side.
-With a cloud model this takes a few seconds; a model on this Mac needs up to a minute for every ten minutes of talk, and it misses more than it finds.
-The notification opens the recap, and the menu has "Open last recap" and "Copy draft message".
-From the terminal:
-
-```bash
-uv run li recap <id>
-uv run li recap <id> --message
-```
-
-Under each point you see when it was said and the words themselves.
-A point that the transcript does not support is left out, and the recap says how many there were.
-`li` never sends the message; read it first.
-`--again` writes a recap anew, and a session without the copilot can get one this way too.
-
-**When something is wrong.**
-
-| You see | What it means | What to do |
-| --- | --- | --- |
-| "microphone is silent" in amber | No sound at all arrives, so the copilot cannot know when you answer. | Look for a mute switch, then check the input in System Settings, Sound. |
-| "microphone has not heard you yet" | There is sound, but none of your words so far. | Say a few words; choose the microphone you speak into as the input. |
-| "copilot not available" | The model did not answer. | Captions go on. Check the network, or start Ollama, and run `uv run li copilot check` after the call. |
-| "the notes are too long for" a model | Ollama reads only a part of them. | Start Ollama with `OLLAMA_CONTEXT_LENGTH=16384`, or shorten the notes. |
-| "The copilot is off" when the session starts | The configuration, the key, the notes folder or your agreement is missing; the text says which. | Correct it and start again. |
-| "no recap" | The model could not be reached after the call. | The transcript is saved. Run the command that the message names. |
-
-**The other people.**
-Tell the other side that you use an assistant when your agreement with them, or the law where you are, asks for it.
+The session begins with the name of who receives the text.
+When you stop it, the transcript is saved first, and then the same model writes the recap of section 2.
 
 ## 6. Interpreting a recording
 
@@ -241,7 +228,8 @@ A session is saved while it runs, so a crash or a power cut does not lose it.
 Audio is never saved.
 [transcript-format.md](transcript-format.md) describes the files, and `client.data_dir` in the [configuration](configuration.md) moves them.
 
-Past sessions are listed in Recent sessions in the menu, or in the terminal:
+Calls with the live app are saved there too.
+List and manage past sessions in the terminal:
 
 ```bash
 uv run li sessions
@@ -264,4 +252,4 @@ Print the settings in effect with:
 uv run li config show
 ```
 
-[configuration.md](configuration.md) lists every setting: the caption lines, the default source, the microphone, the engines to use and their order.
+[configuration.md](configuration.md) lists every setting: the models of the live app, the default source, the microphone, the engines to use and their order.

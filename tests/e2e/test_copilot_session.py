@@ -23,7 +23,7 @@ def start(
     tmp_path.mkdir(exist_ok=True)
     config = copilot_config(tmp_path, mode or "none", recipient)
     audio = write_wav(tmp_path / "call.wav", AUDIO)
-    args = ["start", "--file", str(audio), "--no-ui", *(["--copilot"] if mode else [])]
+    args = ["start", "--file", str(audio), *(["--copilot"] if mode else [])]
     env = {k: v for k, v in os.environ.items() if k not in ("LI_ENGINE_TOKEN", "LI_CONFIG")}
     result = subprocess.run(
         [sys.executable, "-m", "live_interpreter", "--config", str(config), *args],

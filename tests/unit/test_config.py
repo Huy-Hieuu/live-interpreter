@@ -21,12 +21,7 @@ def test_defaults_without_a_file(tmp_path: Path) -> None:
     assert [e.name for e in config.endpoints] == ["local"]
     assert config.endpoints[0].managed and config.endpoints[0].profile == "mac"
     assert config.profiles["mac"].asr.adapter == "parakeet-mlx"
-    assert (config.source, config.mic, config.caption_lines, config.show_original) == (
-        "system",
-        False,
-        3,
-        False,
-    )
+    assert (config.source, config.mic) == ("system", False)
     assert (config.engine.host, config.engine.port) == ("127.0.0.1", 8765)
     assert config.data_dir == default_data_dir()
     assert config.profiles["fake"].asr.adapter == "fake"
@@ -47,7 +42,7 @@ def test_explicit_missing_file_is_an_error(tmp_path: Path) -> None:
 def test_override_order_defaults_then_file_then_command_line(tmp_path: Path) -> None:
     path = write(tmp_path, '[capture]\nmic = true\nsource = "app:Browser"\n')
     from_file = load_config(path)
-    assert (from_file.mic, from_file.source, from_file.caption_lines) == (True, "app:Browser", 3)
+    assert (from_file.mic, from_file.source) == (True, "app:Browser")
     overridden = load_config(path, {"capture.mic": False})
     assert (overridden.mic, overridden.source) == (False, "app:Browser")
 
@@ -76,8 +71,8 @@ def test_named_tables_replace_and_extend_defaults(tmp_path: Path) -> None:
         ("[audio]\nx = 1\n", r"unknown section \[audio\]"),
         ("[capture]\nmicrophone = true\n", "unknown key 'microphone'"),
         ('[capture]\nmic = "yes"\n', "capture.mic must be a boolean, got 'yes'"),
-        ("[captions]\nlines = true\n", "captions.lines must be an integer"),
-        ("[captions]\nlines = 0\n", "between 1 and 10"),
+        ("[captions]\nlines = 3\n", r"unknown section \[captions\]"),  # of the old window
+        ("[engine]\nport = true\n", "engine.port must be an integer"),
         ('[capture]\nsource = "app:"\n', "capture.source must be 'system' or 'app:<name>'"),
         ('[client]\nendpoints = ["gpu"]\n', "unknown endpoint 'gpu'"),
         ("[client]\nendpoints = []\n", "at least one endpoint"),

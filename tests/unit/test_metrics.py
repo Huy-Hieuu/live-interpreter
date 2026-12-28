@@ -34,8 +34,6 @@ def test_latencies_and_counts_without_text(tmp_path: Path) -> None:
     )
     clock.now = 103.5
     metrics.on_event("system", Translation(seg=1, text="lời bí mật"))
-    clock.now = 103.75
-    metrics.shown(1)
     metrics.on_event("system", Translation(seg=2, error="timeout"))
     metrics.on_event("system", Gap(start_ms=5000, end_ms=6500, reason="replay_overflow"))
     metrics.on_state(Status("reconnecting", "gpu"))
@@ -47,7 +45,6 @@ def test_latencies_and_counts_without_text(tmp_path: Path) -> None:
         "first_partial": {"p50": 600, "p95": 600, "count": 1},
         "final": {"p50": 1000, "p95": 1000, "count": 1},
         "translation": {"p50": 500, "p95": 500, "count": 1},
-        "caption_shown": {"p50": 1750, "p95": 1750, "count": 1},
     }
     assert report["translations"] == {"done": 1, "failed": 1}
     assert (report["failovers"], report["reconnects"]) == (1, 1)

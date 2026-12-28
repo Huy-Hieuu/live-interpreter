@@ -1,10 +1,29 @@
 # Setting up on a Mac
 
-This guide installs the local engine on a Mac with Apple Silicon.
-Speech recognition runs in the engine with NVIDIA Parakeet on MLX, and translation runs in Ollama next to it.
-After setup, sessions need no internet connection.
+The live app, `li app`, needs only the first part of this page.
+The rest installs the local engine for captions in the terminal, `li start`, on a Mac with Apple Silicon.
+There, speech recognition runs in the engine with NVIDIA Parakeet on MLX, and translation runs in Ollama next to it.
+After setup, sessions in the terminal need no internet connection.
 
-## Requirements
+## The live app
+
+You need macOS 26 or newer, the Swift toolchain of Xcode or the Command Line Tools, [uv](https://docs.astral.sh/uv/), and the `omp` command with a login for Anthropic.
+
+```bash
+git clone https://github.com/Huy-Hieuu/live-interpreter.git
+cd live-interpreter
+uv sync --extra client
+uv run li app
+```
+
+`li app` builds the app, installs it as "Trợ lý cuộc gọi" in the `Applications` folder of your home directory and opens it.
+The first build takes about a minute.
+The app names this copy of the project, so keep the folder where it is, or run `li app` again after you moved it.
+After an update of the project, run `li app` again: it builds only when the source of the app has changed.
+The app asks for its permissions at the first start; see [permissions.md](permissions.md).
+The [user guide](user-guide.md#2-a-call-with-the-live-app) explains a call.
+
+## Requirements for the local engine
 
 - A Mac with Apple Silicon (M1 or newer) and macOS 14.2 or newer.
 - 16 GB of memory: the recognition and translation models together use about 7 GB.
@@ -73,7 +92,7 @@ Fetch the public evaluation samples and interpret one of them:
 
 ```bash
 uv run li eval fetch
-uv run li start --file "$(ls eval/cache/fleurs/*.wav | head -1)" --no-ui
+uv run li start --file "$(ls eval/cache/fleurs/*.wav | head -1)"
 ```
 
 The terminal shows the English text and its Vietnamese translation, segment by segment.
@@ -85,7 +104,7 @@ Live capture needs macOS 14.2 or newer and the capture helper, built once with t
 
 ```bash
 native/audiotap/build.sh
-uv run li start --no-ui
+uv run li start
 ```
 
 Build the helper again after an update of `li` that changes it; a message says so when it is too old.
@@ -95,7 +114,7 @@ To interpret one application only, list the running applications and pick one by
 
 ```bash
 uv run li apps
-uv run li start --no-ui --source "app:Google Chrome"
+uv run li start --source "app:Google Chrome"
 ```
 
 Add `--mic` to interpret your own voice as well, as the source `mic`.

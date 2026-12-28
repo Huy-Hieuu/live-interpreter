@@ -63,10 +63,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return report(endpoint_findings(config) + capture_findings(config))
 
 
-CLIENT_HINT = "install the client dependencies with uv sync --extra client"
-
-
 def cmd_start(args: argparse.Namespace) -> int:
+    from live_interpreter.client.headless import run_headless
+
     overrides: dict[str, object] = {}
     if args.source:
         overrides["capture.source"] = args.source
@@ -77,15 +76,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         if args.copilot:
             overrides["copilot.notes"] = args.copilot
     config = load_config(args.config, overrides)
-    if args.no_ui:
-        from live_interpreter.client.headless import run_headless
-
-        return run_headless(config, args.config, args.file, args.fast, args.title)
-    try:
-        from live_interpreter.client.ui.captions_window import run_window_session
-    except ImportError as exc:
-        raise UsageError(f"the caption window needs Qt: {CLIENT_HINT}, or use --no-ui") from exc
-    return run_window_session(config, args.config, args.file, args.fast, args.title)
+    return run_headless(config, args.config, args.file, args.fast, args.title)
 
 
 def cmd_copilot_check(args: argparse.Namespace) -> int:
@@ -127,12 +118,20 @@ def cmd_context(args: argparse.Namespace) -> int:
 
 
 def cmd_app(args: argparse.Namespace) -> int:
-    config = load_config(args.config)
+    from live_interpreter.client.live import install
+
+    load_config(args.config)  # a mistake is easier to read here than in the app
     try:
-        from live_interpreter.client.ui.menu import run_app
-    except ImportError as exc:
-        raise UsageError(f"the menu bar app needs Qt: {CLIENT_HINT}") from exc
-    return run_app(config, args.config)
+        return install.run(args.config, args.notes)
+    except install.AppError as exc:
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
+        return 1
+
+
+def cmd_brain(args: argparse.Namespace) -> int:
+    from live_interpreter.client.live import brain
+
+    return brain.run(load_config(args.config))
 
 
 def cmd_apps(args: argparse.Namespace) -> int:
@@ -213,6 +212,8 @@ def cmd_open(args: argparse.Namespace) -> int:
 
 
 def cmd_recap(args: argparse.Namespace) -> int:
+    import asyncio
+
     from live_interpreter.client.copilot import notes, recap
     from live_interpreter.client.copilot.models import ModelError
 
@@ -221,7 +222,7 @@ def cmd_recap(args: argparse.Namespace) -> int:
     try:
         if args.again or not (directory / recap.RECAP_JSON).is_file():
             chosen = notes.load(config.data_dir, args.notes or config.copilot.notes)
-            recap.create(config, directory, chosen)
+            asyncio.run(recap.create(config, directory, chosen))
         if args.message:
             print(recap.message(directory))
         else:
@@ -285,8 +286,6 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     from live_interpreter.eval.replay import Replay, ReplayError, layout, replay
     from live_interpreter.eval.report import build
 
-    if args.client and (args.url or args.fast):
-        raise UsageError("--client plays at real time to the configured endpoints")
     try:
         samples = load_samples(args.cache)
     except DatasetError as exc:
@@ -306,29 +305,13 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             connection = await pool.start()
             return await replay(connection.url, connection.token, built.pcm, realtime)
 
-    shown = screen = None
     try:
-        if args.client:
-            import numpy as np
-
-            from live_interpreter.eval.client import replay_through_client
-            from live_interpreter.eval.screen import score_screen
-            from live_interpreter.protocol import SAMPLE_RATE
-
-            wav = args.cache / "stream.wav"  # public samples only, like the rest of the cache
-            sf.write(wav, np.frombuffer(built.pcm, "<i2"), SAMPLE_RATE, subtype="PCM_16")
-            result = replay_through_client(load_config(args.config), args.config, wav)
-            shown = result.shown
-            screen = score_screen(result.frames, result.received, result.sent or [])
-        else:
-            result = asyncio.run(run())
+        result = asyncio.run(run())
     except (EndpointError, ReplayError, OSError) as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
-    metrics = score(built.utterances, result.received, result.sent, shown)
-    metrics["screen"] = screen
-    pace = "realtime" if realtime else "fast"
-    report = build(result.engine, pace, metrics, "client" if args.client else "engine")
+    metrics = score(built.utterances, result.received, result.sent)
+    report = build(result.engine, "realtime" if realtime else "fast", metrics)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("eval/reports") / f"{result.engine.profile}-{stamp}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -346,9 +329,6 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             f"chrF {report['chrf']}, translation {report['translation_ms']}, "
             f"failed translations {report['failed_translations']}"
         )
-    if args.client:
-        print(f"caption {report['caption_ms']}")
-        print("on screen: " + ", ".join(f"{k} {v}" for k, v in report["screen"].items()))
     print(f"report saved: {out}")
     return 0
 
@@ -413,7 +393,7 @@ def cmd_eval_copilot(args: argparse.Namespace) -> int:
         return 0
     judge_model = None if args.no_judge else args.judge_model
     try:
-        systems = ["copilot"] if args.voice else args.system or list(SYSTEMS)
+        systems = ["live"] if args.voice else args.system or list(SYSTEMS)
         report = evaluate(systems, scenarios, args.model, judge_model, print, args.voice)
     except (ModelError, VoiceError) as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
@@ -492,7 +472,8 @@ def build_parser() -> argparse.ArgumentParser:
     apps = commands.add_parser("apps", help="list running applications that can be captured")
     apps.set_defaults(func=cmd_apps)
 
-    start = commands.add_parser("start", help="run one session in the foreground")
+    text = "run one session in the terminal and print the captions; the live app is li app"
+    start = commands.add_parser("start", help=text, description=text)
     start.add_argument("--file", type=Path, help="read audio from a file instead of capturing")
     start.add_argument(
         "--source",
@@ -507,14 +488,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="suggest what to say; NOTES names a folder in contexts/ of the data directory",
     )
     start.add_argument("--fast", action="store_true", help="read the file as fast as possible")
-    start.add_argument(
-        "--no-ui", action="store_true", help="print captions in the terminal, no caption window"
-    )
     start.add_argument("--title", help="session title (default: built from the start time)")
     start.set_defaults(func=cmd_start)
 
-    app = commands.add_parser("app", help="run in the menu bar, with the caption window")
+    app = commands.add_parser("app", help="open the app for live calls; builds it when needed")
+    app.add_argument("notes", nargs="?", help="start to listen at once, with this notes folder")
     app.set_defaults(func=cmd_app)
+
+    brain = commands.add_parser("brain", help="the part of the app that thinks; started by it")
+    brain.set_defaults(func=cmd_brain)
 
     copilot = commands.add_parser("copilot", help="suggestions for what to say in a meeting")
     copilot_commands = copilot.add_subparsers(
@@ -577,12 +559,6 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--token-env", help="environment variable that holds the engine token")
     run.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="sample cache directory")
     run.add_argument("--fast", action="store_true", help="send as fast as possible (no latency)")
-    run.add_argument(
-        "--client",
-        action="store_true",
-        help="play through the complete client with an offscreen caption window, "
-        "and measure caption latency",
-    )
     run.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
     run.set_defaults(func=cmd_eval_run)
     check = eval_commands.add_parser("check", help="compare a report with limits and a baseline")
@@ -603,7 +579,7 @@ def build_parser() -> argparse.ArgumentParser:
     copilot.add_argument(
         "--system",
         action="append",
-        choices=["copilot", "prototype"],
+        choices=["copilot", "live", "prototype"],
         help="what to measure (default: all)",
     )
     copilot.add_argument("--only", nargs="+", metavar="NAME", help="only these scenarios")
@@ -628,7 +604,7 @@ def build_parser() -> argparse.ArgumentParser:
     copilot.add_argument(
         "--voice",
         action="store_true",
-        help="the copilot in a complete session, with the lines spoken by macOS voices",
+        help="the live app from native/app/.build, with the lines spoken by macOS voices",
     )
     copilot.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
     copilot.set_defaults(func=cmd_eval_copilot)

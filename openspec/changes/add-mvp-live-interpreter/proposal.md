@@ -14,7 +14,8 @@ The repository is empty today, so this change also fixes the architecture, the s
 - Capture the audio playing on a Mac without a virtual audio driver: all system audio, or the audio of one chosen application, and optionally the microphone.
 - Recognise English speech as a stream: unstable partial text within about a second, then stable final segments with timestamps.
 - Translate each final segment to Vietnamese, using a little preceding context so sentences stay coherent.
-- Show a floating, always-on-top caption window with the Vietnamese translation and, optionally, the English original.
+- Print the English original and the Vietnamese translation in the terminal while the session runs.
+  A caption window came first; the change `add-live-app` removed it.
 - Save one transcript per session as Markdown and JSON: timestamps, English original, Vietnamese translation, and the audio source of each segment (`system`, `app` or `mic`), which also tells the user's own speech apart from everything else.
 - Keep a session history: list, open, rename and delete past sessions.
 - Run speech recognition and translation in one "engine" that works both on an Apple Silicon Mac and on an NVIDIA GPU server.
@@ -41,7 +42,7 @@ Out of scope for this change (see `design.md` for the full list of non-goals):
 - `speech-recognition`: turning streamed English speech into partial and final text segments with timestamps, within stated latency and accuracy limits.
 - `translation`: translating final English segments into Vietnamese, with context, within stated latency limits, and degrading cleanly when translation is unavailable.
 - `backend-selection`: choosing by configuration where the engine runs (local Mac or GPU server) and falling back to another engine without losing speech.
-- `live-captions`: the on-screen caption window, the session start and stop controls, and the status display.
+- `live-captions`: the captions in the terminal, the session start and stop controls, and the status display.
 - `session-transcript`: the per-session transcript data model, crash-safe saving, and export to Markdown and JSON.
 - `session-history`: listing, opening, renaming and deleting saved sessions.
 - `data-privacy`: where session audio and text are allowed to go, what is never stored or logged, and how the repository is kept free of private data.
@@ -55,7 +56,7 @@ There are no existing specs.
 
 - **Code**: new Python package `live_interpreter` (client, engine and shared protocol), a small Swift command-line helper for macOS audio capture, tests and an evaluation harness.
   No code is written in this change; `tasks.md` is the implementation plan.
-- **Dependencies**: Python 3.12 with MLX-based Whisper on Apple Silicon and CTranslate2-based Whisper on CUDA, a voice activity detector, an OpenAI-compatible LLM server for translation (for example Ollama locally and vLLM on the GPU server), Qt for the caption window, and a WebSocket library.
+- **Dependencies**: Python 3.12 with MLX-based Whisper on Apple Silicon and CTranslate2-based Whisper on CUDA, a voice activity detector, an OpenAI-compatible LLM server for translation (for example Ollama locally and vLLM on the GPU server), and a WebSocket library.
   Exact picks and their reasons are in `design.md`.
 - **Systems**: an Apple Silicon Mac running macOS 14.2 or newer (client and local engine) and, optionally, a Linux GPU server reachable over a private network or an SSH tunnel.
 - **Permissions**: macOS "System Audio Recording" and, only when the microphone is used, "Microphone".
