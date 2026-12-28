@@ -47,6 +47,7 @@ After a crash, a torn last line is ignored.
 
 Times are milliseconds on the session timeline, which starts at 0 when the session starts.
 Segment identifiers increase over the whole session, across audio sources and across engines.
+A later `segment` record with the same `id` replaces the earlier one.
 
 ## transcript.json
 
@@ -55,7 +56,8 @@ Version 1 of the machine-readable export.
 - `schema_version`: `1`.
 - `session`: the fields of `session.json` without `schema_version`.
 - `segments`: every final segment, ordered by start time across sources.
-  Each has `id`, `source` (`system`, `app`, `mic` or `file`), `start_ms`, `end_ms`, `text` and `translation`.
+  Each has `id`, `source` (`system`, `app`, `mic`, `mic-them` or `file`), `start_ms`, `end_ms`, `text` and `translation`.
+  `mic-them` is the client, whom the live app heard only in the microphone because the sound of the Mac was lost.
   When there is no translation, `translation` is `null` and `translation_error` says why: the engine's error, or `missing` when the session ended before the translation arrived.
 - `gaps`: time ranges in which audio was lost or not processed, ordered by start time, each with `source`, `start_ms`, `end_ms` and `reason`.
 

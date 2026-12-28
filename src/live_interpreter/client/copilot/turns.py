@@ -4,6 +4,7 @@ yet, and the echo of the loudspeakers in the microphone. Pure: no clock, no inpu
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from live_interpreter.protocol import Final, Partial
@@ -12,6 +13,7 @@ THEM, ME = "them", "me"
 ECHO_WORDS = 4  # shorter matches may be a person who repeats the other's words
 ECHO_SHARE = 0.8
 ECHO_WINDOW_MS = 3000
+ECHO_EARLY_MS = 300  # the start of speech is found a little earlier in one source than the other
 EARLY_ECHO_MS = 1000  # one decode step
 KEPT_CHARS = 3000  # of the call, word for word, in a request
 
@@ -68,6 +70,29 @@ class Line:
     start_ms: int
     end_ms: int
     seg: int = 0
+
+
+def is_echo(mine: Partial | Final | Line, theirs: Iterable[Line]) -> bool:
+    """Whether the microphone picked up the other side from the loudspeakers."""
+    said = words(mine.text)
+    # Only what was said at the same moment: people do repeat each other's words afterwards
+    near = [
+        line
+        for line in theirs
+        if line.start_ms <= mine.end_ms and mine.start_ms <= line.end_ms + ECHO_WINDOW_MS
+    ]
+    # Recognition can begin a line in the pause before it, so a long line only has to overlap
+    half = (mine.end_ms - mine.start_ms) / 2 if len(said) >= ECHO_WORDS else float("inf")
+    while_speaking = any(
+        line.start_ms - ECHO_EARLY_MS <= mine.start_ms < line.end_ms
+        or min(mine.end_ms, line.end_ms) - max(mine.start_ms, line.start_ms) > half
+        for line in near
+    )
+    if not said or not while_speaking:
+        return False
+    heard = [word for line in near for word in words(line.text)]
+    needed = ECHO_SHARE if len(said) >= ECHO_WORDS else 1.0
+    return common(said, heard) >= needed * len(said)
 
 
 class Turns:
@@ -135,20 +160,8 @@ class Turns:
 
     def is_echo(self, msg: Partial | Final) -> bool:
         """Whether the microphone only repeats what the loudspeakers just said."""
-        mine = words(msg.text)
         near = [line for line in (*self.lines[-20:], self._partial) if line and line.who == THEM]
-        # Only what was said at the same moment: people do repeat each other's words afterwards
-        near = [
-            line
-            for line in near
-            if line.start_ms <= msg.end_ms and msg.start_ms <= line.end_ms + ECHO_WINDOW_MS
-        ]
-        while_speaking = any(line.start_ms <= msg.start_ms < line.end_ms for line in near)
-        if not mine or not while_speaking:
-            return False
-        theirs = [word for line in near for word in words(line.text)]
-        needed = ECHO_SHARE if len(mine) >= ECHO_WORDS else 1.0
-        return common(mine, theirs) >= needed * len(mine)
+        return is_echo(msg, near)
 
     def recent(self, limit: int = KEPT_CHARS) -> list[Line]:
         """The latest lines before the current turn; lines of one speaker are joined."""
@@ -169,6 +182,9 @@ class Turns:
             else:
                 joined.append(line)
         return joined[::-1]
+
+    def said_by_him(self) -> str:
+        return " ".join(line.text for line in self.lines if line.who == ME)
 
     def said(self) -> str:
         """The whole call as text, to look up what is already known."""

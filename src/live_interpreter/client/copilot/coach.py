@@ -16,7 +16,7 @@ from typing import Any, Protocol
 from live_interpreter.protocol import Activity, Final, Message, Partial
 
 from . import check, prompt
-from .figures import plain_numbers
+from .figures import unknown_in_meaning
 from .gate import (
     People,
     asks,
@@ -45,6 +45,7 @@ TIMEOUT_S = 4.5
 TAKES_PART_S = 60.0  # after his own words, a question in a group can still be for him
 STAYS_S = 30.0
 ANSWERED_S = 1.5  # without a word of the user after his answer
+WORDS_S = 1.5  # until the engine sends the first words of a sound in the microphone
 MOVED_ON_WORDS = 8  # of the other side, after which a suggestion belongs to the past
 MIC = "mic"
 WISH_TIMEOUT_S = 10.0  # he asked for it and waits
@@ -143,6 +144,7 @@ class Coach:
         self._quiet_from = 0  # ms in the session, where the other side stopped
         self._speaking = False  # the user
         self._voice: bool | None = None  # whether his voice is heard; None when nobody says it
+        self._sounds = False  # it is heard, and its words may not be recognised yet
         self._spoke_at = float("-inf")
         self._answering = False  # he has spoken since the suggestion appeared
         self._held_until = 0.0  # what he asked for stays on the screen
@@ -166,7 +168,7 @@ class Coach:
         if isinstance(msg, Activity):
             self._origin = min(self._origin, self._loop.time() - msg.at_ms / 1000)
             if source == MIC:
-                self._voice = msg.speaking
+                self._microphone(msg.speaking)
             else:
                 self._activity(msg)
         if not isinstance(msg, Partial | Final) or not msg.text.strip():
@@ -284,6 +286,21 @@ class Coach:
         self._ended = True
         # Partials stop when he stops, and the final may be missing after a failure
         self._timer("answered", ANSWERED_S if isinstance(msg, Final) else 5.0, self._user_finished)
+
+    def _microphone(self, speaking: bool) -> None:
+        """Somebody speaks into the microphone; the words follow about a second later. A new
+        suggestion waits until it is known whether he answers by himself."""
+        self._voice = speaking
+        self._sounds = speaking
+        if speaking:
+            self._timer("words", WORDS_S, self._no_words)
+        else:
+            self._cancel_timer("words")
+            self._show()
+
+    def _no_words(self) -> None:
+        self._sounds = False
+        self._show()
 
     def _user_finished(self) -> None:
         self._speaking = False
@@ -486,7 +503,9 @@ class Coach:
                 job.unchecked = check.trimmed(say)
                 say, _ = check.sourced(job.unchecked, None, self.notes.public, job.call)
                 self.counts["shortened"] += say != job.unchecked
-            reason = check.problem(say, self.notes, self.turns.said(), bool(job.typed))
+            reason = check.problem(
+                say, self.notes, self.turns.said(), bool(job.typed), self.turns.said_by_him()
+            )
             if reason is None:
                 job.say = say
             else:
@@ -527,6 +546,8 @@ class Coach:
         if follows and shown and shown.answer.kind != prompt.FOLLOW and not self._answering:
             self.counts["kept"] += 1  # he has not answered the question yet
             self._drop_job()
+            return
+        if self._sounds and not job.wish and not self._speaking:
             return
         late = job.released and self._loop.time() > self._deadline
         if not job.wish and (self._speaking or late):
@@ -573,12 +594,13 @@ class Coach:
         vi = job.answer.vi or ""
         if job.typed:
             return vi, ""
+        vi = check.meaning_of(job.unchecked, job.answer.say or "", vi)
         vi = check.sourced(job.unchecked, vi, self.notes.public, job.call)[1] or ""
         why = "" if job.answer.kind in ("question", prompt.FOLLOW) else job.answer.why or ""
         known = (self.notes.public, self.turns.said())
-        if check.unknown_figures(plain_numbers(vi), *known):
+        if unknown_in_meaning(vi, *known):
             vi = ""
-        return vi, "" if check.unknown_figures(plain_numbers(why), *known) else why
+        return vi, "" if unknown_in_meaning(why, *known) else why
 
     def _hide(self, reason: str) -> None:
         if self._shown is None:

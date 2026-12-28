@@ -11,11 +11,13 @@ from typing import Any
 
 import pytest
 
-from live_interpreter.client.copilot.models import Gateway, ModelRequest
+from live_interpreter.client.copilot import recap
+from live_interpreter.client.copilot.models import Gateway, ModelError, ModelRequest
 from live_interpreter.client.copilot.models.base import OnText, TextModel
 from live_interpreter.client.live import brain
 from live_interpreter.client.live.ahead import Ahead
 from live_interpreter.client.live.lost import Watch
+from live_interpreter.client.transcript import history
 from live_interpreter.config import Config, load_config
 
 CLIENT = "Have you built a booking system before?"
@@ -33,6 +35,8 @@ class Model(TextModel):
     async def ask(self, request: ModelRequest, on_text: OnText | None = None) -> str:
         await asyncio.sleep(0)
         text = "Có." if request.system == brain.SYSTEM else "question\nEN: Yes, I have.\nVI: Có."
+        if request.system == recap.SYSTEM:
+            text = "THEM [1] Send the logo tomorrow."
         if on_text:
             on_text(text)
         return text
@@ -74,6 +78,7 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Config:
     file = tmp_path / "config.toml"
     file.write_text(f'[client]\ndata_dir = "{tmp_path / "data"}"\n')
     monkeypatch.setattr(brain, "open_gateway", lambda *_: Gateway(Model(), 1000))
+    monkeypatch.setattr(recap, "open_gateway", lambda *_: Gateway(Model(), 1000))
     return load_config(file)
 
 
@@ -149,6 +154,102 @@ def test_a_client_who_is_heard_only_by_the_microphone_is_told_and_still_helped(
     assert page.alert == brain.LOST
     [line] = page.lines().values()
     assert (line["who"], line["mic"], line["vi"]) == ("them", True, "Có.")
+
+
+def test_a_client_heard_by_the_microphone_is_saved_once_and_as_the_client(
+    config: Config, now: list[float]
+) -> None:
+    async def script(call: brain.Call) -> None:
+        call.silent(True)
+        now[0] = 4.0
+        call.hear("me", 0, "So we run a bike shop.", True, 4000, 5000, LOUD)
+        now[0] = 8.0
+        call.hear("me", 1, "Can you send the estimate by Friday?", True, 6000, 8000, LOUD)
+
+    play(config, script)
+    [directory] = history.sessions_dir(config.data_dir).iterdir()
+    said = [(s.source, s.text) for s in history.load_transcript(directory).segments]
+    assert said == [
+        ("mic-them", "So we run a bike shop."),
+        ("mic-them", "Can you send the estimate by Friday?"),
+    ]
+
+
+def stopped(config: Config, page: Page, then: Callable[[brain.Brain], Awaitable[None]]) -> None:
+    """A call in which the client promises something, up to the moment after Stop."""
+
+    async def main() -> None:
+        app = brain.Brain(config, page)
+        await app.handle({"do": "start", "notes": ""})
+        said = {"text": "I'll send you the logo tomorrow.", "final": True}
+        await app.handle({"hear": "them", "seg": 0, **said, "start": 0, "end": 2000, "db": LOUD})
+        await app.handle({"do": "stop"})
+        await then(app)
+        await app.close()
+
+    asyncio.run(main())
+
+
+async def recap_done(app: brain.Brain) -> None:
+    await asyncio.sleep(0.05)
+
+
+def test_the_recap_follows_the_call(config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[tuple[list[str], bytes | None]] = []
+
+    def run(command: list[str], input: bytes | None = None, **_: object) -> None:
+        ran.append((command, input))
+
+    async def then(app: brain.Brain) -> None:
+        await recap_done(app)
+        monkeypatch.setattr(brain.subprocess, "run", run)
+        await app.handle({"do": "copy-message"})
+        await app.handle({"do": "open-recap"})
+
+    page = Page()
+    stopped(config, page, then)
+    assert [e["state"] for e in page.events("recap")] == ["writing", "ready", "ready"]
+    [(copy, message), (opened, _)] = ran
+    assert copy == ["pbcopy"] and message and b"- Send the logo tomorrow." in message
+    assert Path(opened[-1]).read_text().count("Send the logo tomorrow.") == 2
+
+
+def test_without_a_recap_the_transcript_stays_and_it_can_be_written_again(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    works = recap.open_gateway
+
+    def broken(*_: object) -> Gateway:
+        raise ModelError("offline")
+
+    async def then(app: brain.Brain) -> None:
+        await recap_done(app)
+        monkeypatch.setattr(recap, "open_gateway", works)
+        await app.handle({"do": "write-recap"})
+        await recap_done(app)
+
+    page = Page()
+    monkeypatch.setattr(recap, "open_gateway", broken)
+    stopped(config, page, then)
+    assert [e["state"] for e in page.events("recap")] == ["writing", "failed", "writing", "ready"]
+    [directory] = history.sessions_dir(config.data_dir).iterdir()
+    assert (directory / "transcript.md").is_file()
+    assert f"li recap {directory.name}" in page.events("recap")[1]["text"]
+
+
+def test_a_recap_does_not_keep_the_app_open(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def never(*_: object) -> None:
+        await asyncio.sleep(60)
+
+    async def then(app: brain.Brain) -> None:
+        pass
+
+    monkeypatch.setattr(recap, "create", never)
+    page = Page()
+    stopped(config, page, then)  # returns at once
+    assert [e["state"] for e in page.events("recap")] == ["writing"]
 
 
 def test_the_warning_goes_when_the_sound_is_back(config: Config, now: list[float]) -> None:

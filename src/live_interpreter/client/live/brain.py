@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import itertools
 import json
+import os
 import subprocess
 import sys
 import time
@@ -31,7 +32,7 @@ from typing import Any
 from live_interpreter.config import Config, redact
 from live_interpreter.protocol import Activity, Final, Partial
 
-from ..copilot import consent, notes
+from ..copilot import consent, notes, recap
 from ..copilot.coach import (
     LIMIT_REACHED,
     MIC,
@@ -52,6 +53,7 @@ from ..transcript.model import (
     EngineRecord,
     SegmentRecord,
     SessionInfo,
+    TranscriptError,
     TranslationRecord,
     new_session_id,
 )
@@ -61,6 +63,7 @@ from .translate import SYSTEM, Interpreter
 
 THEM, ME = "them", "me"
 SOURCES = {THEM: "system", ME: MIC}
+THEM_IN_MIC = "mic-them"
 # Limits against a mistake, not ones that a call reaches
 TRANSLATIONS_PER_HOUR, REQUESTS_PER_HOUR = 9000, 3000
 SUGGESTIONS = "copilot.jsonl"
@@ -73,6 +76,13 @@ OFFLINE = "Không nối được với Claude. Chữ tiếng Anh vẫn chạy."
 LOST = "Không nghe được tiếng khách từ máy. Đang nghe tạm qua micro."
 SILENT = "Máy im lặng khá lâu. Nếu khách đang nói, bấm Nối lại."
 SLOW = "Máy đang bận nên chữ đến chậm. Lời khách vẫn được giữ, chữ sẽ hiện sau."
+RECAP_WRITING = "Đang viết tóm tắt: hai bên đã hẹn gì, còn gì chưa rõ, và tin nhắn nháp."
+RECAP_READY = "Tóm tắt đã xong, có sẵn tin nhắn nháp cho khách."
+RECAP_COPIED = "Đã chép tin nhắn. Đọc lại trước khi gửi cho khách."
+RECAP_FAILED = (
+    "Chưa viết được tóm tắt. Nội dung cuộc gọi vẫn còn. "
+    "Bấm Viết lại, hoặc chạy sau: uv run li recap {id}"
+)
 
 type Send = Callable[[dict[str, Any]], None]
 
@@ -120,7 +130,7 @@ class Call:
             Gateway(self.translator.model, REQUESTS_PER_HOUR),
             always=True,
         )
-        self.writer.append(EngineRecord(0, "app", "live", "Apple", config.live.translate))
+        self.writer.append(EngineRecord(0, recap.LIVE_APP, "live", "Apple", config.live.translate))
 
     def show(self, kind: str, say: str, vi: str, why: str) -> None:
         self.suggested = say
@@ -254,7 +264,7 @@ class Call:
         self.interpreter.heard(msg.seg, msg.text, final)
         self.coach.on_event(SOURCES[THEM], msg)
         if final:
-            source = MIC if mic else SOURCES[THEM]
+            source = THEM_IN_MIC if mic else SOURCES[THEM]
             self.writer.append(SegmentRecord(msg.seg, source, msg.start_ms, msg.end_ms, msg.text))
 
     def _reads_aloud(self, text: str) -> bool:
@@ -312,6 +322,8 @@ class Brain:
         self.send = send
         self.call: Call | None = None
         self.saved: Path | None = None
+        self.notes: notes.Notes | None = None  # of the saved call
+        self._recaps: set[asyncio.Task[None]] = set()
 
     def _page(self, *events: dict[str, Any]) -> None:
         self.send({"show": list(events)})
@@ -360,11 +372,44 @@ class Brain:
         if call is None:
             return
         self.saved, seconds = await call.end()
+        self.notes = call.notes
         length = f"{round(seconds / 60)} phút" if seconds >= 60 else f"{round(seconds)} giây"
         kept = "Nội dung đã lưu trên máy này." if self.saved else "Không có lời nào để lưu."
         summary = f"{length}, {call.suggestions} câu gợi ý. {kept}"
         self._page({"k": "ended", "summary": summary, "saved": self.saved is not None})
         self.list_notes()
+
+    # The recap ---------------------------------------------------------------------------------
+
+    def _write_recap(self) -> None:
+        """Beside everything else, so that the next call can start meanwhile."""
+        if self.saved and self.notes:
+            self._tell_recap(self.saved, "writing", RECAP_WRITING)
+            task = asyncio.create_task(self._recap(self.saved, self.notes))
+            self._recaps.add(task)
+            task.add_done_callback(self._recaps.discard)
+
+    async def _recap(self, directory: Path, chosen: notes.Notes) -> None:
+        try:
+            await recap.create(self.config, directory, chosen)
+        except (ModelError, TranscriptError, OSError) as exc:
+            print(f"brain: no recap: {redact(str(exc))}", file=sys.stderr)
+            self._tell_recap(directory, "failed", RECAP_FAILED.format(id=directory.name))
+        else:
+            self._tell_recap(directory, "ready", RECAP_READY)
+
+    def _tell_recap(self, directory: Path, state: str, text: str) -> None:
+        if directory == self.saved:  # the page shows the last call only
+            self._page({"k": "recap", "state": state, "text": text})
+
+    def _copy_message(self, directory: Path) -> None:
+        text = recap.message(directory)
+        utf8 = {
+            **os.environ,
+            "LC_ALL": "en_US.UTF-8",
+        }  # an app has no locale, and names have accents
+        subprocess.run(["pbcopy"], input=text.encode(), env=utf8, check=True)
+        self._tell_recap(directory, "ready", RECAP_COPIED)
 
     def _open(self, name: str) -> None:
         path = self.config.data_dir / notes.CONTEXTS
@@ -403,6 +448,13 @@ class Brain:
             self._start(message.get("notes", ""), message.get("again", 0))
         elif action == "stop":
             await self._stop()
+            self._write_recap()
+        elif action == "write-recap":
+            self._write_recap()
+        elif action == "open-recap" and self.saved:
+            history.open_file(self.saved / recap.RECAP_MD)
+        elif action == "copy-message" and self.saved:
+            self._copy_message(self.saved)
         elif action == "open-notes":
             self._open(message.get("name", ""))
         elif action == "new-notes":
@@ -421,6 +473,9 @@ class Brain:
             call.watch.reconnected(time.monotonic())
 
     async def close(self) -> None:
+        for task in self._recaps:
+            task.cancel()  # the app must end soon; `li recap` can still write it
+        await asyncio.gather(*self._recaps, return_exceptions=True)
         await self._stop()
 
 

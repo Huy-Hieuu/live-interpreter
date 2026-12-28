@@ -134,6 +134,9 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balan
 #new-notes { display: flex; gap: 8px; }
 #terms { font-size: 13px; color: var(--muted); text-wrap: pretty; }
 #summary { font-size: 16px; color: var(--muted); }
+#recap { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--raised); }
+#recap p { flex-basis: 100%; line-height: 1.4; text-wrap: pretty; -webkit-user-select: text; user-select: text; }
+#recap button { flex: 1; background: var(--paper); }
 
 /* Wide and low, below or above a call window: suggestion left, client right */
 @media (min-width: 720px) {

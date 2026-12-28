@@ -58,7 +58,7 @@ def load_transcript(directory: Path) -> Transcript:
     return assemble(read_session(directory), read_journal(directory / JOURNAL))
 
 
-def _write_text(path: Path, text: str) -> None:
+def write_text(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
@@ -68,9 +68,18 @@ def write_exports(directory: Path) -> tuple[Path, Path]:
     """(Re)generate both exports from session.json and the journal."""
     transcript = load_transcript(directory)
     md, js = directory / TRANSCRIPT_MD, directory / TRANSCRIPT_JSON
-    _write_text(md, export_markdown(transcript))
-    _write_text(js, json.dumps(export_json(transcript), ensure_ascii=False, indent=2) + "\n")
+    write_text(md, export_markdown(transcript))
+    write_text(js, json.dumps(export_json(transcript), ensure_ascii=False, indent=2) + "\n")
     return md, js
+
+
+def open_file(path: Path) -> None:
+    """Open a file in the default application. Raises OSError when it cannot be opened."""
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        subprocess.run([opener, str(path)], check=True)
+    except subprocess.CalledProcessError as exc:
+        raise OSError(f"cannot open {path}: {exc}") from exc
 
 
 def open_markdown(directory: Path) -> None:
@@ -79,11 +88,7 @@ def open_markdown(directory: Path) -> None:
     markdown = directory / TRANSCRIPT_MD
     if not markdown.is_file():
         write_exports(directory)
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    try:
-        subprocess.run([opener, str(markdown)], check=True)
-    except subprocess.CalledProcessError as exc:
-        raise OSError(f"cannot open {markdown}: {exc}") from exc
+    open_file(markdown)
 
 
 def _session_dirs(root: Path) -> list[Path]:

@@ -177,9 +177,19 @@ function choose({ name }) {
 function ended({ summary, saved }) {
   $("summary").textContent = summary;
   $("transcript").hidden = !saved;
+  $("recap").hidden = true;
 }
 
-const SHOW = { phase, ended, say, beside: older, meaning, past, line, alert, level, notes, choose, type: () => $("typed").focus(), drop: ({ id }) => $(`line-${id}`)?.remove() };
+// What is left to do after the call; it comes some seconds after the end
+function recap({ state, text }) {
+  $("recap").hidden = false;
+  $("recap").dataset.state = state;
+  $("recap").querySelector("p").textContent = text;
+  $("open-recap").hidden = $("copy-message").hidden = state !== "ready";
+  $("write-recap").hidden = state !== "failed";
+}
+
+const SHOW = { phase, ended, recap, say, beside: older, meaning, past, line, alert, level, notes, choose, type: () => $("typed").focus(), drop: ({ id }) => $(`line-${id}`)?.remove() };
 window.show = (events) => {
   for (const event of events) SHOW[event.k]?.(event);
   follow();
@@ -201,7 +211,7 @@ const start = () => {
 $("start").onclick = start;
 $("again").onclick = () => send("ready");
 $("pause").onclick = () => send(document.body.dataset.phase === "paused" ? "resume" : "pause");
-for (const id of ["stop", "close", "transcript", "help"]) $(id).onclick = () => send(id);
+for (const id of ["stop", "close", "transcript", "help", "open-recap", "copy-message", "write-recap"]) $(id).onclick = () => send(id);
 $("open-notes").onclick = () => send("open-notes", { name: picked() });
 $("new-notes").onsubmit = (event) => {
   event.preventDefault();

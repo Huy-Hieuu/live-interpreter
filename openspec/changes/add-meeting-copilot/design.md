@@ -335,12 +335,20 @@ hosts = ["api.anthropic.com"]
 
 ### D13. Recap from the transcript, with sources checked by code
 
-- **Decision**: after the session, one request gets the numbered segments and returns points with segment numbers.
-  Code checks that each number exists and that figures in a point occur in its segments or their neighbours, and drops the rest and counts them.
-  Times come from the transcript, never from the model.
-  `recap.md` contains its sources as quoted lines, and each point links to them, so the file works alone; `recap.json` holds the same data.
-- For a local model with a short context the transcript is processed in parts of ten minutes and merged.
-- **Follow-up**: written from the checked points only, and checked against private notes like a suggestion.
+- **Decision**: after the session, one request gets the numbered lines of the transcript and returns points, each with its line numbers first.
+  Code checks that each line exists, that a promise cites a line of the person who promises, that figures stand in the cited lines or two lines around them, and that names occur in the call.
+  It drops the other points and counts them.
+  Times and words come from the transcript, never from the model.
+- `recap.md` shows the time and the words directly below each point, so the file works alone and in every viewer; the first plan of links to a list at the end needs a viewer that follows them.
+  `recap.json` holds the same data.
+- What the microphone picked up from the loudspeakers is left out, as during the call; otherwise he would promise what the other side said.
+- The model does not get the notes, neither public nor private.
+  Public notes only correct terms and confirm names on this Mac.
+- A model on this Mac may read only 4,096 tokens, so it gets parts of 7,000 characters, about ten minutes.
+  The lines its points cite are then read once more together, because a later part may answer an open question.
+- **Follow-up**: code writes it from the checked points, without a second request.
+  Nothing can enter it that is not in the recap, and private notes cannot either.
+  That is why the points are written without "you" and "they".
 - **Alternative**: links into `transcript.md` (needs anchors in every existing export and breaks when a transcript is moved).
 
 ### D14. Measurement before tuning
@@ -352,7 +360,7 @@ hosts = ["api.anthropic.com"]
 | Level | Input | Shows | Cost |
 | --- | --- | --- | --- |
 | Text | Events generated from the script, with recognition delay and typical errors, on a simulated clock except for the model | Decisions and wording | Model requests only |
-| Voice | Synthetic voices written to memory or a temporary file, one file per side, through the engine in real time | Latency, turns, terms | Real time |
+| Voice | Synthetic voices written to a temporary file, one file per side, through the live app in real time (`li eval copilot --voice`) | Latency, turns, terms | Real time |
 | Live | The same voices played by a local process and captured by the helper with the speaker output muted | The real capture path without sound | Real time, on an idle Mac |
 
 - **Scoring**: a suggestion counts as right when it appears between the end of a labelled turn and the user's answer or the other side's next turn.

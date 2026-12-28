@@ -45,6 +45,7 @@ The app needs macOS 26 or newer.
 - [ ] macOS asks for the microphone and for screen and system audio recording; without the second one, a banner leads to the right settings.
 - [ ] Start, Pause, Resume and Stop work: the microphone sign of macOS is on only while the app listens, and the page shows each state.
 - [ ] After Stop, the saved transcript opens from the app and is listed by `uv run li sessions`.
+- [ ] Some seconds after Stop, the recap opens from the app; every decision and promise in it was really made, and the copied draft message can be pasted.
 - [ ] `uv run li app <notes>` starts to listen at once with these notes.
 - [ ] The window stays above a meeting application in full screen and on every desktop space.
 - [ ] Control Option H gives a suggestion while the meeting application is in front, and it stays in front.
@@ -64,6 +65,8 @@ Use invented notes and a public video with questions, or a test call with someon
 - [ ] Muting the input in System Settings prints a warning within 5 seconds, and the captions go on.
 - [ ] A headset connected during the call becomes the microphone within 3 seconds.
 - [ ] Your own answer removes the suggestion.
+- [ ] In a real call with headphones, the first words after a question are readable while you still think, and nothing appears while others talk to each other.
+- [ ] After Ctrl-C, the terminal names the recap; every decision and promise in it was really made.
 
 ## Failover
 
@@ -85,6 +88,7 @@ These need the reference hardware and real models; see [evaluation.md](evaluatio
 - [ ] Contract suite against the `gpu` engine through the tunnel: `LI_ENGINE_URL=ws://127.0.0.1:9443 LI_ENGINE_TOKEN=<token> LI_CONTRACT_SAMPLES=eval/cache/fleurs uv run pytest tests/contract`.
 - [ ] Translation check set with the real models: `uv run li eval cases --profile mac` on the Mac, and `uv run li eval cases --profile gpu` on the GPU server.
 - [ ] Latency and accuracy, for `mac` and for `gpu`: `uv run li eval run`, then `uv run li eval check` on the report.
+- [ ] The live app by voice, on an idle Mac: `uv run li eval copilot --voice --model <the model you use>` passes its limits.
 - [ ] Soak, 3 hours, for `mac` and for `gpu`: `uv run python scripts/soak.py --minutes 180`.
 - [ ] Privacy with the default configuration: `uv run python scripts/check_privacy.py session --file <a public sample>` reports only loopback destinations and no audio file.
 - [ ] Privacy with the GPU endpoint: the same command with `--config <the GPU configuration>`, then `uv run python scripts/check_privacy.py find-audio --since <the printed time>` on the GPU server.

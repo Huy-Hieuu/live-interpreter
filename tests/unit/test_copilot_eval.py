@@ -412,7 +412,8 @@ def test_held_out_scenarios_need_their_option(capsys: pytest.CaptureFixture[str]
 def test_every_held_out_run_is_written_down(tmp_path: Path) -> None:
     path = tmp_path / "eval" / "runs.jsonl"
     for day in (1, 2):
-        report = {"created_at": f"day {day}", "model": "m", "systems": {}, "scenarios": "left out"}
+        report = {"created_at": f"day {day}", "model": "m", "voice": False, "systems": {}}
+        report["scenarios"] = "left out"
         note_held_out_run(report, path)
     lines = [json.loads(line) for line in path.read_text().splitlines()]
     assert [line["created_at"] for line in lines] == ["day 1", "day 2"]

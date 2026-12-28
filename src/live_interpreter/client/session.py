@@ -22,6 +22,7 @@ from .audio.file import FileSource
 from .audio.mic import MicHealth, MicSource, MicState
 from .audio.source import Frame, SessionClock
 from .audio.tap import TapSource, helper_path, resolve_app
+from .copilot import recap
 from .copilot.runner import Copilot
 from .copilot.turns import Turns
 from .endpoints import EndpointError, EnginePool
@@ -281,6 +282,7 @@ class Session:
         copilot: Copilot | None = None,
         on_microphone: Callable[[MicState], None] = lambda state: None,
     ) -> None:
+        self.config = config
         started_at = datetime.now().astimezone()
         info = SessionInfo(
             id=new_session_id(started_at),
@@ -334,3 +336,9 @@ class Session:
         self.metrics.write(directory)
         markdown, _ = history.write_exports(directory)
         return markdown
+
+    def recap(self) -> Path:
+        """What is left to do after the call, once it has a transcript; asks the model of the
+        copilot and takes some seconds. Raises ModelError."""
+        assert self.copilot
+        return asyncio.run(recap.create(self.config, self.writer.directory, self.copilot.notes))

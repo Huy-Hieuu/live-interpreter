@@ -211,6 +211,28 @@ def cmd_open(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recap(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from live_interpreter.client.copilot import notes, recap
+    from live_interpreter.client.copilot.models import ModelError
+
+    config = load_config(args.config)
+    directory = _session(args)
+    try:
+        if args.again or not (directory / recap.RECAP_JSON).is_file():
+            chosen = notes.load(config.data_dir, args.notes or config.copilot.notes)
+            asyncio.run(recap.create(config, directory, chosen))
+        if args.message:
+            print(recap.message(directory))
+        else:
+            print((directory / recap.RECAP_MD).read_text(encoding="utf-8"), end="")
+    except (ModelError, notes.NotesError, OSError) as exc:
+        print(f"li: {redact(str(exc))}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_rename(args: argparse.Namespace) -> int:
     from live_interpreter.client.transcript import history
 
@@ -352,6 +374,7 @@ def cmd_eval_copilot(args: argparse.Namespace) -> int:
     from live_interpreter.client.copilot.models import ModelError
     from live_interpreter.eval.copilot.run import SYSTEMS, evaluate, note_held_out_run
     from live_interpreter.eval.copilot.scenario import DEV, HELD_OUT, load, set_summary
+    from live_interpreter.eval.copilot.voice import VoiceError
 
     held_out = load(HELD_OUT)
     scenarios = held_out if args.held_out else load(DEV)
@@ -370,8 +393,9 @@ def cmd_eval_copilot(args: argparse.Namespace) -> int:
         return 0
     judge_model = None if args.no_judge else args.judge_model
     try:
-        report = evaluate(args.system or list(SYSTEMS), scenarios, args.model, judge_model, print)
-    except ModelError as exc:
+        systems = ["live"] if args.voice else args.system or list(SYSTEMS)
+        report = evaluate(systems, scenarios, args.model, judge_model, print, args.voice)
+    except (ModelError, VoiceError) as exc:
         print(f"li: {redact(str(exc))}", file=sys.stderr)
         return 1
     if args.held_out:
@@ -505,6 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, func, text in [
         ("show", cmd_show, "print a session's transcript"),
         ("open", cmd_open, "open a session's Markdown transcript in the default application"),
+        ("recap", cmd_recap, "print what is left to do after a session; the model writes it once"),
         ("rename", cmd_rename, "change a session's title"),
         ("delete", cmd_delete, "delete a session and all its files"),
         ("export", cmd_export, "regenerate a session's Markdown and JSON files"),
@@ -512,6 +537,12 @@ def build_parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=text)
         command.add_argument("id", help="session identifier")
         command.set_defaults(func=func)
+        if name == "recap":
+            command.add_argument("--message", action="store_true", help="only the draft to send")
+            command.add_argument("--again", action="store_true", help="write it anew")
+            command.add_argument(
+                "--notes", metavar="NAME", help="notes folder whose terms correct the transcript"
+            )
         if name == "rename":
             command.add_argument("title", help="new title")
         if name == "delete":
@@ -570,6 +601,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="model that judges the wording (default: %(default)s)",
     )
     copilot.add_argument("--no-judge", action="store_true", help="measure timing only")
+    copilot.add_argument(
+        "--voice",
+        action="store_true",
+        help="the live app from native/app/.build, with the lines spoken by macOS voices",
+    )
     copilot.add_argument("--out", type=Path, help="report file (default: eval/reports/...)")
     copilot.set_defaults(func=cmd_eval_copilot)
     return parser

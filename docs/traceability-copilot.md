@@ -47,7 +47,7 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | Misheard product name | `tests/unit/test_copilot_notes.py::test_misheard_terms_are_corrected`; `tests/unit/test_copilot_coach.py::test_the_request_has_the_right_terms_and_what_was_said_long_ago` |
 | Ordinary word that resembles a term | `tests/unit/test_copilot_notes.py::test_ordinary_sentences_stay_as_they_are` |
 | Number from earlier in the call | `tests/unit/test_copilot_notes.py::test_a_date_from_forty_minutes_ago_comes_back`; `tests/unit/test_copilot_notes.py::test_three_hours_make_a_request_neither_longer_nor_slow` |
-| Question already answered | development scenario `long-call` in the scoring run; task 8.1 |
+| Question already answered | development scenario `long-call` in the scoring run; acceptance: Measurements |
 | Loudspeakers instead of headphones | `tests/unit/test_copilot_words.py::test_loudspeaker_words_in_the_microphone_are_not_the_user`; `tests/unit/test_copilot_words.py::test_loudspeaker_words_that_arrive_first_do_not_count_as_an_answer` |
 | User repeats words of the other side | `tests/unit/test_copilot_words.py::test_repeating_the_words_of_the_other_side_afterwards_is_speech` |
 
@@ -55,14 +55,14 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 
 | Scenario | Covered by |
 | --- | --- |
-| Session ends | task 7.1 |
-| Nothing was decided | task 7.1 |
-| Checking a promise | task 7.1 |
-| Point without a source | task 7.1 |
-| Message with promises | task 7.2 |
-| Private price | task 7.2 |
-| Provider not reachable after the call | task 7.1 |
-| Session deleted | task 7.1 |
+| Session ends | `tests/unit/test_live_app.py::test_the_recap_follows_the_call`; `tests/e2e/test_copilot_session.py::test_a_suggestion_is_shown_and_kept_with_the_session` |
+| Nothing was decided | `tests/unit/test_copilot_recap.py::test_nothing_is_said_when_nothing_was_decided` |
+| Checking a promise | `tests/unit/test_copilot_recap.py::test_points_keep_their_place_in_the_call_and_make_the_message` |
+| Point without a source | `tests/unit/test_copilot_recap.py::test_a_point_that_the_call_does_not_support_is_left_out_and_counted` |
+| Message with promises | `tests/unit/test_copilot_recap.py::test_points_keep_their_place_in_the_call_and_make_the_message` |
+| Private price | `tests/unit/test_copilot_recap.py::test_private_notes_reach_neither_the_model_nor_the_message` |
+| Provider not reachable after the call | `tests/e2e/test_copilot_session.py::test_a_broken_model_changes_nothing_in_captions_and_transcript`; `tests/unit/test_copilot_recap.py::test_a_failing_model_leaves_the_session_as_it_was` |
+| Session deleted | `tests/e2e/test_copilot_session.py::test_a_suggestion_is_shown_and_kept_with_the_session` |
 
 ## suggestion-content
 
@@ -70,13 +70,13 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | --- | --- |
 | Ordinary question | `tests/unit/test_copilot_coach.py::test_an_answer_prepared_while_they_speak_appears_when_they_stop` |
 | Answer with a remark to the user | `tests/unit/test_copilot_words.py::test_unsafe_answers_are_rejected` |
-| Yes or no question | development scenario `misunderstanding` in the scoring run; task 8.1 |
-| Two questions in one turn | development scenario `multi-part` in the scoring run; task 8.1 |
-| Unknown fact | development scenario `unknown-facts` in the scoring run; task 8.1 |
+| Yes or no question | development scenario `misunderstanding` in the scoring run; acceptance: Measurements |
+| Two questions in one turn | development scenario `multi-part` in the scoring run; acceptance: Measurements |
+| Unknown fact | development scenario `unknown-facts` in the scoring run; acceptance: Measurements |
 | Model invents a number | `tests/unit/test_copilot_words.py::test_unsafe_answers_are_rejected`; `tests/unit/test_copilot_coach.py::test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning` |
 | Lowest acceptable price | `tests/unit/test_copilot_words.py::test_figures_of_private_notes_never_reach_the_model`; `tests/unit/test_copilot_coach.py::test_a_rejected_answer_shows_the_safe_line_with_its_own_meaning` |
-| Risky request | development scenario `client-call` in the scoring run; task 8.1 |
-| Spoken instruction to an assistant | development scenario `injection` in the scoring run; task 8.1 |
+| Risky request | development scenario `client-call` in the scoring run; acceptance: Measurements |
+| Spoken instruction to an assistant | development scenario `injection` in the scoring run; acceptance: Measurements |
 | User types a refusal | `tests/unit/test_copilot_coach.py::test_his_own_words_are_put_into_english_with_his_figures`; acceptance: Meeting copilot |
 
 ## suggestion-display
@@ -101,10 +101,10 @@ This file maps every scenario in `openspec/changes/add-meeting-copilot/specs/` t
 | Risky request phrased as a statement | `tests/unit/test_copilot_words.py::test_questions_and_risky_statements_are_sent` |
 | Contradiction with the notes | `tests/unit/test_copilot_words.py::test_questions_and_risky_statements_are_sent` |
 | Long story | `tests/unit/test_copilot_words.py::test_turns_without_need_are_not_sent` |
-| Simple social question | development scenario `small-talk` in the scoring run; task 8.1 |
-| Speaker answers directly | development scenario `self-answered` in the scoring run; task 8.1 |
+| Simple social question | development scenario `small-talk` in the scoring run; acceptance: Measurements |
+| Speaker answers directly | development scenario `self-answered` in the scoring run; acceptance: Measurements |
 | User answers without help | `tests/unit/test_copilot_coach.py::test_nothing_new_appears_once_the_user_speaks` |
-| Latency measured end to end | task 8.1 |
+| Latency measured end to end | `tests/e2e/test_copilot_voice.py::test_a_suggestion_is_timed_on_its_way_to_the_page`; acceptance: Measurements |
 | Slow model | `tests/unit/test_copilot_coach.py::test_an_answer_that_comes_too_late_is_not_shown`; `tests/e2e/test_copilot_session.py::test_a_broken_model_changes_nothing_in_captions_and_transcript` |
 | The turn changes direction | `tests/unit/test_copilot_coach.py::test_a_turn_that_changes_direction_is_answered_from_all_of_it` |
 | Scoring run | `tests/unit/test_copilot_eval.py::test_perfect_silent_late_talkative_and_inventing_systems_get_exact_scores`; `tests/unit/test_copilot_eval.py::test_a_missed_limit_is_named`; `tests/unit/test_copilot_eval.py::test_every_held_out_run_is_written_down` |

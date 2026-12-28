@@ -125,7 +125,7 @@ The MVP change defines nine capabilities:
 | `session-history` | Listing, opening, renaming and deleting past sessions. |
 | `data-privacy` | Where audio and text may go, and what is never stored or logged. |
 
-The change `add-meeting-copilot` adds the suggestions for what to say next; the recap after the call comes next.
+The change `add-meeting-copilot` adds the suggestions for what to say next, and the recap after the call with decisions, promises and a draft message.
 Its [proposal](openspec/changes/add-meeting-copilot/proposal.md) explains what it does and how it affects privacy.
 The change `add-live-app` puts both into one app for live calls and removes the earlier caption window; see its [proposal](openspec/changes/add-live-app/proposal.md) and [the user guide](docs/user-guide.md#2-a-call-with-the-live-app).
 

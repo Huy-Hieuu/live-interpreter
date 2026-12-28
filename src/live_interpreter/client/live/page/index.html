@@ -66,13 +66,19 @@
       <p id="terms">
         Micro và tiếng máy chỉ bật sau khi bấm nút này. Lời nói thành chữ ngay trên máy, âm thanh
         không được lưu. Chữ của cuộc gọi và ghi chú được gửi tới <span id="recipient">Anthropic</span>
-        để dịch và gợi ý.
+        để dịch, gợi ý và viết tóm tắt sau cuộc gọi.
       </p>
     </section>
 
     <section id="stopped">
       <h1>Đã dừng. Micro đã tắt.</h1>
       <p id="summary"></p>
+      <div id="recap" hidden>
+        <p role="status"></p>
+        <button id="open-recap" class="quiet">Xem tóm tắt</button>
+        <button id="copy-message" class="quiet">Chép tin nhắn nháp</button>
+        <button id="write-recap" class="quiet">Viết lại</button>
+      </div>
       <button id="again" class="primary">Cuộc gọi mới</button>
       <button id="transcript" class="quiet">Xem lại nội dung</button>
       <button id="close" class="quiet">Đóng</button>

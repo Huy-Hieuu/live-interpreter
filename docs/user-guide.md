@@ -35,7 +35,7 @@ The app stands at the right edge of the screen, above other windows and above ap
 
 **Start.**
 Choose the notes for this client, or "Không dùng ghi chú", and press the big button "Bắt đầu nghe".
-The first time the button says "Đồng ý và bắt đầu nghe": the text of the call and the chosen notes are sent to Anthropic, which translates and writes the suggestions, and with this button you agree to it.
+The first time the button says "Đồng ý và bắt đầu nghe": the text of the call and the chosen notes are sent to Anthropic, which translates, writes the suggestions and after the call the recap, and with this button you agree to it.
 macOS then asks for the microphone and for the recording of the screen and system audio.
 The app needs the second permission to hear the client, and it uses only the sound.
 [permissions.md](permissions.md) shows where to switch both on later.
@@ -69,7 +69,22 @@ Until the sound is back, the app takes the client's words from the microphone wh
 With loudspeakers, the client's voice in the microphone is not shown a second time.
 
 **After the call.**
-"Xem lại nội dung" opens the transcript, and "Cuộc gọi mới" goes back to the start.
+The transcript is saved first, and then the model that made the suggestions writes the recap: summary, decisions, what each side promised, open questions, and a draft message to the client.
+This takes a few seconds.
+"Xem tóm tắt" opens the recap, and "Chép tin nhắn nháp" copies the message; read it before you send it, because the app never does.
+Under each point of the recap you see when it was said and the words themselves.
+A point that the transcript does not support is left out, and the recap says how many there were.
+When the recap could not be written, "Viết lại" tries again, and the terminal can do it later:
+
+```bash
+uv run li recap <id>
+uv run li recap <id> --message
+```
+
+`--again` writes a recap anew, `--notes bike-shop` corrects names with the notes of that client, and a session without suggestions can get a recap this way too.
+A cloud model reads the whole call at once; a model on this Mac needs up to a minute for every ten minutes of talk, and it misses more than it finds.
+
+"Xem lại nội dung" opens the transcript, and "Cuộc gọi mới" goes back to the start, also while the recap is still being written.
 Closing the app ends the call, saves the transcript, switches the microphone off and ends every process of the app.
 
 macOS recognises the speech on this Mac, and the sound is never saved or sent.
@@ -194,6 +209,7 @@ uv run li start --copilot bike-shop
 
 The microphone is always on with the copilot, so that it knows when you answer.
 The session begins with the name of who receives the text.
+When you stop it, the transcript is saved first, and then the same model writes the recap of section 2.
 
 ## 6. Interpreting a recording
 
@@ -207,7 +223,7 @@ uv run li start --file talk.wav
 
 ## 7. Where transcripts are stored
 
-Every session is saved in its own directory under `~/Library/Application Support/live-interpreter/sessions/`, with the transcript as Markdown (`transcript.md`) and JSON (`transcript.json`).
+Every session is saved in its own directory under `~/Library/Application Support/live-interpreter/sessions/`, with the transcript as Markdown (`transcript.md`) and JSON (`transcript.json`), and after a session with the copilot also the recap (`recap.md`, `recap.json`) and the suggestions you saw (`copilot.jsonl`).
 A session is saved while it runs, so a crash or a power cut does not lose it.
 Audio is never saved.
 [transcript-format.md](transcript-format.md) describes the files, and `client.data_dir` in the [configuration](configuration.md) moves them.

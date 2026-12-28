@@ -12,7 +12,13 @@ from datetime import datetime
 from typing import Any
 
 SCHEMA_VERSION = 1
-SOURCE_LABELS = {"system": "System", "app": "App", "mic": "Mic (me)", "file": "File"}
+SOURCE_LABELS = {
+    "system": "System",
+    "app": "App",
+    "mic": "Mic (me)",
+    "mic-them": "Mic (them)",  # the other side, heard only by the microphone
+    "file": "File",
+}
 
 
 class TranscriptError(Exception):
@@ -170,20 +176,20 @@ def assemble(session: SessionInfo, records: list[Record]) -> Transcript:
     """The transcript from session details and journal records; a pure function."""
     translations = {r.id: r for r in records if isinstance(r, TranslationRecord)}
     segments = []
-    for r in records:
-        if isinstance(r, SegmentRecord):
-            translation = translations.get(r.id)
-            segments.append(
-                Segment(
-                    id=r.id,
-                    source=r.source,
-                    start_ms=r.start_ms,
-                    end_ms=r.end_ms,
-                    text=r.text,
-                    translation=translation.text if translation else None,
-                    translation_error=translation.error if translation else "missing",
-                )
+    # A later record replaces the one with the same id: the speaker can become known afterwards
+    for r in {r.id: r for r in records if isinstance(r, SegmentRecord)}.values():
+        translation = translations.get(r.id)
+        segments.append(
+            Segment(
+                id=r.id,
+                source=r.source,
+                start_ms=r.start_ms,
+                end_ms=r.end_ms,
+                text=r.text,
+                translation=translation.text if translation else None,
+                translation_error=translation.error if translation else "missing",
             )
+        )
     segments.sort(key=lambda s: (s.start_ms, s.id))
     gaps = sorted((r for r in records if isinstance(r, GapRecord)), key=lambda g: g.start_ms)
     engines = [r for r in records if isinstance(r, EngineRecord)]
