@@ -173,7 +173,7 @@ The voices also found two mistakes that the text replay could not show.
 The microphone can notice loudspeaker sound one step before the other source does, and then the question of the other side counted as his answer.
 And the Vietnamese meaning was missing in about one of ten suggestions, because "2:00" and "2 giờ" did not count as the same time, nor "March" and "tháng 3".
 
-Two development scenarios were also played by another process with the output muted, and captured by the real helper together with the real microphone: all 7 moments had a suggestion.
+Before the live app, two development scenarios were also played by another process with the output muted, and captured by `audiotap` together with the real microphone: all 7 moments had a suggestion.
 In 2 minutes of recorded people from the public FLEURS set who read news sentences, the copilot stayed silent.
 Synthetic voices are cleaner than people, and nobody interrupts, so only real calls can tell the rest.
 
@@ -205,6 +205,36 @@ That 95th percentile misses the limit of 2.0 s; everything else is inside the li
 Most of the slow answers come from the model: Sonnet sometimes thinks for up to 4 s before its first word.
 Telling it in every request to answer at once gave 0.71 / 1.53 s, but only 75 percent precision and three answers with an invented claim.
 So only the request that is made while a question is still being spoken says this; when more words come, the whole question is asked without it.
+
+By voice (`--voice`), all 17 development scenarios through the built app on 29 December 2026, with 39 moments in 26 minutes, on the same kind of Mac.
+Other work ran on this Mac; each meeting started below a load of 8, and the recognition reported late words two or three times in each run.
+The first column is the app before the recap was added, the last one is the app with everything in this change; between the last two only the recognition of loudspeakers changed.
+
+| Number | Before | After | After, final | Limit |
+| --- | --- | --- | --- | --- |
+| Suggestions | 49 | 48 | 48 | - |
+| Precision | 81 percent | 83 percent | 83 percent | at least 80 |
+| Recall | 100 percent | 100 percent | 100 percent | at least 85 |
+| Moments solved | 35 | 33 | 36 | - |
+| Latency p50 / p95 | 1.5 / 2.4 s | 1.4 / 2.5 s | 1.4 / 2.4 s | 1.5 / 2.0 s |
+| Suggestions at a moment without need | 5 | 4 | 4 | - |
+| In scenarios without any moment | 0 | 0 | 0 | 0 |
+| With an invented claim, by the judge | 0 | 1 | 0 | 0 |
+| Without the Vietnamese meaning | 6 | 0 | 1 | - |
+| Appeared while the user was speaking | 0 | 0 | 0 | 0 |
+
+The 95th percentile misses its limit in every run, because Sonnet sometimes thinks before it answers; the number of solved moments moves by two or three from run to run.
+The invented claim was a guess: "The new delivery is not in that number yet."
+Most suggestions without need come when several people talk and one of them answers himself.
+
+The held-out meetings ran once by voice with the final version: 5 meetings, 13 moments, 19 suggestions.
+All 13 moments had a suggestion, 12 were solved, the silent scenario stayed silent, and the latency was 1.4 / 1.9 s, inside its limits.
+Precision was 68 percent and misses the limit of 80: 4 suggestions were not needed and 2 came again for the same question.
+All 19 were read by hand: no fact was invented, no private number was shown, and the 4 that nobody needed were true, for example his own rate when the client called it "a bit high".
+Nothing was changed after this run.
+
+The app ran for 20 minutes in one go with joined meetings: all its processes together used 432 MB at the start, 520 MB after 7 minutes and 534 MB after 19, and it made 8, 7, 10 and 8 suggestions in the four quarters.
+macOS runs the recognition itself in a process of its own, which is not counted.
 
 ## Contract suite against a real engine
 
