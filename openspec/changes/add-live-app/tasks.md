@@ -13,7 +13,7 @@ Call text, names and notes are invented.
 
 ## 2. Words to say
 
-- [x] 2.1 Offer words for every turn, and keep late and older ones in the list. Spec: `live-suggestions`. Accept: unit tests cover a story, a remark after a question, and an answer that comes too late.
+- [x] 2.1 Offer words for every turn, and keep late and older ones readable. Spec: `live-suggestions`. Accept: unit tests cover a story, a remark after a question, and an answer that comes too late.
 - [x] 2.2 Prepare answers before the client stops, and check them against the whole turn. Spec: `live-suggestions`. Accept: unit tests cover an early answer that fits, one that is turned around by the last words, and one that is replaced.
 - [x] 2.3 Add another way to answer and English for a typed Vietnamese sentence, with their hotkeys. Spec: `live-suggestions`. Accept: unit tests cover both requests.
 

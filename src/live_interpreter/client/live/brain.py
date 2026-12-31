@@ -250,7 +250,7 @@ class Call:
             return
         self.coach.on_event(MIC, msg)
         if final and words(text):
-            self._page({"k": "line", "id": line, "who": ME, "en": text})
+            self._page({"k": "line", "id": line, "who": ME, "en": text, "at": start})
             self.writer.append(SegmentRecord(line, MIC, start, end, text))
         if not self._reads_aloud(text):
             self._missing(msg, db)
@@ -260,7 +260,8 @@ class Call:
         self.turns.heard(msg)
         if final:
             self.turns.next_turn()
-        self._page({"k": "line", "id": msg.seg, "who": THEM, "en": msg.text, "mic": mic})
+        at = msg.start_ms
+        self._page({"k": "line", "id": msg.seg, "who": THEM, "en": msg.text, "mic": mic, "at": at})
         self.interpreter.heard(msg.seg, msg.text, final)
         self.coach.on_event(SOURCES[THEM], msg)
         if final:
@@ -291,7 +292,8 @@ class Call:
                 self._client(msg, mic=True)
 
     def _translated(self, line: int, vi: str, done: bool) -> None:
-        self._page({"k": "line", "id": line, "who": THEM, "vi": vi, "failed": done and not vi})
+        failed = done and not vi
+        self._page({"k": "line", "id": line, "who": THEM, "vi": vi, "failed": failed, "done": done})
         if done:
             self.writer.append(TranslationRecord(line, vi or None, None if vi else "no answer"))
 

@@ -98,6 +98,9 @@ class Interpreter:
         self._go_on(line)
         if final:
             self._before = texts[-1] if texts else self._before
+            # The end may bring only a mark, and nothing new to ask: what is shown is complete
+            if any(part.vi for part in entry.parts) and self._complete(entry):
+                self._show(line)
 
     def _go_on(self, line: int) -> None:
         """Ask for every sentence that has changed enough."""
@@ -163,10 +166,14 @@ class Interpreter:
             part.answered = _key(text)
             self._show(line)
 
+    @staticmethod
+    def _complete(entry: _Line) -> bool:
+        return entry.final and all(p.answered == _key(p.text) or p.failed for p in entry.parts)
+
     def _show(self, line: int) -> None:
         if (entry := self._lines.get(line)) is None:
             return
-        done = entry.final and all(p.answered == _key(p.text) or p.failed for p in entry.parts)
+        done = self._complete(entry)
         self.show(line, " ".join(_ended(p) for p in entry.parts if p.vi), done)
         if done:
             del self._lines[line]

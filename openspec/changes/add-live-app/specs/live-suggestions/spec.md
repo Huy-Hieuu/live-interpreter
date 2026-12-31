@@ -8,7 +8,7 @@ Makes sure that the user of the live app always has words to say, early enough t
 
 ### Requirement: Words for every turn
 While the live app listens, it SHALL offer words for every turn of the client that is more than an acknowledgement, not only for questions.
-The newest suggestion SHALL be on top, with its Vietnamese meaning.
+The newest suggestion SHALL have a place of its own, with its Vietnamese meaning.
 
 #### Scenario: Client tells a story
 - **WHEN** the client tells something without asking a question
@@ -22,13 +22,13 @@ The newest suggestion SHALL be on top, with its Vietnamese meaning.
 - **WHEN** the client asks the next question before the end of the user's own answer has been recognised
 - **THEN** words for that question are shown
 
-### Requirement: Earlier suggestions stay in a list
-Earlier suggestions SHALL stay readable in a list, up to 30 of them.
-A suggestion that became ready after its moment SHALL go to the list and SHALL NOT take the first place.
+### Requirement: Earlier suggestions stay with their message
+Earlier suggestions SHALL stay readable at the message of the client that they were for, as long as that message is on the screen.
+A suggestion that became ready after its moment SHALL go there too and SHALL NOT take the place of the newest one.
 
 #### Scenario: Answer comes too late
 - **WHEN** a suggestion is ready only after somebody went on speaking
-- **THEN** it appears in the list together with the question it answers
+- **THEN** it appears at the question it answers, and the place of the newest suggestion is not changed
 
 ### Requirement: Answer ready before the client stops
 The app SHALL begin to prepare an answer as soon as a question can be recognised, before the client has finished.

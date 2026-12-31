@@ -31,7 +31,7 @@ class Screen:
     def __init__(self) -> None:
         self.shown: list[Shown] = []
         self.follows: list[Shown] = []
-        self.besides: list[Shown] = []  # too late for the labels, but in the list of the app
+        self.besides: list[Shown] = []  # too late for the labels, but kept at its question
         self._started = asyncio.get_running_loop().time()
 
     def now_ms(self) -> int:

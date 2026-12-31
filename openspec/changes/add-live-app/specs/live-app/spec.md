@@ -27,7 +27,8 @@ The window SHALL stay visible above other applications, including those in full 
 - **THEN** the window of the live app stays visible above it
 
 ### Requirement: The client's words with their meaning
-The app SHALL show each sentence of the client in English with its Vietnamese meaning, in the order in which it was spoken.
+The app SHALL show each sentence of the client with its Vietnamese meaning, in the order in which it was spoken.
+The English of a sentence SHALL be in view while its message is the newest of the client, and on request afterwards.
 When recognition falls behind the speech, the app SHALL say so until it has caught up.
 
 #### Scenario: Client says a sentence

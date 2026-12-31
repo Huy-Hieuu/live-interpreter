@@ -49,14 +49,39 @@ uv run li app bike-shop
 
 **During the call.**
 
-- You see the client's words in English, with the Vietnamese under them.
+The screen has two places to look at, one above the other: the conversation, and below it the dark place with the words to say.
+
+- The conversation reads like a chat, with the newest words at the lower edge.
+  The client is on the left, in Vietnamese; your own words are on the right, in English.
+  The newest message of the client also shows its English in small letters, and a press on an earlier message shows the English of that one.
+  Words of the meaning that can still change are lighter.
+- The dark place always has the same position and size.
+  It shows the English sentence to say in large letters, its meaning in Vietnamese below it, and above it the words of the client that it answers.
+  The same message of the client has a coloured left edge.
+- The title of the dark place says what kind of moment it is: "Khách hỏi, nói câu này", "Có thể nói", or a warning in yellow with its reason at the lower edge ("Cẩn thận, đừng hứa", "Khách đang hiểu nhầm", "Khác với ghi chú").
+  When you have answered, the words turn weak and the title reads "Chưa có câu mới".
 - Suggestions come all the time, without a key.
-  The newest one is on top, with its meaning in Vietnamese, and the earlier ones stay in a list below it.
+  An earlier suggestion, or one that came too late, waits behind the small lamp beside the message that it was for; press the lamp to read it.
+- When you scroll up to read back, the text stands still.
+  The button "Về câu mới nhất" brings you back; it reads "Có lời mới" when something was said meanwhile.
 - "Tôi nên nói gì?" or Control Option H asks what you should say now.
   While a suggestion is shown, the button is called "Câu khác" and gives another way to say it.
 - In "Muốn nói gì, gõ tiếng Việt" you type Vietnamese, press Enter and get the English sentence.
   Control Option E brings you to this field from any application.
-- "Tạm dừng" pauses, "Nghe tiếp" goes on, and "Dừng" ends the call and saves the transcript.
+- The two small buttons at the top right pause the call and end it; ending saves the transcript.
+  While the call is paused, the top row is yellow and reads "Đã tạm dừng, micro tắt", and "Nghe tiếp" goes on.
+- The two bars at the top show the sound of the client and of your microphone.
+
+In a low and wide window, or a large one, the conversation is on the left and the words to say are on the right.
+The window can be as small as 340 by 300 points; it then shows the words to say and only the newest lines of the conversation.
+
+To look at the screen without a call, open the page with an invented call in Safari, from the folder of the project:
+
+```bash
+open -a Safari "file://$PWD/src/live_interpreter/client/live/page/index.html?demo"
+```
+
+It plays about 5 minutes with every kind of moment; `&speed=4` at the end of the address plays faster, and `&at=200` begins at that second.
 
 A suggestion can be wrong, so say only what you know is true.
 Tell the other side that you use an assistant when your agreement with them, or the law where you are, asks for it.
