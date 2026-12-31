@@ -37,7 +37,7 @@ The Python part owns everything that needs judgement, and reuses the coach, the 
 
 ### D3. Always offer words
 
-- **Decision**: every turn of the client gets a suggestion; the newest is on top and the older ones stay in a list.
+- **Decision**: every turn of the client gets a suggestion; the newest has a place of its own and the older ones stay at the message that they were for (see `redesign-call-screen`).
 - **Why**: a user who is lost cannot judge which moment needed help, and an answer that came late is still useful to read.
 - **Alternatives**: stay silent unless a question is recognised (the rule of the terminal copilot; it missed moments); hide old suggestions (the user looks for them again).
 
@@ -70,8 +70,8 @@ The Python part owns everything that needs judgement, and reuses the coach, the 
 
 - The app is signed for this Mac only, so a new build can lose its permissions.
   It is therefore built again only when its source changed; the Python part and the page stay outside the bundle.
-- The list can show words for a moment that is over.
-  The newest is therefore set apart from the older ones.
+- The screen can show words for a moment that is over.
+  They are therefore much weaker than new words, and older ones wait at their message.
 
 ## Later, if needed
 

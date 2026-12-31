@@ -16,6 +16,7 @@ DOCUMENTS = [
     ("add-mvp-live-interpreter", "traceability.md", 85),
     ("add-meeting-copilot", "traceability-copilot.md", 65),
     ("add-live-app", "traceability-live.md", 20),
+    ("redesign-call-screen", "traceability-call-screen.md", 15),
 ]
 
 

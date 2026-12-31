@@ -167,7 +167,7 @@ def test_with_always_a_story_gets_words_too() -> None:
 
 
 @pytest.mark.parametrize("interrupted_by", ["system", "mic"])
-def test_an_answer_that_comes_too_late_goes_to_the_list(interrupted_by: str) -> None:
+def test_an_answer_that_comes_too_late_steps_aside(interrupted_by: str) -> None:
     async def script(call: Call) -> None:
         await call.says("system", 0, 2.0, QUESTION)
         await call.until(4.0)  # the turn is over and the model is still thinking

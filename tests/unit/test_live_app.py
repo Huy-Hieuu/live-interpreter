@@ -111,6 +111,40 @@ def test_the_client_is_shown_with_the_meaning(config: Config) -> None:
     assert (line["who"], line["en"], line["vi"]) == ("them", CLIENT, "Có.")
 
 
+def test_the_page_is_told_when_the_words_of_each_side_began(config: Config) -> None:
+    """His own words come whole, after he stopped: the page puts them where they began."""
+
+    async def script(call: brain.Call) -> None:
+        call.hear("them", 0, CLIENT, True, 3000, 5000, LOUD)
+        call.hear("me", 1, "Yes, last year for a dance school.", True, 1000, 2500, LOUD)
+
+    lines = play(config, script).lines().values()
+    assert sorted((line["at"], line["who"]) for line in lines) == [(1000, "me"), (3000, "them")]
+
+
+def test_a_meaning_that_can_still_change_is_marked(config: Config) -> None:
+    async def script(call: brain.Call) -> None:
+        call.hear("them", 0, f"{CLIENT} And how long", False, 0, 3000, LOUD)
+        await asyncio.sleep(0.05)
+        call.hear("them", 0, f"{CLIENT} And how long did it take?", True, 0, 4000, LOUD)
+
+    done = [e["done"] for e in play(config, script).events("line") if e.get("vi")]
+    assert done[0] is False and done[-1] is True and done.count(True) == 1
+
+
+def test_a_meaning_is_settled_when_the_end_brings_only_a_mark(config: Config) -> None:
+    """The recognition closes "Good" as "Good.": nothing new to translate, and still the end."""
+
+    async def script(call: brain.Call) -> None:
+        call.hear("them", 0, "Good", False, 0, 500, LOUD)
+        await asyncio.sleep(0.05)
+        call.hear("them", 0, "Good.", True, 0, 600, LOUD)
+
+    page = play(config, script)
+    meanings = [(e["vi"], e["done"]) for e in page.events("line") if e.get("vi")]
+    assert meanings == [("Có.", False), ("Có.", True)]
+
+
 def test_only_the_button_agrees_to_send_text(config: Config) -> None:
     async def main() -> None:
         app = brain.Brain(config, Page())

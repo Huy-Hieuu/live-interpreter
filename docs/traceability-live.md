@@ -2,7 +2,7 @@
 
 This file maps every scenario in `openspec/changes/add-live-app/specs/` to the automated tests that check it, or to a section of the manual checklist [acceptance.md](acceptance.md).
 `tests/unit/test_traceability.py` fails when a scenario has no entry or when a cited test does not exist.
-[traceability.md](traceability.md) and [traceability-copilot.md](traceability-copilot.md) do the same for the earlier changes.
+[traceability.md](traceability.md) and [traceability-copilot.md](traceability-copilot.md) do the same for the earlier changes, and [traceability-call-screen.md](traceability-call-screen.md) for the screen during a call.
 
 ## data-privacy
 
@@ -37,7 +37,7 @@ This file maps every scenario in `openspec/changes/add-live-app/specs/` to the a
 | Client tells a story | `tests/unit/test_copilot_coach.py::test_with_always_a_story_gets_words_too` |
 | Remark after an open question | `tests/unit/test_copilot_coach.py::test_a_remark_does_not_take_the_place_of_an_open_answer` |
 | Question right after the user's own answer | `tests/unit/test_copilot_coach.py::test_a_question_right_after_his_answer_is_answered` |
-| Answer comes too late | `tests/unit/test_copilot_coach.py::test_an_answer_that_comes_too_late_goes_to_the_list` |
+| Answer comes too late | `tests/unit/test_copilot_coach.py::test_an_answer_that_comes_too_late_steps_aside` |
 | Question is recognised early | `tests/unit/test_copilot_coach.py::test_an_answer_that_was_ready_early_is_shown_when_he_stops_and_then_checked` |
 | Last words change the question | `tests/unit/test_copilot_coach.py::test_an_early_answer_is_not_shown_when_the_last_words_turn_it_around` |
 | Whole question needs another answer | `tests/unit/test_copilot_coach.py::test_an_early_answer_gives_way_when_the_whole_question_needs_another_one` |

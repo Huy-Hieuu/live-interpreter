@@ -13,16 +13,18 @@
       <symbol id="i-stop" viewBox="0 0 16 16"><path d="M4 4h8v8H4z" /></symbol>
       <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1" /></symbol>
       <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4" /></symbol>
+      <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4" /></symbol>
+      <symbol id="i-idea" viewBox="0 0 16 16"><path d="M6.2 11.2c0-1.3-1.9-2.2-1.9-4.5a3.7 3.7 0 0 1 7.4 0c0 2.3-1.9 3.2-1.9 4.5zM6.5 13.6h3" /></symbol>
     </svg>
 
     <header class="call-only">
       <p id="status" role="status"><i></i><span id="state">Đang nghe</span> <time id="clock">0:00</time></p>
-      <button id="pause" class="quiet"><svg><use href="#i-pause" /></svg><span>Tạm dừng</span></button>
-      <button id="stop" class="quiet"><svg><use href="#i-stop" /></svg><span>Dừng</span></button>
       <div class="meters">
         <span id="m-them" class="meter">Khách<b><i></i></b></span>
         <span id="m-me" class="meter">Tôi<b><i></i></b></span>
       </div>
+      <button id="pause" class="quiet" title="Tạm dừng"><svg><use href="#i-pause" /></svg><span>Tạm dừng</span></button>
+      <button id="stop" class="quiet" title="Dừng và lưu"><svg><use href="#i-stop" /></svg><span>Dừng</span></button>
     </header>
 
     <div id="alert" role="alert" hidden>
@@ -31,26 +33,31 @@
       <button class="quiet"></button>
     </div>
 
+    <!-- The talk ends where the words to say begin: the eye stays at that border -->
     <main class="call-only">
-      <section id="say" aria-live="polite" data-kind="none">
-        <h2>Câu gợi ý</h2>
-        <p id="say-to"></p>
-        <p id="say-en"></p>
-        <p id="say-vi"></p>
-        <p id="say-why"></p>
-        <button id="help"><span>Tôi nên nói gì?</span><kbd>⌃⌥H</kbd></button>
-        <ol id="before" aria-label="Các câu trước"></ol>
+      <section id="talk" aria-label="Cuộc trò chuyện">
+        <ol id="lines" tabindex="0"></ol>
+        <button id="now" hidden><svg><use href="#i-down" /></svg><span>Về câu mới nhất</span></button>
       </section>
-      <section id="heard" aria-label="Khách nói" tabindex="0"><ol id="lines"></ol></section>
-    </main>
-
-    <form id="ask" class="call-only">
-      <label for="typed">Muốn nói gì, gõ tiếng Việt<kbd>⌃⌥E</kbd></label>
-      <div>
-        <input id="typed" autocomplete="off" placeholder="Ví dụ: tuần sau tôi gửi bản đầu" />
-        <button aria-label="Lấy câu tiếng Anh"><svg><use href="#i-send" /></svg></button>
+      <div id="reply">
+        <section id="say" aria-live="polite" data-kind="none">
+          <h2><svg><use href="#i-warn" /></svg><span id="say-kind">Câu nên nói</span></h2>
+          <button id="help"><span>Tôi nên nói gì?</span><kbd>⌃⌥H</kbd></button>
+          <p id="say-to"></p>
+          <div id="say-words">
+            <p id="say-en"></p>
+            <p id="say-vi"></p>
+          </div>
+          <p id="say-why"></p>
+        </section>
+        <form id="ask">
+          <label for="typed" class="hidden">Muốn nói gì, gõ tiếng Việt</label>
+          <input id="typed" autocomplete="off" placeholder="Muốn nói gì, gõ tiếng Việt" />
+          <kbd>⌃⌥E</kbd>
+          <button aria-label="Lấy câu tiếng Anh"><svg><use href="#i-send" /></svg></button>
+        </form>
       </div>
-    </form>
+    </main>
 
     <section id="ready">
       <h1>Cuộc gọi với ai?</h1>

@@ -10,7 +10,7 @@ They stayed silent too often, and nothing told the user when the sound of the cl
 
 - Add a live app with one window, opened with `li app [NOTES]`: choose the notes, start, pause, stop, and read the transcript afterwards.
 - Show the client's words with their Vietnamese meaning while the client speaks.
-- Offer words to say for everything the client says, with the newest on top and the older ones in a list.
+- Offer words to say for everything the client says, with the newest in a place of its own and the older ones at their message.
 - Prepare the answer before the client stops speaking.
 - Turn a Vietnamese sentence into one to say in English.
 - Notice when the sound of the client is lost, connect it again, and help from the microphone until it is back.

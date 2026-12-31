@@ -10,11 +10,19 @@
   --good: light-dark(#23744a, #6bc894);
   --warn-bg: light-dark(#fbe6b8, #4a3a14);
   --warn-ink: light-dark(#5b3d00, #ffe2a0);
-  /* The suggestion is dark in both themes: found at a glance beside any call window */
+  /* His own words have the colour of the words to say, only lighter: this side is his */
+  --mine: light-dark(#dde3f3, #34457c);
+  --caution: light-dark(#a86a00, #ffc76b);
+  /* The words to say are dark in both themes: found at a glance beside any call window */
   --say-bg: light-dark(#23283a, #0f1118);
+  --say-edge: light-dark(transparent, #3a4050);
   --say-ink: #ffffff;
   --say-muted: #bfc6d8;
+  --say-past: #8c93a6;
+  --say-mine: #a9bbf0;
   --say-warn: #ffc76b;
+  --say-accent: #ffa685;
+  --say-rule: #59617a;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -51,75 +59,149 @@ body:is([data-phase="ready"], [data-phase="starting"], [data-phase="stopped"]) .
 body:is([data-phase="ready"], [data-phase="starting"]) #ready,
 [data-phase="stopped"] #stopped { display: flex; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#status { display: flex; align-items: center; gap: 7px; font-weight: 600; margin-right: auto; }
-#status i { width: 10px; height: 10px; border-radius: 50%; background: var(--good); }
+/* In a call every line of the talk counts: less air around the parts */
+body:is([data-phase="on"], [data-phase="paused"]) { gap: 8px; padding-top: 8px; }
+/* One quiet row: it is looked at, not read. Its height never changes, so nothing below moves. */
+header { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 -6px; padding: 0 6px; border-radius: 8px; container-type: inline-size; }
+#status { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+#status i { width: 9px; height: 9px; border-radius: 50%; background: var(--good); }
 #status time { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-[data-phase="paused"] #status i { background: none; border: 2px solid var(--muted); }
-.meters { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.meter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.meter b { flex: 1; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.meters { flex: 1; min-width: 0; display: flex; justify-content: flex-end; gap: 10px; }
+/* In a narrow window both bars get the same length, whatever the length of their names */
+.meter { flex: 1 1 auto; min-width: 0; max-width: 92px; display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.meter b { flex: 1; min-width: 10px; height: 5px; border-radius: 3px; background: var(--rule); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--good); transform: scaleX(0); transform-origin: left; }
 .meter.off { color: var(--warn-ink); }
 .meter.off b { background: none; border: 1px dashed var(--muted); }
-
-#alert { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 9px 12px; font-size: 14px; line-height: 1.35; }
-#alert p { flex: 1; }
-#alert button { min-height: 32px; background: none; border-color: currentColor; }
-
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-#say {
-  flex: none; min-height: 190px; max-height: 64%; overflow: auto; scrollbar-width: thin; position: relative;
-  display: flex; flex-direction: column; gap: 8px;
-  background: var(--say-bg); color: var(--say-ink); border-radius: 12px; padding: 14px 16px;
+/* Without the sound of the client the app does not hear well: the sign of the state says so too */
+header:has(.meter.off) #status i { background: var(--caution); }
+header button { min-height: 26px; height: 26px; width: 28px; padding: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+header button svg { width: 14px; height: 14px; }
+/* The two buttons are named where there is room; the sound of both sides comes first */
+header button span { display: none; }
+@container (min-width: 520px) {
+  header button { width: auto; padding: 0 8px; }
+  header button span { display: inline; }
 }
-#say h2 { font-size: 13px; font-weight: 600; color: var(--say-muted); }
-#say-en { font-size: 24px; line-height: 1.22; font-weight: 650; letter-spacing: -.01em; text-wrap: pretty; }
-#say.long #say-en { font-size: 20px; }
-#say-vi { font-size: 15px; line-height: 1.35; color: var(--say-muted); min-height: 1.4em; text-wrap: pretty; }
-#say-why { font-size: 14px; color: var(--say-warn); font-weight: 600; }
-#say-to, #before .to { font-size: 13px; line-height: 1.35; color: var(--say-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#before { list-style: none; padding: 0; margin-top: 2px; min-width: 0; }
-#before:empty { display: none; }
-#before li { border-top: 1px solid #434a5e; padding: 7px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
-#before .en { font-size: 16px; line-height: 1.28; font-weight: 600; text-wrap: pretty; }
-#before [data-kind="follow"] .en { font-weight: 400; }
-#before .vi { font-size: 14px; line-height: 1.35; color: var(--say-muted); }
-#say p:empty:not(#say-vi) { display: none; }
-#say > * { flex: none; }
-#say h2 { min-height: 30px; padding-top: 5px; }
-#say button { position: absolute; top: 12px; right: 12px; min-height: 32px; font-size: 13px; color: var(--say-ink); border-color: #59617a; }
-#say button:hover { border-color: var(--say-ink); }
-#say button:focus-visible { outline-color: var(--say-ink); }
-#say:is([data-kind="risk"], [data-kind="misunderstanding"], [data-kind="contradiction"]) h2 { color: var(--say-warn); }
-#say[data-kind="none"] { min-height: 84px; }
-#say[data-kind="none"] #say-en { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--say-muted); }
-#say[data-kind="wait"] button { display: none; }
-/* Text that goes on below the edge fades, so that it does not look broken */
-#say::after { content: ""; flex: none; position: sticky; bottom: -14px; height: 24px; margin: -8px 0 -14px; background: linear-gradient(transparent, var(--say-bg)); pointer-events: none; }
-/* Words he may say, but nobody waits for them */
-#say[data-kind="follow"] #say-en { font-size: 20px; font-weight: 500; }
+/* In the narrowest window the paused row has no room for the time, which stands still anyway */
+@container (max-width: 359px) {
+  [data-phase="paused"] #status time { display: none; }
+}
+/* Paused is a state he must not miss: the row changes colour, and the way back is the loud button */
+[data-phase="paused"] header { background: var(--warn-bg); color: var(--warn-ink); }
+[data-phase="paused"] #status { margin-right: auto; }
+[data-phase="paused"] #status i { background: none; border: 2px solid currentColor; }
+[data-phase="paused"] #status time { color: inherit; }
+[data-phase="paused"] .meters { display: none; }
+[data-phase="paused"] #pause { width: auto; padding: 0 8px; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+[data-phase="paused"] #pause span { display: inline; }
+[data-phase="paused"] #stop { background: none; border-color: currentColor; color: inherit; }
+
+#alert { flex: none; display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; line-height: 1.35; }
+#alert p { flex: 1; }
+#alert button { min-height: 30px; background: none; border-color: currentColor; white-space: nowrap; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#talk { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#reply { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* The talk, in order, the newest at the bottom: the client left, his own words right */
+/* The page keeps the place in the talk itself; the browser must not also do it */
+#lines { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: none; list-style: none; padding: 0 1px; display: flex; flex-direction: column; mask-image: linear-gradient(transparent, #000 16px); }
+#lines:focus-visible { outline-offset: -2px; }
+#lines > li { flex: none; display: grid; grid-template-columns: fit-content(91%) auto; justify-content: start; align-items: end; column-gap: 4px; margin-top: 8px; }
+#lines > li:first-child { margin-top: auto; padding-top: 12px; }
+/* What one speaker says in one go stands together */
+#lines > .them + .them, #lines > .me + .me { margin-top: 3px; }
+#lines > .me { grid-template-columns: fit-content(86%); justify-content: end; }
+#lines > .empty { display: block; margin: auto; padding: 0; color: var(--muted); text-align: center; }
+#lines > .room { display: block; margin: 0; }
+.words { min-width: 0; border-radius: 12px; padding: 5px 10px 6px; overflow-wrap: anywhere; }
+.them .words { background: var(--raised); border: 1px solid var(--rule); border-bottom-left-radius: 4px; }
+.me .words { background: var(--mine); border-bottom-right-radius: 4px; font-size: 14.5px; line-height: 1.35; }
+/* Vietnamese is what he reads, English is what was said: the same sizes for every message. The
+   meaning stands first, so that English that grows below it never moves it. */
+.them .vi { font-size: 16px; line-height: 1.35; font-weight: 500; min-height: 1.35em; }
+.them .en { font-size: 13px; line-height: 1.3; color: var(--muted); }
+/* English is there for what the client says now. For what was said before, his eyes need the
+   meaning only: the English of an earlier message folds away, and one press shows it again. */
+#lines > .them:not(.latest, .both) .words > .en { display: none; }
+/* Where a meaning is still on its way, its line is there already */
+.them .vi.coming::before { content: "…"; color: var(--muted); }
+/* A meaning that may still change is lighter; no word moves when it settles */
+.them .vi .open { color: var(--muted); }
+.them .vi .failed { font-size: 13px; font-weight: 400; color: var(--muted); }
+.words .note { font-size: 12.5px; line-height: 1.35; color: var(--warn-ink); }
+/* Words that may be his own, heard through the microphone, do not look as sure as the others */
+.them .words:has(> .note) { border-style: dashed; border-color: var(--warn-ink); }
+/* The message that the words to say answer: the same mark as on the words */
+.answered .words { box-shadow: inset 3px 0 0 var(--accent); }
+/* Words that were suggested for a message wait behind it, and take no place until he asks */
+.more { grid-column: 2; width: 22px; min-height: 22px; height: 22px; padding: 0; gap: 1px; border-radius: 11px; border-color: var(--rule); color: var(--muted); font-size: 11px; }
+.more svg { width: 13px; height: 13px; }
+.more:hover, .more[aria-expanded="true"] { border-color: var(--muted); color: var(--ink); }
+.more.fresh { border-color: var(--accent); color: var(--accent); }
+.more.many { width: auto; padding: 0 5px 0 3px; }
+.ideas { grid-column: 1 / -1; list-style: none; padding: 4px 0 2px; display: grid; gap: 4px; justify-items: end; }
+.ideas li { max-width: 86%; border: 1px dashed var(--muted); border-radius: 12px; padding: 5px 11px 6px; }
+.ideas .en { font-size: 14.5px; line-height: 1.35; font-weight: 600; }
+.ideas .vi { font-size: 13px; line-height: 1.35; color: var(--muted); }
+
+#now { flex: none; align-self: center; min-height: 28px; height: 28px; padding: 0 12px 0 9px; border-radius: 14px; font-size: 13px; background: var(--raised); border-color: var(--accent); color: var(--accent); }
+#now svg { width: 14px; height: 14px; }
+
+/* The words to say: one place of one size. What comes in replaces the text, and moves nothing. */
+#say {
+  flex: none; height: clamp(128px, 28dvh, 216px);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 24px 18px minmax(0, 1fr) auto; gap: 2px 8px;
+  background: var(--say-bg); color: var(--say-ink); border-radius: 12px; padding: 8px 12px 8px 16px;
+  box-shadow: inset 4px 0 0 var(--mark, transparent), 0 0 0 1px var(--say-edge);
+}
+#say h2 { grid-area: 1 / 1; align-self: center; min-width: 0; display: flex; align-items: center; gap: 5px; font-size: 12.5px; line-height: 18px; font-weight: 700; letter-spacing: .02em; color: var(--say-muted); }
+#say h2 span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#say h2 svg { display: none; width: 14px; height: 14px; }
+#help { grid-area: 1 / 2; min-height: 24px; height: 24px; padding: 0 8px; font-size: 12.5px; color: var(--say-ink); border-color: var(--say-rule); }
+#help:hover { border-color: var(--say-ink); }
+#say :focus-visible { outline-color: var(--say-ink); }
 #say kbd { color: var(--say-muted); }
-#say.past #say-en { font-size: 18px; font-weight: 500; color: var(--say-muted); }
-#say.past #say-vi { font-size: 14px; }
+#say-to { grid-area: 2 / 1 / 3 / 3; font-size: 12.5px; line-height: 18px; color: var(--say-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#say-words { grid-area: 3 / 1 / 4 / 3; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 3px; }
+/* Words that go on below the edge fade, so that they do not look broken */
+#say-words.cut { mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+#say-words p { flex: none; }
+#say p:empty { display: none; }
+#say-en { font-size: 21px; line-height: 1.27; font-weight: 620; letter-spacing: -.01em; }
+#say-vi { font-size: 14px; line-height: 1.4; color: var(--say-muted); }
+/* Why it is a warning keeps its own line at the lower edge, whatever the length of the words */
+#say-why { grid-area: 4 / 1 / 5 / 3; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--say-warn); }
+/* Which kind of moment it is, said by the mark and the title, never by the size of the words */
+#say:is([data-kind="question"], [data-kind="help"]) { --mark: var(--say-accent); }
+#say:is([data-kind="question"], [data-kind="help"]) h2 { color: var(--say-accent); }
+/* His own sentence has the colour of his side of the talk */
+#say[data-kind="typed"] { --mark: var(--say-mine); }
+#say[data-kind="typed"] h2 { color: var(--say-mine); }
+#say[data-kind="follow"] { --mark: var(--say-rule); }
+#say:is([data-kind="risk"], [data-kind="misunderstanding"], [data-kind="contradiction"]) { --mark: var(--say-warn); }
+#say:is([data-kind="risk"], [data-kind="misunderstanding"], [data-kind="contradiction"]) h2 { color: var(--say-warn); }
+#say:is([data-kind="risk"], [data-kind="misunderstanding"], [data-kind="contradiction"]) h2 svg { display: block; }
+/* What he has answered, or what the talk has left behind, stays where it is and steps far back:
+   one look must tell that there is nothing to say now */
+#say:is(.past, .wait) { --mark: transparent; }
+#say:is(.past, .wait) h2 { color: var(--say-ink); }
+#say:is(.past, .wait) h2 svg { display: none; }
+#say:is(.past, .wait) :is(#say-to, #say-en, #say-vi, #say-why) { color: var(--say-past); }
+#say.wait #help { visibility: hidden; }
+#say.wait h2::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: think 1.2s ease-in-out infinite; }
+@keyframes think { 50% { opacity: .25; } }
 
-#heard { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; border-radius: 8px; mask-image: linear-gradient(transparent, #000 18px); }
-#lines { list-style: none; padding: 0 4px; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
-#lines .vi { font-size: 17px; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
-#lines .en { font-size: 14px; line-height: 1.4; color: var(--muted); }
-#lines .mic { font-size: 13px; color: var(--warn-ink); }
-#lines .me { font-size: 14px; color: var(--muted); padding-left: 24px; }
-#lines .now .vi { font-size: 20px; font-weight: 600; min-height: 1.4em; }
-#lines .now .en { font-size: 16px; }
-#lines .pending { color: var(--muted); font-weight: 400; }
-#lines .empty { color: var(--muted); margin: auto 0; text-align: center; }
-
-#ask { display: grid; gap: 8px; }
-#ask label { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); }
-#ask > div { display: flex; gap: 8px; margin-top: -4px; }
+#ask { display: flex; align-items: center; gap: 6px; }
 form input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; background: var(--raised); border: 1px solid var(--rule); border-radius: 8px; -webkit-user-select: text; user-select: text; caret-color: var(--accent); }
 form input::placeholder { color: var(--muted); }
-#ask div button { width: 40px; height: 40px; padding: 0; background: var(--raised); border-color: var(--rule); }
+#ask input { height: 34px; padding: 0 11px; font-size: 14px; }
+/* The field keeps the cursor after he typed: its ring is quiet, it is no warning */
+#ask input:focus-visible { outline: 1px solid var(--muted); outline-offset: 0; border-color: var(--muted); }
+#ask kbd { padding: 0 2px; }
+#ask button { width: 34px; min-height: 34px; height: 34px; padding: 0; background: var(--raised); border-color: var(--rule); color: var(--muted); }
 
 #ready, #stopped { flex: 1; min-height: 0; flex-direction: column; gap: 14px; width: min(100%, 440px); margin: 0 auto; justify-content: center; }
 h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
@@ -138,34 +220,32 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balan
 #recap p { flex-basis: 100%; line-height: 1.4; text-wrap: pretty; -webkit-user-select: text; user-select: text; }
 #recap button { flex: 1; background: var(--paper); }
 
-/* Wide and low, below or above a call window: suggestion left, client right */
-@media (min-width: 720px) {
-  main { flex-direction: row; }
-  /* The list stands beside the current answer: there is no room below it */
-  #say { flex: 1.9; max-height: none; min-height: 0 !important; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: repeat(5, max-content) 1fr; column-gap: 18px; row-gap: 6px; }
-  #say > * { grid-column: 1; }
-  #say::after { display: none; }
-  #say > #before { grid-column: 2; grid-row: 1 / span 6; margin: 0; }
-  #before li:first-child { border-top: 0; padding-top: 5px; }
-  #say :is(h2, button) { grid-row: 1; }
-  #say button { position: static; justify-self: end; }
-  #heard { flex: 1; }
-  .meters { flex-basis: 260px; order: -1; margin-right: 6px; }
-  #status { order: -2; }
-  #ask { grid-template-columns: auto 1fr; align-items: center; }
-  #ask label { gap: 8px; }
-  #ask > div { margin: 0; }
+/* Low and wide, below or above a call window, or a large window: the talk left, the words to say
+   right, with their lower edges in one line. The controls stand above the words to say. */
+@media (min-width: 640px) and (max-height: 520px), (min-width: 960px) {
+  body:is([data-phase="on"], [data-phase="paused"]) {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 8px 14px;
+    padding-inline: max(12px, 50vw - 620px);
+  }
+  header { grid-area: 1 / 2; }
+  #alert { grid-area: 2 / 2; }
+  main { display: contents; }
+  #talk { grid-area: 1 / 1 / 4 / 2; }
+  #reply { grid-area: 3 / 2; min-height: 0; justify-content: flex-end; }
+  /* Room stays above the words to say for a notice, so that one never squeezes them */
+  #say { height: clamp(128px, 100dvh - 170px, 264px); }
 }
-@media (max-height: 560px) {
-  #say { min-height: 150px; }
-  #ask label { display: none; }
-  #ask { grid-template-columns: 1fr; }
+/* A narrow window: smaller words to say, so that the usual length still fits */
+@media (max-width: 400px) {
+  #say { height: clamp(128px, 29.5dvh, 226px); }
+  #say kbd { display: none; }
+  #say-en { font-size: 19px; }
 }
-@media (max-height: 560px) and (max-width: 719px) {
-  #say { max-height: 76%; }
-  #say-en { font-size: 20px; }
-}
-@media (max-width: 410px) {
-  header button svg { display: none; }
-  header button { padding: 0 10px; }
+/* The smallest window: the words to say need the line of the quote */
+@media (max-width: 639px) and (max-height: 420px) {
+  /* A banner in the smallest window takes from the words to say, so that the field stays in view */
+  #reply { flex: 0 1 auto; min-height: 0; }
+  #say { flex: 0 1 136px; height: auto; min-height: 96px; grid-template-rows: 24px 0 minmax(0, 1fr) auto; row-gap: 1px; }
+  #say-to { display: none; }
+  #say-en { font-size: 18px; }
 }
